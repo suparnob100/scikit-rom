@@ -21,6 +21,9 @@ Studio takes you through six stages, left to right, plus a panel for your own Py
 The workbench also has a mapping table, per stage, from each control to the scikit-rom or
 scikit-fem function it calls. The tables below follow it.
 
+In Studio, point at any control and then at its **?** for a short note, or press **F1** to search
+every stage and command. See [Find help in Studio](index.qmd#find-help-in-studio).
+
 Every stage writes `studio/<stage>.json` in the problem folder. Each result is stamped with the
 study's fingerprint and its inputs. If you change the study or an earlier stage, Studio marks the
 later results as out of date instead of mixing them.

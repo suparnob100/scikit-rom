@@ -77,6 +77,33 @@ environment with scikit-rom (or sets one up), adds the 3D packages if needed, pu
 
 If the port is taken, Studio stops with a message. Close the other server or pass `--port`.
 
+## Find help in Studio
+
+This section shows you where Studio explains its own controls.
+
+**Hover help.** Point at a button, menu or setting. A small **?** appears just outside its top-right
+corner. Point at the **?**, or click it, to read a short note:
+
+- The first line, in yellow, is the control's current state. For example, a disabled button says why
+  it is disabled.
+- The next line says what the control does and which scikit-rom call it runs.
+
+Moving to a control with the Tab key shows the same note.
+
+**Search & Help.** Click **Search & Help** at the right end of the tab bar, or press **F1**. **Ctrl+K**
+also opens it when the cursor is not in a text field. The panel opens on the right; the workbench
+stays usable.
+
+1. Type a word, such as `svd`, `greedy` or `export`.
+2. Pick a result. Studio goes to that stage and draws a ring around the button. It does not press it.
+3. Press **Esc** to close the panel.
+
+The search covers the stages, the commands of the current study, the controls on screen and short
+help topics. With nothing typed, the panel lists the stages, the topics and links to this website.
+
+To hide the **?** badges, clear *Show a "?" on controls when pointing at them* at the bottom of the
+panel. Studio remembers the choice in this browser.
+
 ## How a study becomes a problem
 
 This section shows you what Studio writes to disk and how it runs it.
