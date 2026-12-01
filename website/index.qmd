@@ -11,7 +11,7 @@ an expensive finite-element model that gives nearly the same answer. You solve t
 handful of times. scikit-rom compresses those solutions into a [reduced basis](appendix/glossary.qmd#reduced-basis). After that, each new
 parameter value costs a small linear or nonlinear solve instead of a full simulation.
 
-[Install](get-started/install.qmd){.btn .btn-primary} [Your first ROM](get-started/first-rom.qmd){.btn .btn-outline-primary} [Concepts](concepts/index.qmd){.btn .btn-outline-secondary}
+[Install](get-started/install.qmd){.btn .btn-primary} [Your first ROM](get-started/first-rom.qmd){.btn .btn-outline-primary} [Concepts](concepts/index.qmd){.btn .btn-outline-secondary} [<i class="bi bi-github"></i> GitHub](https://github.com/suparnob100/scikit-rom){.btn .btn-outline-dark}
 :::
 
 ::: {.callout-important}

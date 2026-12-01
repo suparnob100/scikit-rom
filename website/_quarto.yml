@@ -42,6 +42,7 @@ website:
       - text: "v1.0.0-beta (paper)"
         href: "https://scikitrom.github.io/v1/"
       - icon: github
+        text: "GitHub"
         href: "https://github.com/suparnob100/scikit-rom"
         aria-label: GitHub
   sidebar:
