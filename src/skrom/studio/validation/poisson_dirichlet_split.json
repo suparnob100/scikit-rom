@@ -1,0 +1,66 @@
+{
+ "title": "Poisson, Dirichlet value as a parameter (split design)",
+ "category": "thermal",
+ "name": "poisson_dirichlet_split",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshTri",
+  "constructor": "init_sqsymmetric",
+  "refine": 3
+ },
+ "element": {
+  "name": "ElementTriP1"
+ },
+ "parameters": [
+  {
+   "name": "k",
+   "low": 1,
+   "high": 2
+  },
+  {
+   "name": "g",
+   "low": 0.0,
+   "high": 1.0
+  }
+ ],
+ "equation": {
+  "type": "linear",
+  "terms": [
+   {
+    "id": "a",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "all",
+    "coef": "k"
+   },
+   {
+    "id": "l",
+    "form": "linear",
+    "integrand": "1.0 * v",
+    "on": "all",
+    "coef": "1.0"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "whole boundary",
+    "value": "g"
+   }
+  ]
+ },
+ "rom": {
+  "reference": "zero",
+  "tolerance": 1e-10
+ },
+ "run": {
+  "n_runs": 20
+ },
+ "_expected": {
+  "modes": 3,
+  "rom.relative_L2_error": {
+   "max": 1e-10
+  },
+  "source": "studio: zero centering and a parameter-dependent Dirichlet value (u = g + u_0/k is exact in 3 modes)"
+ },
+ "_slow": false
+}

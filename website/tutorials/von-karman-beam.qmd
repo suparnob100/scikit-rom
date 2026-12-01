@@ -1,0 +1,172 @@
+---
+title: "Von Kármán beam"
+description: "Large-amplitude free vibration of a clamped–clamped von Kármán Timoshenko beam with the thickness as parameter: generalized-alpha FOM, Galerkin ROM and ECSW hyper-reduction."
+categories: ["Structural dynamics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/dynamic/nonlinear/problem_von_karman_beam/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/dynamic/nonlinear/problem_von_karman_beam/)
+· problem files only, no notebook · **Shows:** [POD](../concepts/pod.qmd), [Galerkin](../concepts/galerkin.qmd), [ECSW hyper-reduction](../concepts/hyperreduction.qmd)
+:::
+
+## The problem
+
+This section gives you the model, the excitation and the parameter.
+
+A steel beam of span $L = 1$ is clamped at both ends. The unknowns are the axial displacement $u$, the deflection $w$ and the rotation $\theta$. The von Kármán strain couples stretching and bending:
+
+$$
+N = EA\left(u' + \tfrac12 w'^2\right), \qquad M = EI\,\theta', \qquad Q = \kappa G A\,(w' - \theta).
+$$
+
+- Material: $E = 210$ GPa, $\nu = 0.3$, $\rho = 7800$ kg/m³, width $0.05$ m, $\kappa = 5/6$.
+- Parameter: thickness $h \in [0.01, 0.03]$.
+- Start: at rest, with an initial velocity in the shape $\tfrac12(1 - \cos 2\pi x)$, sized for a linear amplitude $A_0 = 0.03$.
+- Time is measured in periods of the first linear mode, so every $h$ runs over 3 periods: $\Delta t = 0.02$, 151 stored states.
+- Mesh: 80 elements, P2 for each of the three fields, 483 [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom).
+- Time integration: generalized-alpha with $\rho_\infty = 0.8$, which damps the highest frequencies, and [Newton's method](../appendix/glossary.qmd#newton) at each step.
+
+## Problem folder
+
+This section tells you what each file holds. The folder was written by the scikit-rom studio.
+
+- `domain.py`: mesh, the three-field P2 basis, Dirichlet dofs at both ends.
+- `params.py`: 64 Sobol samples of $h$, split at random into 60 % training, 20 % [validation](../appendix/glossary.qmd#split) and 20 % test.
+- `properties.py`: $EA$, $EI$, $\kappa GA$, the linear period, and the inertias in scaled time.
+- `linear_forms.py`: the residual `R` and its nonlinear part `R_nonlinear`.
+- `bilinear_forms.py`: the Jacobian `J`, `J_nonlinear` and the mass form `MASS`.
+- `problem_def.py`: [FOM](../appendix/glossary.qmd#fom) (full-order model), Galerkin ROM, ECSW/ECM solvers and residual-greedy hooks.
+
+The residual is the weak form of the three stress resultants:
+
+$$
+R = \int N\,(\delta u' + w'\,\delta w') + M\,\delta\theta' + Q\,(\delta w' - \delta\theta)\; dx ,
+$$
+
+```python
+@LinearForm
+def R(u_t, w_t, th_t, w_):
+    u = w_['u']; w = w_['w']; th = w_['th']; h = w_['h']
+    N = EA(h) * (grad(u)[0] + 0.5 * grad(w)[0] ** 2)
+    M = EI(h) * grad(th)[0]
+    Q = kGA(h) * (grad(w)[0] - th)
+    return N * (grad(u_t)[0] + grad(w)[0] * grad(w_t)[0]) + M * grad(th_t)[0] + Q * (grad(w_t)[0] - th_t)
+```
+
+`fom_solver` integrates $M\ddot u + R(u) = 0$ with the library integrator:
+
+```python
+X, _, _ = generalized_alpha_nonlinear(M, C, residual, tangent, u0[free], v0[free], TIMES,
+                                      rho_inf=RHO_INF, rtol=RTOL, maxit=MAXIT, solve=self._linear_solve)
+```
+
+## Full-order snapshots
+
+This section runs the FOM for all samples.
+
+The folder has no notebook. Run these calls from inside the problem folder:
+
+```python
+import numpy as np
+from skrom.problem_classes import masterclass as master
+from skrom.utils.reduced_basis.svd import svd_mode_selector
+
+sim = master.fom_simulation(num_snapshots=64)
+sim.run_simulation()
+
+rom_data = master.rom_simulation()
+LS = np.asarray(rom_data.fos_solutions)                 # (64, 151, 483)
+tr = np.asarray(rom_data.train_mask, bool)
+te = np.asarray(rom_data.test_mask, bool)
+```
+
+The masks hold 38 training and 13 test runs; the 13 validation runs are in neither.
+
+## Reduced basis
+
+This section centers the training states on the initial state and selects [POD](../appendix/glossary.qmd#pod) modes. The tolerance $10^{-4}$ is the value used for this page's run.
+
+```python
+u_ref = LS[tr][0, 0].copy()
+X = (LS[tr] - u_ref).reshape(-1, LS.shape[-1])
+n_sel, U = svd_mode_selector(X, tolerance=1e-4, modes=True)
+V_sel = U[:, :n_sel]
+```
+
+## Reduced model
+
+This section runs the [Galerkin](../appendix/glossary.qmd#galerkin) ROM and an ECSW [hyper-reduced](../appendix/glossary.qmd#hyper-reduction) ROM. For a review of hyper-reduction methods, read [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025).
+
+1. Galerkin ROM: `rom_solver` runs the same generalized-alpha scheme on the reduced coordinates $q$, with $V^\top M V\,\ddot q + V^\top R(u_{\mathrm{ref}} + Vq) = 0$:
+
+   ```python
+   rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=u_ref, test_ref=u_ref)
+   rom_error, speed_up = rom.run_rom_simulation()
+   ```
+
+2. [ECSW](../appendix/glossary.qmd#ecsw) (energy-conserving sampling and weighting, [Farhat et al. 2014](../appendix/references.qmd#farhat2014)): the problem's `hyper_training_blocks` yields the element contributions of `R_nonlinear` on the projected training states. Train non-negative element weights and run:
+
+   ```python
+   from skrom.rom import train_hyperreduction
+   from skrom.rom.linear_part import stack_row_compressed
+
+   prob = master.get_problem(master.PROBLEM)
+   M = stack_row_compressed(prob.hyper_training_blocks(
+       "ecsw", V_sel, u_ref, LS[tr], np.asarray(rom_data.param_list)[tr]))
+   data = train_hyperreduction("ecsw", M)
+   hyper_error, hyper_speed_up = rom.run_hyper_rom_simulation(data)
+   ```
+
+   This is the path the studio worker (`skrom.studio.worker`) takes for this kind of study. Only the nonlinear part is sampled; the linear rest of $R$ is projected once per run.
+
+## Results
+
+This section reports one run of the calls above, on the author's workstation.
+
+| Quantity | Galerkin ROM | ECSW |
+|---|---|---|
+| Modes / elements | 8 POD modes of 483 dofs | 17 of 80 elements |
+| Mean test error | 0.25 % | 0.25 % |
+| Worst test error | 0.56 % | 0.56 % |
+| Mean FOM / ROM wall-time ratio | 1.8× | 2.6× |
+
+- FOM snapshot generation took 161 s for 64 runs. ECSW training took 6.7 s.
+- The FOM has only 483 dofs, so the speed-ups are small. ECSW matches the Galerkin error to the digits shown.
+
+![Midspan deflection $w(0.5)$ of one test case ($h = 0.0110$): FOM, Galerkin ROM and ECSW overlap.](../assets/images/tutorials/von-karman-beam/midspan.png){fig-alt="Midspan deflection w(0.5) of one test case (h = 0.0110): FOM, Galerkin ROM and ECSW overlap."}
+
+## ECM run
+
+This section reports an [ECM](../appendix/glossary.qmd#ecm) (empirical cubature method) run on the same `ROM_data/`, basis and test runs. It follows the studio worker: ECM picks [quadrature points](../appendix/glossary.qmd#quadrature-point) instead of elements, so it needs the element and point counts. Read [Hernández et al. 2017](../appendix/references.qmd#hernandez2017) for the method.
+
+```python
+prob._setup()
+M = stack_row_compressed(prob.hyper_training_blocks(
+    "ecm", V_sel, u_ref, LS[tr], np.asarray(rom_data.param_list)[tr]))
+data = train_hyperreduction("ecm", M, n_elements=prob.basis.nelems,
+                            n_gauss_points=prob.basis.dx.shape[1])
+rom.run_hyper_rom_simulation(data)
+```
+
+The Galerkin ROM and ECSW were run again in the same session, for a fair timing.
+
+| Quantity | Galerkin ROM | ECSW | ECM |
+|---|---|---|---|
+| Samples | 8 POD modes | 17 of 80 elements | 74 of 560 points, on 45 elements |
+| Training matrix | – | 21 × 80 | 74 × 560 |
+| Training time | – | 6.2 s | 8.3 s |
+| Mean test error | 0.25 % | 0.25 % | 0.25 % |
+| Worst test error | 0.56 % | 0.56 % | 0.56 % |
+| Speed-up, median (range) | 2.3× (1.4×–2.9×) | 3.5× (2.1×–4.3×) | 3.0× (1.8×–3.5×) |
+| Speed-up, mean | 2.2× | 3.3× | 2.8× |
+
+- All 13 test runs are counted. The numbers come from one run on this workstation. Speed-ups vary from run to run.
+- ECM matches the Galerkin error to the digits shown. It is slower than ECSW here because its 74 points sit on 45 elements, against 17 for ECSW.
+
+## Try it
+
+This section tells you how to reproduce the run.
+
+1. `cd examples/computational_mechanics/dynamic/nonlinear/problem_von_karman_beam`
+2. Run the calls above in a Python session started in that folder. The first run writes `ROM_data/`.
+3. For ECM instead of ECSW, pass `"ecm"` to both `hyper_training_blocks` and `train_hyperreduction`, and give `train_hyperreduction` the `n_elements` and `n_gauss_points` arguments shown in "ECM run".

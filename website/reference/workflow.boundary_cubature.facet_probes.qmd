@@ -1,0 +1,7 @@
+# workflow.boundary_cubature.facet_probes { #skrom.workflow.boundary_cubature.facet_probes }
+
+```python
+workflow.boundary_cubature.facet_probes(basis)
+```
+
+Sparse evaluation at the quadrature points of a scalar facet basis, in dx order.

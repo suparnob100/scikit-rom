@@ -1,0 +1,173 @@
+---
+title: "Three-material reaction–diffusion"
+description: "Steady 2D reaction–diffusion in a square with obstacles, a central source and a background, with per-material diffusion, reaction and source; shows POD and an affine Galerkin ROM over nine parameters."
+categories: ["Reaction, diffusion and transport"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/reaction_diffusion/problem_3_material_reaction_diffusion/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/reaction_diffusion/problem_3_material_reaction_diffusion/)
+· notebook `Problem_1.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [affine decomposition](../concepts/affine.qmd)
+:::
+
+## The problem
+
+This section states the PDE and its parameters.
+
+You solve on $\Omega = [0, 7]^2$ with zero value on the outer boundary:
+
+$$
+-\nabla\cdot\big(D(\mathbf{x})\nabla u\big) + \Sigma(\mathbf{x})\,u = Q(\mathbf{x}), \qquad u = 0 \text{ on } \partial\Omega .
+$$
+
+$D$, $\Sigma$ and $Q$ are constant in each of three materials:
+
+- `mat1`: the 11 unit-square obstacles.
+- `mat2`: the central source square $[3, 4]^2$.
+- `mat3`: the background.
+
+![Mesh coloured by material (from the example folder).](../assets/images/tutorials/reaction-diffusion-3-material/mesh.png){width=60% fig-alt="Mesh coloured by material (from the example folder)."}
+
+The parameter vector is $[D_1, D_2, D_3, \Sigma_1, \Sigma_2, \Sigma_3, Q_1, Q_2, Q_3]$. In `params.py` only five of them vary:
+
+| Parameter | Range |
+|---|---|
+| $D_1, D_2, D_3$ | $[0.1, 1]$ |
+| $\Sigma_1$ | $[0, 4]$ |
+| $\Sigma_2$ | fixed at 2 |
+| $\Sigma_3$ | $[0, 6]$ |
+| $Q_1, Q_2, Q_3$ | fixed at 0, 10, 30 |
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `make_msh_v2.py`: the gmsh script that writes `Problem_1.msh` with the `mat1`, `mat2`, `mat3` subdomains and the `boundary` tag.
+- `domain.py`: loads the mesh as `MeshTri`, builds one `ElementTriP1` basis for the whole mesh and one per material.
+- `params.py`: Sobol samples over the nine ranges, `seed=0` for training and `seed=1` for testing.
+- `bilinear_forms.py`: unit diffusion `a_diff` ($\int\nabla u\cdot\nabla v$) and unit reaction `a_reac` ($\int u v$).
+- `linear_forms.py`: unit source `l_source` ($\int v$).
+- `problem_def.py`: the `ProblemDiffusionReaction3Mat` class.
+
+The full-order operator is an affine sum of per-material pieces ([affine decomposition](../concepts/affine.qmd)). You assemble each piece once and only reweight it for each parameter:
+
+$$
+A = \sum_{i=1}^{3} D_i K_i + \Sigma_i M_i, \qquad b = \sum_{i=1}^{3} Q_i f_i .
+$$
+
+```python
+cls.K1 = asm(a_diff, self.basis_mat1)
+...
+cls.M1 = asm(a_reac, self.basis_mat1)
+...
+cls.f1 = asm(l_source, self.basis_mat1)
+...
+A = (
+    D1 * cls.K1
+    + D2 * cls.K2
+    + D3 * cls.K3
+    + Sigma1 * cls.M1
+    + Sigma2 * cls.M2
+    + Sigma3 * cls.M3
+)
+b = Q1 * cls.f1 + Q2 * cls.f2 + Q3 * cls.f3
+```
+
+## Full-order snapshots
+
+This section generates and loads the [snapshots](../appendix/glossary.qmd#snapshot), the full-order solutions.
+
+The notebook asks for 64 training and 64 test samples:
+
+```python
+if generate_data:
+    sim = master.fom_simulation(num_snapshots=64)
+    sim.run_simulation()
+
+rom_data = master.rom_simulation()
+LS = np.asarray(rom_data.fos_solutions)
+LS_train = LS[rom_data.train_mask]
+LS_test = LS[rom_data.test_mask]
+```
+
+![Test snapshot 7, drawn with `plot_scalar_field(LS_test[7], rom_data.basis)`.](../assets/images/tutorials/reaction-diffusion-3-material/test-field.png){width=60% fig-alt="Test snapshot 7, drawn with plot_scalar_field(LS_test[7], rom_data.basis)."}
+
+## Reduced basis
+
+This section builds the [POD](../appendix/glossary.qmd#pod) basis from the mean-subtracted training snapshots. See [POD and SVD bases](../concepts/pod.qmd).
+
+```python
+LS_train_mean = np.mean(LS_train, axis=0)
+LS_train_ms = LS_train - LS_train_mean
+
+n_sel, U = svd_mode_selector(LS_train_ms, tolerance=1e-5, modes=True,
+                             plot=visualize, show=visualize)
+V_sel = U[:, :n_sel]
+```
+
+At `tolerance=1e-5` the selector kept 44 modes.
+
+## Reduced model
+
+This section projects each affine piece once and solves a small system per parameter.
+
+With $u \approx \bar u + V a$, where $\bar u$ is the training mean, [Galerkin projection](../concepts/galerkin.qmd) gives
+
+$$
+\Big(\sum_{i=1}^{3} \big(D_i V^\top K_i V + \Sigma_i V^\top M_i V\big)\Big) a
+= \sum_{i=1}^{3} \Big(Q_i V^\top f_i - D_i V^\top K_i \bar u - \Sigma_i V^\top M_i \bar u\Big) .
+$$
+
+Every sum runs over all three materials, including both reference-state corrections on the right.
+
+`reduced_operators` precomputes every term (for example `self.K1_r = self.U.T @ (K1 @ self.U)` and `self.gK1 = self.U.T @ (K1 @ self.u_mean)`). `rom_solver` then only sums them:
+
+```python
+A_r = (
+    D1 * self.K1_r + D2 * self.K2_r + D3 * self.K3_r
+    + Sigma1 * self.M1_r + Sigma2 * self.M2_r + Sigma3 * self.M3_r
+)
+b_r = (
+    Q1 * self.f1_r + Q2 * self.f2_r + Q3 * self.f3_r
+    - D1 * self.gK1 - D2 * self.gK2 - D3 * self.gK3
+    - Sigma1 * self.gM1 - Sigma2 * self.gM2 - Sigma3 * self.gM3
+)
+u_r = np.linalg.solve(A_r, b_r)
+```
+
+The [online](../appendix/glossary.qmd#offline-online) cost does not depend on the mesh size, so no [hyper-reduction](../appendix/glossary.qmd#hyper-reduction) is needed.
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, train_ref=LS_train_mean, test_ref=LS_train_mean)
+rom.run_rom_simulation()
+```
+
+## Results
+
+This section reports one run of the notebook on the 64 test samples.
+
+The numbers come from executing `Problem_1.ipynb` with `generate_data = True` in the skromv2 environment. Speed-ups depend on the machine.
+
+| Metric | Value |
+|---|---|
+| Mesh | 96,412 triangles, 48,607 nodes |
+| POD modes | 44 |
+| Relative $L_2$ error (all test data) | 7.15e-04 |
+| Average relative $L_2$ error over samples | 1.30e-04 |
+| Max relative $L_2$ error over samples | 1.87e-03 |
+| Speed-up (63 test points) | median 865x, range 399x–2,877x, mean 1,131x |
+
+The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+
+![ROM against FOM values over all test DOFs.](../assets/images/tutorials/reaction-diffusion-3-material/true-vs-rom.png){width=60% fig-alt="ROM against FOM values over all test DOFs."}
+
+![ROM speed-up over the test samples.](../assets/images/tutorials/reaction-diffusion-3-material/speedup.png){fig-alt="ROM speed-up over the test samples."}
+
+## Try it
+
+This section runs the example on your machine.
+
+1. Open `examples/reaction_diffusion/problem_3_material_reaction_diffusion/Problem_1.ipynb`.
+2. Set `generate_data = True` for the first run.
+3. Run all cells.
+
+To change the mesh, edit `make_msh_v2.py` (needs the `gmsh` Python package) and regenerate `Problem_1.msh`.

@@ -1,0 +1,11 @@
+# rom.hyperreduction.collect_hyperreduction_snapshots { #skrom.rom.hyperreduction.collect_hyperreduction_snapshots }
+
+```python
+rom.hyperreduction.collect_hyperreduction_snapshots(method, *args, **kwargs)
+```
+
+Collect element or quadrature snapshots at the granularity a method uses.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Collect element or quadrature snapshots at the granularity a method uses.

@@ -1,0 +1,48 @@
+# rom.rom_utils.collect_residuals_t { #skrom.rom.rom_utils.collect_residuals_t }
+
+```python
+rom.rom_utils.collect_residuals_t(
+    NLS_train_ms,
+    NLS_train_mean,
+    V_sel,
+    reconstruct_solution,
+    Residual,
+    training_params,
+    assemble_kwargs,
+    snapshot_downsampling=1,
+    extra_kwargs=None,
+    hyper_basis=None,
+)
+```
+
+Evaluate residual samples for a set of snapshot groups.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Evaluate residual samples for a set of snapshot groups.
+
+## Notes {.doc-section .doc-section-notes}
+
+This variant loops over an outer list/array of snapshot groups and
+applies downsampling by index.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name                  | Type           | Description                                                                     | Default    |
+|-----------------------|----------------|---------------------------------------------------------------------------------|------------|
+| NLS_train_ms          | sequence       | Collection of snapshot groups.                                                  | _required_ |
+| NLS_train_mean        | sequence       | Collection of reference fields aligned with snapshot groups.                    | _required_ |
+| V_sel                 | ndarray        | Basis used for projection and reconstruction.                                   | _required_ |
+| reconstruct_solution  | callable       | Function that maps reduced coordinates to full coordinates.                     | _required_ |
+| Residual              | object         | Object with method hyperreduction(**kw) that returns an array.                  | _required_ |
+| training_params       | sequence       | Parameter list. Kept for interface consistency.                                 | _required_ |
+| assemble_kwargs       | callable       | Function that maps a reconstructed field to a dict for Residual.hyperreduction. | _required_ |
+| snapshot_downsampling | int            | Keep one snapshot per this interval.                                            | `1`        |
+| extra_kwargs          | dict or None   | Dict merged into kw.                                                            | `None`     |
+| hyper_basis           | object or None | If given, call hyper_basis.interpolate(u_recon) before assemble_kwargs.         | `None`     |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type    | Description               |
+|--------|---------|---------------------------|
+| q_mus  | ndarray | Stacked residual samples. |

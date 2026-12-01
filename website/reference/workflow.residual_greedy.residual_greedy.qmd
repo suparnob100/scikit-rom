@@ -1,0 +1,39 @@
+# workflow.residual_greedy.residual_greedy { #skrom.workflow.residual_greedy.residual_greedy }
+
+```python
+workflow.residual_greedy.residual_greedy(
+    prob,
+    fom_cls,
+    pool,
+    *,
+    tol=0.001,
+    max_iter=20,
+    modes_per_step=1,
+    inner='h1',
+    start=None,
+    verbose=True,
+    on_iteration=None,
+    affine=True,
+    workers=1,
+    folder=None,
+)
+```
+
+Build a reduced basis by residual-based (POD-)greedy sampling.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name           | Type                                                 | Description                                                                                                                                                                                                                                                                                                                                                                                              | Default    |
+|----------------|------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| prob           | Problem                                              | The registered problem (``masterclass.get_problem``): ``fom_solver``, ``rom_solver``, ``greedy_residual``, ``greedy_operator``; ``basis`` and ``free_dofs`` after its first solve.                                                                                                                                                                                                                       | _required_ |
+| fom_cls        | object                                               | The ``cls`` passed to ``fom_solver`` (a ``fom_simulation``); ``cur_itr`` and ``train_mask`` are set per solve.                                                                                                                                                                                                                                                                                           | _required_ |
+| pool           | callable(iteration) -> array (n, d), or array (n, d) | Candidate parameters. A callable gives a fresh pool every iteration (randomised greedy).                                                                                                                                                                                                                                                                                                                 | _required_ |
+| tol            | float                                                | Stop when the largest estimate over the pool is at or below ``tol``.                                                                                                                                                                                                                                                                                                                                     | `0.001`    |
+| max_iter       | int                                                  | Maximum number of full-order solves after the first one.                                                                                                                                                                                                                                                                                                                                                 | `20`       |
+| modes_per_step | int                                                  | Modes added per full-order solve (POD-greedy; a stationary solve adds at most one).                                                                                                                                                                                                                                                                                                                      | `1`        |
+| inner          | (\'h1\', \'l2\', \'h1_semi\')                        | Inner product X of the dual norm (scaled to the problem's operator).                                                                                                                                                                                                                                                                                                                                     | `"h1"`     |
+| start          | array(d)                                             | First parameter point; default the most central point of the first pool.                                                                                                                                                                                                                                                                                                                                 | `None`     |
+| on_iteration   | callable(row)                                        | Called with each history row (for progress output).                                                                                                                                                                                                                                                                                                                                                      | `None`     |
+| affine         | bool                                                 | Use the offline / online split when the problem offers it (``greedy_affine``): per basis, the residual building blocks P (free dofs x m) and G = P^T X^-1 P are assembled once; per candidate the estimate is sqrt(sum_n w_n^T G w_n) / \|\|u_r\|\|_X, with w_n from theta(mu) and the reduced solution - independent of the mesh size. Without it, every candidate assembles its residual at full size. | `True`     |
+| workers        | (int, path)                                          | With ``workers > 1`` and the problem ``folder``, full-size candidate scoring runs in that many processes, each with its own problem object (the affine path stays in this process: it is already cheap).                                                                                                                                                                                                 | `1`        |
+| folder         | (int, path)                                          | With ``workers > 1`` and the problem ``folder``, full-size candidate scoring runs in that many processes, each with its own problem object (the affine path stays in this process: it is already cheap).                                                                                                                                                                                                 | `1`        |

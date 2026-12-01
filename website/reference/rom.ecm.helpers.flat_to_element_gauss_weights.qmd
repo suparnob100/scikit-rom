@@ -1,0 +1,30 @@
+# rom.ecm.helpers.flat_to_element_gauss_weights { #skrom.rom.ecm.helpers.flat_to_element_gauss_weights }
+
+```python
+rom.ecm.helpers.flat_to_element_gauss_weights(
+    n_elements,
+    n_gauss_points,
+    selected_indices,
+    selected_weights,
+    *,
+    base_quadrature_weights=None,
+    dtype=np.float64,
+)
+```
+
+Convert flat ECM-selected Gauss-point data to a dense element/Gauss array.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Convert flat ECM-selected Gauss-point data to a dense element/Gauss array.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name                    | Type              | Description                                                                                                                                                                                                                          | Default      |
+|-------------------------|-------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|
+| n_elements              | int               | Number of elements in the full mesh.                                                                                                                                                                                                 | _required_   |
+| n_gauss_points          | int               | Number of Gauss points per element.                                                                                                                                                                                                  | _required_   |
+| selected_indices        | ArrayLike         | Flat Gauss-point indices as returned by an ECM solve.                                                                                                                                                                                | _required_   |
+| selected_weights        | ArrayLike         | ECM weights aligned with ``selected_indices``.                                                                                                                                                                                       | _required_   |
+| base_quadrature_weights | ArrayLike \| None | Optional base quadrature weights of length ``n_gauss_points``. When supplied, the returned values are divided by these weights so that the result acts as a multiplicative factor on scikit-fem's native ``basis.dx`` contributions. | `None`       |
+| dtype                   | DTypeLike         | Numeric dtype of the returned array.                                                                                                                                                                                                 | `np.float64` |

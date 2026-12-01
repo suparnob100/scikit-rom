@@ -1,0 +1,37 @@
+# rom.rom_utils.solve_rom_newton { #skrom.rom.rom_utils.solve_rom_newton }
+
+```python
+rom.rom_utils.solve_rom_newton(
+    assemble_func,
+    u0,
+    *args,
+    tol=0.01,
+    maxit=100,
+    alpha=1.0,
+    damp_freq=40,
+    linear_backend='auto',
+    linear_method='gmres',
+    linear_rtol=1e-08,
+    linear_atol=0.0,
+    linear_maxit=500,
+    petsc_pc='jacobi',
+    petsc_options=None,
+    line_search=True,
+    residual_fn=None,
+    backtrack_factor=0.5,
+    max_backtracks=12,
+    verbose=False,
+    raise_on_nonconvergence=True,
+    **kwargs,
+)
+```
+
+Solve a reduced or hyper-reduced nonlinear system with Newton's method.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Solve ``A delta = -r`` in reduced coordinates using the selected backend.
+
+``residual_fn`` may be supplied to evaluate line-search trials without
+assembling a Jacobian.  When omitted, ``assemble_func`` is used for
+backward compatibility.

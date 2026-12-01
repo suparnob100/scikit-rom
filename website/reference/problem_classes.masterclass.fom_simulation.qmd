@@ -1,0 +1,82 @@
+# problem_classes.masterclass.fom_simulation { #skrom.problem_classes.masterclass.fom_simulation }
+
+```python
+problem_classes.masterclass.fom_simulation(num_snapshots=32, *, sampling=None)
+```
+
+Offline snapshot generation workflow.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Offline snapshot generation workflow.
+
+## Notes {.doc-section .doc-section-notes}
+
+The workflow:
+- draws parameter samples
+- runs full-order solves
+- stores solutions and solve times
+- computes a reference field for centering
+- saves outputs to a ROM_data directory
+
+## Attributes {.doc-section .doc-section-attributes}
+
+| Name          | Type            | Description                                        |
+|---------------|-----------------|----------------------------------------------------|
+| num_snapshots | int             | Number of parameter samples.                       |
+| param_list    | array_like      | Parameter samples.                                 |
+| fos_solutions | list of ndarray | Full-order solutions for each parameter sample.    |
+| fos_time      | list of float   | Solve time for each full-order solve.              |
+| train_ref     | ndarray         | Reference field used to center training snapshots. |
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [run_simulation](#skrom.problem_classes.masterclass.fom_simulation.run_simulation) | Run full-order solves and save offline outputs. |
+| [solve_with_checkpoint](#skrom.problem_classes.masterclass.fom_simulation.solve_with_checkpoint) | One full-order solve through the same checkpoint store as run_simulation. |
+
+### run_simulation { #skrom.problem_classes.masterclass.fom_simulation.run_simulation }
+
+```python
+problem_classes.masterclass.fom_simulation.run_simulation(
+    force=False,
+    before_save=None,
+    show_progress=True,
+)
+```
+
+Run full-order solves and save offline outputs.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Run full-order solves and save offline outputs.
+
+#### Notes {.doc-section .doc-section-notes}
+
+Adds:
+- per-sample checkpointing to .npz
+- resume: if checkpoint exists, load it and skip the solve
+- long-path-safe filenames (Windows): hash-first + fallback to hash-only
+- crash-safe writes (atomic replace)
+- corrupt checkpoint handling (recompute + overwrite)
+- optional forced recomputation while retaining crash-safe checkpoints
+- optional before_save callback before publishing the aggregate data
+- per-sample progress, controlled by show_progress
+
+### solve_with_checkpoint { #skrom.problem_classes.masterclass.fom_simulation.solve_with_checkpoint }
+
+```python
+problem_classes.masterclass.fom_simulation.solve_with_checkpoint(
+    param,
+    *,
+    index=0,
+    force=False,
+)
+```
+
+One full-order solve through the same checkpoint store as run_simulation.
+
+Returns ``(solution, seconds, loaded)``: a stored run for this mu (and this checkpoint_version) is
+loaded, not solved. The first load in a process still calls ``fom_solver`` once, as run_simulation
+does, so problem metadata that checkpoints do not hold (assembled operators) is rebuilt.

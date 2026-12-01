@@ -1,0 +1,141 @@
+---
+title: "Star-shaped heat domain"
+description: "Steady 2D heat conduction on a star-shaped quad mesh with a sinusoidal source whose frequency is the parameter; shows POD and Galerkin projection with the load reassembled per parameter."
+categories: ["Heat transfer"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/heat_transfer/linear/problem_star_heat/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/heat_transfer/linear/problem_star_heat/)
+· notebook `problem_4.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd)
+:::
+
+## The problem
+
+This section states the PDE and its parameter.
+
+You solve the Poisson problem on a star-shaped domain $\Omega$ with zero temperature on the whole boundary:
+
+$$
+-\nabla^2 T = \sin\big(\mu\,(x + y)\big) \ \text{in } \Omega, \qquad T = 0 \ \text{on } \partial\Omega .
+$$
+
+- $\mu \in [0.2, 6]$ is the source frequency (`q_param`).
+- The conductivity is 1: `k_param` is never passed, so the form `a` uses its default of 1.0.
+
+The source is not [affine](../appendix/glossary.qmd#affine) in $\mu$: you cannot write it as fixed fields times functions of $\mu$ alone. So the load vector is reassembled for every parameter. The stiffness matrix is assembled once.
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: loads `star_outer10.msh` as a `MeshQuad`, refines it 5 times, and uses `ElementQuad1`. The Dirichlet DOFs are on the `'boundary'` facets.
+- `params.py`: 32 training and 32 test samples of $\mu$ from `generate_sobol` (seeds 0 and 1).
+- `properties.py`: `q(q_param, x)` returns `np.sin(q_param*x)`.
+- `bilinear_forms.py`, `linear_forms.py`: $\int \nabla T\cdot\nabla v\,dx$ and $\int q(\mu, x+y)\,v\,dx$.
+- `problem_def.py`: the `ProblemMixed` class, registered with `@register_problem`.
+
+The linear form evaluates the source at the [quadrature points](../appendix/glossary.qmd#quadrature-point):
+
+```python
+@LinearForm
+def l(v, w):
+    q_param = w.get('q_param')
+    if q_param is None:
+        rhs = 1
+    else:
+        coords = w.x
+        rhs = q(q_param, coords[0] + coords[1])
+    return rhs * v
+```
+
+## Full-order snapshots
+
+This section generates and loads the [snapshots](../appendix/glossary.qmd#snapshot), the full-order solutions.
+
+Set `generate_data = True` on the first run.
+
+```python
+if generate_data:
+    sim = master.fom_simulation()
+    sim.run_simulation()
+
+rom_data = master.rom_simulation()
+LS = np.asarray(rom_data.fos_solutions)
+train_mask, test_mask = rom_data.train_mask, rom_data.test_mask
+LS_train = LS[train_mask]
+LS_test = LS[test_mask]
+```
+
+![First test snapshot, drawn with `plot_scalar_field(LS_test[0], rom_data.basis)`.](../assets/images/tutorials/heat-star/test-field.png){width=60% fig-alt="First test snapshot, drawn with plot_scalar_field(LS_test[0], rom_data.basis)."}
+
+## Reduced basis
+
+This section builds the POD basis from the training snapshots minus their mean. See [POD and SVD bases](../concepts/pod.qmd).
+
+```python
+LS_train_mean = np.mean(LS_train, axis=0)
+LS_train_ms = LS_train - LS_train_mean
+
+n_sel, U = svd_mode_selector(LS_train_ms, tolerance=1e-7, modes=True,
+                             plot=visualize, show=visualize)
+V_sel = U[:, :n_sel]
+```
+
+At `tolerance=1e-7` the selector kept 9 modes.
+
+## Reduced model
+
+This section shows the ROM solve.
+
+With $T \approx \bar T + V a$, where $a$ holds the [mode](../appendix/glossary.qmd#mode) weights, [Galerkin projection](../concepts/galerkin.qmd) gives
+
+$$
+(V^\top K V)\,a = V^\top b(\mu) - V^\top K \bar T .
+$$
+
+`reduced_operators` builds $K_r = V^\top K V$ once and stores $K_r^{-1} V^\top K \bar T$ as `A_mat`. Each ROM call reassembles $b(\mu)$ on the full mesh and projects it:
+
+```python
+self.K_r = self.U.T @ (K_a @ self.U)
+temp = K_a @ self.T_k
+self.A_mat = np.linalg.solve(self.K_r, self.U.T @ temp)
+...
+u_rom = np.linalg.solve(self.K_r, self.U.T @ f_a) - self.A_mat
+```
+
+The load is still assembled on the full mesh, so the [online](../appendix/glossary.qmd#offline-online) cost scales with the mesh size. [Hyper-reduction](../concepts/hyperreduction.qmd) would remove that cost; this example does not use it. Read [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for why hyper-reduction helps linear problems without an affine decomposition.
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, train_ref=LS_train_mean)
+rom.run_rom_simulation()
+```
+
+## Results
+
+This section reports one run of the notebook on the 32 test samples.
+
+The numbers come from executing `problem_4.ipynb` with `generate_data = True` in the skromv2 environment. [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine.
+
+| Metric | Value |
+|---|---|
+| Mesh | 20,480 quad elements, 20,801 nodes |
+| POD modes | 9 |
+| Relative $L_2$ error (all test data) | 2.05e-09 |
+| Max relative $L_2$ error over samples | 1.81e-08 |
+| Speed-up (31 test points) | median 8.6x, range 7.3x–11.2x, mean 8.8x |
+
+The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+
+The speed-up is modest because the load is reassembled on the full mesh each time.
+
+![ROM speed-up over the test samples.](../assets/images/tutorials/heat-star/speedup.png){fig-alt="ROM speed-up over the test samples."}
+
+## Try it
+
+This section runs the example on your machine.
+
+1. Open `examples/heat_transfer/linear/problem_star_heat/problem_4.ipynb`.
+2. Set `generate_data = True` in the Controls cell for the first run.
+3. Run all cells, for example with `jupyter lab problem_4.ipynb`.
+
+The data is saved to `ROM_data/`. Later runs can keep `generate_data = False`.

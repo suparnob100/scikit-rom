@@ -1,0 +1,159 @@
+---
+title: "Galerkin projection"
+description: "Projecting scikit-fem weak forms onto a reduced basis, linear and nonlinear."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.rom.bilinear_form_rom`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/bilinear_form_rom.py),
+[`linear_form_rom`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/linear_form_rom.py),
+[`nonlinear_form_rom`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/nonlinear_form_rom.py),
+[`linear_part`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/linear_part.py),
+[`problem_mixins`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/problem_mixins.py)
+and [`rom_utils`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/rom_utils.py).
+:::
+
+## Linear problems
+
+This section gives you the reduced system for a linear problem.
+
+The full-order model is a scikit-fem system $K(\mu)\,u = f(\mu)$ with $N$ unknowns.
+
+1. Insert the ansatz $u \approx \bar u + V a$, where $V$ is the reduced basis and $a$ the reduced
+   coordinates.
+2. Require the [residual](../appendix/glossary.qmd#residual) to be orthogonal to a test basis $W$.
+   This turns $N$ equations into $r$. Galerkin projection means $W = V$. Other choices of $W$ give
+   Petrov–Galerkin ROMs, such as [LSPG](../appendix/glossary.qmd#lspg).
+
+This gives
+
+$$
+\underbrace{W^\top K(\mu) V}_{K_r(\mu)}\; a \;=\; W^\top f(\mu) \;-\; W^\top K(\mu)\,\bar u .
+$$
+
+The reduced system is $r \times r$. [Your first ROM](../get-started/first-rom.qmd) does exactly this
+with dense algebra.
+
+## Assembling reduced operators element by element
+
+This section shows you how to assemble reduced operators without the global sparse matrix.
+
+`BilinearFormROM` and `LinearFormROM` wrap scikit-fem's `BilinearForm` / `LinearForm`. They
+assemble the reduced operator **without forming the global sparse matrix**. Here $K_e$, $f_e$ are
+scikit-fem's local element matrices and vectors, and $V_e$, $W_e$ are the rows of the bases for
+that element's dofs (degrees of freedom):
+
+$$
+K_r = \sum_e W_e^\top K_e V_e, \qquad f_r = \sum_e W_e^\top f_e ,
+$$
+
+```python
+from skrom.rom.bilinear_form_rom import BilinearFormROM
+from skrom.rom.linear_form_rom import LinearFormROM
+
+K_r = BilinearFormROM(form, basis, lob=W, rob=V, free_dofs=free_dofs).assemble(mu=0.3)  # (r, r)
+f_r = LinearFormROM(source, basis, lob=W, free_dofs=free_dofs).assemble()               # (r,)
+```
+
+- `lob` (left, test) and `rob` (right, trial) must have the same number of columns.
+- Their rows are either all $N$ dofs or only the `free_dofs`.
+- Keyword arguments to `assemble` are passed to the form, as in scikit-fem.
+
+::: {.callout-warning}
+Both classes accept a `mean=` argument but do not use it: the lifting term
+$W^\top K(\mu)\bar u$ is **not** added for you. Assemble it yourself.
+:::
+
+Two related methods produce training data for hyper-reduction:
+
+- `LinearFormROM.hyperreduction()` returns the per-element reduced contributions, shape
+  `(n_elements, r)`. These are the training rows for [ECSW](hyperreduction.qmd).
+- `NonlinearFormROM` does the same per quadrature point for scikit-fem energy `NonlinearForm`s.
+  This is training data for ECM, and it requires JAX.
+
+## Nonlinear problems
+
+This section shows you how the ROM solves a nonlinear residual.
+
+For a nonlinear residual $R(u;\mu) = 0$, the Galerkin ROM solves $W^\top R(\bar u + V a;\mu) = 0$
+with Newton's method. Each step solves
+
+$$
+W^\top J(u)\,V\,\delta a = -W^\top R(u), \qquad a \leftarrow a + \delta a .
+$$
+
+`solve_rom_newton(assemble_func, u0, *args, tol=1e-2, maxit=100, line_search=True, ...)` is the
+generic driver for this step:
+
+- `assemble_func(u, *args)` returns `(A, r)`.
+- The solver applies backtracking line search on $\lVert r\rVert$.
+- It stops on an **absolute** step norm $\lVert\delta a\rVert <$ `tol`, so scale `tol` to your
+  coordinates.
+
+Without hyper-reduction, $R$ and $J$ are still assembled at full order in each Newton step. The ROM
+solve is small, but assembly is not cheaper. [Hyper-reduction](hyperreduction.qmd) fixes that.
+
+## Splitting off the linear part
+
+This section shows you how to keep the linear part of a residual as a precomputed reduced matrix.
+
+Many residuals are "linear plus a small nonlinear term". `skrom.rom.linear_part` lets you keep the
+linear part as a precomputed reduced matrix and hyper-reduce only the rest:
+
+- `split_forms(residual, jacobian, residual_nonlinear, jacobian_nonlinear)` returns the nonlinear
+  pair and the remainder (full minus nonlinear).
+- `linear_rest_operator(residual, jacobian, u0, cases, ...)` checks numerically that the remainder
+  is affine in $u$ with the same Jacobian for every case, and returns it as a sparse matrix.
+  Otherwise it raises an error asking you to move terms into the nonlinear part.
+
+## Dirichlet conditions and the `LiftedGalerkinROM` mixin
+
+This section explains how the ROM meets parameter-dependent Dirichlet values.
+
+`LiftedGalerkinROM` (in `skrom.rom.problem_mixins`) is the stationary nonlinear Galerkin ROM used by
+Studio-generated problems. Hand-written problems can use it too. When Dirichlet values vary with
+$\mu$, it splits the coordinates with `dirichlet_split(V, D)`. With $C = V_{D,:}$, this returns a
+null-space basis $Z$ ($CZ = 0$) and $C^+$, and writes
+
+$$
+a = a_D + Z b, \qquad a_D = C^+\big(u_D(\mu) - \bar u_D\big),
+$$
+
+and Newton runs on $b$. The boundary values are met exactly only when the increment
+$u_D(\mu) - \bar u_D$ lies in the range of $C$, that is, when the basis can represent it on the
+boundary dofs. Otherwise $C^+$ gives the least-squares fit. For example, with $C = [1, 1]^\top$ a
+requested increment $[1, 2]$ becomes $[1.5, 1.5]$. Include training runs whose boundary values span
+the ones you query.
+
+When the Dirichlet values are the same in every training run (the common case), centring removes
+them and $Z$ is not needed. The hooks a problem class must provide are listed in the docstring of
+`skrom.rom.problem_mixins`, and in [Build your own problem](../custom-problem/index.qmd#use-the-rom-mixins).
+
+## Lifting back
+
+This section shows you how to turn reduced coordinates back into a full solution.
+
+`reconstruct_solution(u_reduced, V_sel, mean)` returns $V a + \bar u$. For a trajectory of
+coordinates, it returns shape `(n_t, N)`.
+
+## How the `Problem` class drives it
+
+This section explains how the problem-folder workflow calls these pieces for you.
+
+In the problem-folder workflow you do not call these pieces by hand.
+
+1. Your problem subclasses `Problem` (`skrom.problem_classes.masterclass`) and implements
+   `fom_solver` and `rom_solver`.
+2. `fom_simulation(...)` / `run_simulation()` produce the snapshots. Per-sample checkpoints go in
+   `./ckpt/` and data in `./ROM_data/`.
+3. `rom_simulation(...)` / `run_rom_simulation()` call `rom_solver` for each test parameter. They
+   report the error in percent and the speed-up against the stored full-order time.
+
+Run both from inside the problem folder.
+
+## Further reading
+
+This section points you to sources for projection.
+
+- [Benner et al. 2015](../appendix/references.qmd#benner2015): a survey of projection-based ROMs.
+- [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025): Galerkin ROMs and why nonlinear ones need hyper-reduction.
+- [Carlberg et al. 2011](../appendix/references.qmd#carlberg2011): least-squares Petrov–Galerkin projection.

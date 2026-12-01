@@ -1,0 +1,148 @@
+---
+title: "scikit-rom Studio"
+description: "A local browser front end that writes, solves and reduces scikit-rom problems."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.studio`](https://github.com/suparnob100/scikit-rom/tree/main/src/skrom/studio):
+`server.py` (local HTTP server), `codegen.py` (writes the problem folder), `worker.py` (runs each stage).
+:::
+
+Studio builds a [reduced-order model](../appendix/glossary.qmd#rom) (ROM) in your browser. You enter
+the mesh, the [parameters](../appendix/glossary.qmd#parameter) and the
+[weak form](../appendix/glossary.qmd#weak-form). Studio writes a normal scikit-rom problem folder
+and runs every step with scikit-rom and scikit-fem. Studio has no solver of its own. Each control
+calls a scikit-rom or scikit-fem function, and Studio shows you which one.
+
+The video builds the minimal example from the [README](https://github.com/suparnob100/scikit-rom#readme):
+1D diffusion with a parameter-dependent conductivity. The same example runs through this whole section.
+
+<video controls width="100%" poster="../assets/videos/studio_mwe_poster.png">
+  <source src="../assets/videos/studio_mwe.mp4" type="video/mp4">
+  <track kind="captions" src="../assets/videos/studio_mwe.vtt" srclang="en" label="English">
+</video>
+
+## Read in this order
+
+This section lists the Studio pages.
+
+1. [Your first study](first-study.qmd): build the minimal example step by step. Start here.
+2. [Custom Python](hooks.qmd): add your own Python functions to a study.
+3. [Workflow stages](workflow.qmd): every control and the function it calls.
+4. [Problem families](families.qmd): the equation types and what each one supports.
+
+## Install
+
+This section gets Studio onto your machine.
+
+scikit-rom is not on PyPI. Install it from a source checkout:
+
+1. Clone the repository and open a terminal in its root folder.
+2. Install scikit-rom with the `studio` extra:
+
+   ```bash
+   pip install -e ".[studio]"
+   ```
+
+The extra adds `pyvista`, `trame`, `trame-vtk`, `trame-vuetify` and `trame-pyvista`. They draw the 3D
+view. The server itself needs only the standard library.
+
+If the 3D packages are missing, Studio shows the command `pip install "skrom[studio]"`. Do not run it.
+Run `pip install -e ".[studio]"` from the checkout instead.
+
+## Launch
+
+This section starts the server and opens the browser.
+
+Run:
+
+```bash
+skrom studio
+```
+
+Studio opens in your browser. Options:
+
+| Option | Default | What it does |
+|---|---|---|
+| `--workspace` | `%LOCALAPPDATA%\skrom\studio-workspace` on Windows, `~/.local/share/skrom/studio-workspace` elsewhere (`$XDG_DATA_HOME` if set) | Folder that holds your studies |
+| `--port` | `8765` | Local port. The server listens on `127.0.0.1` only |
+| `--no-browser` | off | Do not open a browser window |
+
+`python -m skrom.studio` takes the same options.
+
+On Windows you can run `run_studio.bat` from the repository root instead. It finds a Python
+environment with scikit-rom (or sets one up), adds the 3D packages if needed, puts the checkout's
+`src` on `PYTHONPATH`, and starts Studio. Set `SCIKIT_ROM_PYTHON` to force a Python, or
+`SCIKIT_ROM_PORT` to change the port.
+
+If the port is taken, Studio stops with a message. Close the other server or pass `--port`.
+
+## How a study becomes a problem
+
+This section shows you what Studio writes to disk and how it runs it.
+
+A *study* is a JSON description of one problem: mesh, boundaries, element, parameters, weak-form
+terms and ROM settings. Studio saves it as `<workspace>/<name>.study.json`.
+
+1. When you edit the study, the server calls `codegen.write_problem`. It writes `problem_<name>/`
+   in the workspace, or in the location you chose when you created the study.
+2. Each stage runs as `python -m skrom.studio.worker <stage> <options.json>`, with the problem
+   folder as the working directory. scikit-rom finds the active problem from the folder name, as
+   in a notebook.
+3. The worker writes its results to `problem_<name>/studio/<stage>.json`. Full-order runs go to
+   `ckpt/` and `ROM_data/`, as in any problem folder.
+
+The generated folder has the same files as a hand-written one:
+
+| File | What Studio puts in it |
+|---|---|
+| `domain.py` | `domain_()`: the scikit-fem mesh, named boundaries and subdomains, the `Basis`, the Dirichlet dofs |
+| `params.py` | `parameters(...)`: the parameter ranges, the sampler, and the train/validation/test split |
+| `properties.py` | Your *Definitions* code: constants and coefficient functions |
+| `bilinear_forms.py`, `linear_forms.py` | One scikit-fem `BilinearForm` / `LinearForm` per term |
+| `problem_def.py` | `StudioProblem(Problem)`, registered with `@register_problem` |
+| `study.json` | A copy of the study, so the folder can be opened again |
+
+`problem_def.py` holds one class, `StudioProblem`, a subclass of
+[`Problem`](../custom-problem/index.qmd):
+
+- Linear, transient, dynamic and eigen studies get a `TERMS` table and the reduced operators.
+  [Affine](../appendix/glossary.qmd#affine) terms are assembled and projected once.
+- Nonlinear studies inherit ready-made ROM solvers from `skrom.rom.problem_mixins`.
+- Every family except eigen gets `greedy_operator` and `greedy_residual` for
+  [residual greedy](../concepts/greedy.qmd).
+- [Hyper-reduction](../appendix/glossary.qmd#hyper-reduction) methods the study does not support
+  become `hyper_rom_solver_<method>` stubs that raise `NotImplementedError`.
+
+The last line sets `StudioProblem.checkpoint_version` to a short hash of the physics (mesh, element,
+equation, boundaries, parameters). Stored full-order runs are keyed by parameter and this hash. A
+changed study never reuses old runs.
+
+## Editing the generated files
+
+This section tells you what happens when you edit a generated file by hand.
+
+Studio records a hash of every file it writes in `studio/generated.json`. If you edit a file, in
+Studio's code pane or in any editor:
+
+- Studio keeps your version when it regenerates. It writes its own version to
+  `studio/generated/<file>` for comparison.
+- Your text goes into the fingerprint, so stored runs of the unedited problem are not reused.
+
+Restore a file to write the generated text back.
+
+## Check a Studio install
+
+This section lets you confirm that Studio reproduces the reference results.
+
+Run the validation cases:
+
+```bash
+python -m skrom.studio.validate          # fast cases
+python -m skrom.studio.validate --all    # every case
+python -m skrom.studio.validate star_heat plate_hole
+```
+
+Each case is a study JSON in `src/skrom/studio/validation/`. The script writes the problem into a
+temporary workspace, runs every stage with the worker as the UI does, and compares the metrics with
+the stored values. The cases are listed under [Problem families](families.qmd#validation-cases).

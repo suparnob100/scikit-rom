@@ -1,0 +1,18 @@
+# workflow.experiments.export_report { #skrom.workflow.experiments.export_report }
+
+```python
+workflow.experiments.export_report(
+    metrics,
+    path,
+    *,
+    name='ROM Accuracy Report',
+    extra=None,
+    split=None,
+)
+```
+
+Write metrics to ``.html``, ``.csv``, ``.json`` or ``.md`` (by suffix).
+
+``metrics`` is the dict from ``compute_rom_error_metrics_flat`` (flat or
+transient); ``extra`` adds rows such as speed-up; ``split`` adds the
+train / validation / test sentence.

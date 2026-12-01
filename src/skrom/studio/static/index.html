@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scikit-rom studio</title>
+<link rel="stylesheet" href="/static/workbench.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="/static/dc.js"></script>
+<script src="/static/plot.js"></script>
+<script src="/static/gfx.js"></script>
+<script src="/static/studio_bridge.js"></script>
+<script src="/static/studio_editor.js"></script>
+<script src="/static/studio_ui.js"></script>
+<script src="/static/workbench.js"></script>
+<script>
+  // Text size: the whole page scales (the template sizes text in px). Kept per browser; default 115%.
+  window.UI_SCALE = (function () {
+    const KEY = 'skrom.studio.uiScale', MIN = 0.85, MAX = 1.6, STEP = 0.05;
+    let v = 1.15;
+    try { const s = parseFloat(localStorage.getItem(KEY)); if (s >= MIN && s <= MAX) v = s; } catch (e) {}
+    const apply = () => { document.documentElement.style.zoom = String(v); if (window.GFX && window.GFX.sync) window.GFX.sync(); };
+    apply();
+    return {
+      get: () => v,
+      step(d) {
+        v = Math.round(Math.min(MAX, Math.max(MIN, v + d * STEP)) * 100) / 100;
+        try { localStorage.setItem(KEY, String(v)); } catch (e) {}
+        apply();
+        if (window.workbench) window.workbench.setState({});
+      },
+    };
+  })();
+  // Problems are the studies of this workspace, each written as a scikit-rom problem folder;
+  // their records (files, mesh, snapshots, modes, results) come from the scikit-rom backend.
+  // List jobs first so a job that finishes during startup either appears here
+  // or has already published its results before the workbench is fetched.
+  const activeJobs = window.STUDIO.activeJobs();
+  Promise.all([activeJobs.then(() => fetch('/api/workbench')).then((r) => r.json()),
+    fetch('/static/workbench_template.html').then((r) => r.text()), activeJobs])
+    .then(([wb, t, jobs]) => {
+      window.PROBLEMS = {};
+      for (const k in wb.PROBLEMS) window.PROBLEMS[k] = wb.PROBLEMS[k];
+      window.SKFEM = wb.SKFEM;
+      window.GFXCAPS = wb.GFX || {};
+      window.WORKSPACE = wb.WORKSPACE || ''; window.STUDY_FOLDERS = wb.FOLDERS || {};
+      return window.STUDIO.loadStudies().then(() => ({ t, jobs }));
+    }).then(({ t, jobs }) => {
+      const mount = (phys) => {
+        window.workbench = DC.mount(document.getElementById('app'), t, Component, { accent: '#1f5f8b' });
+        window.workbench.afterRender = () => window.GFX.sync();
+        if (phys) window.workbench.setState({ phys, stage: 0, pfile: 'domain' });
+        window.GFX.sync();
+      };
+      const keys = Object.keys(window.PROBLEMS);
+      // an empty workspace opens on the welcome screen; the workbench mounts with the first study
+      if (!keys.length) window.STUDIO_UI.picker('welcome', (key) => mount(key));
+      else mount(window.PROBLEMS.problem_star_heat ? null : keys[0]);
+      window.STUDIO.follow(jobs);
+      window.STUDIO.heal(window.PROBLEMS);
+    }).catch((e) => {
+      document.getElementById('app').innerHTML = '<div style="max-width:560px;margin:80px auto;font:14px/1.5 Segoe UI,sans-serif;color:#1f2328"><h1 style="font-size:18px">scikit-rom studio could not start</h1>'
+        + '<p>The page could not load the workspace from the studio server. Check that <code>python -m skrom.studio</code> is still running, then reload.</p><p style="color:#b42318"></p></div>';
+      document.querySelector('#app p[style]').textContent = String((e && e.message) || e);
+    });
+</script>
+</body>
+</html>

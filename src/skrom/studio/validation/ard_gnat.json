@@ -1,0 +1,86 @@
+{
+ "title": "2D advection-reaction-diffusion (implicit Euler, GNAT)",
+ "category": "transport",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshTri",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0, 1, 65), np.linspace(0, 1, 65)"
+ },
+ "element": {
+  "name": "ElementTriP1"
+ },
+ "parameters": [
+  {
+   "name": "a_y",
+   "low": -0.25,
+   "high": 0.3
+  }
+ ],
+ "definitions": "D = 5.0e-3\nkappa = 1.5\nax = 0.8",
+ "equation": {
+  "type": "nonlinear_transient",
+  "residual": "(u - uprev) * v + dt * D * dot(grad(u), grad(v)) + dt * (ax * grad(u)[0] + a_y * grad(u)[1]) * v + dt * kappa * u**3 * v",
+  "jacobian": "du * v + dt * D * dot(grad(du), grad(v)) + dt * (ax * grad(du)[0] + a_y * grad(du)[1]) * v + dt * 3.0 * kappa * u**2 * du * v",
+  "dirichlet": [
+   {
+    "on": "lambda x: np.isclose(x[0], 0) | np.isclose(x[0], 1) | np.isclose(x[1], 0) | np.isclose(x[1], 1)",
+    "value": "0.0"
+   }
+  ],
+  "initial": "0.8 * np.exp(-85.0 * ((x[0] - 0.28) ** 2 + (x[1] - 0.50) ** 2))",
+  "time": {
+   "t_end": 0.6,
+   "dt": 0.01
+  },
+  "newton": {
+   "tol": 1e-11,
+   "maxit": 20
+  }
+ },
+ "rom": {
+  "reference": "initial",
+  "tolerance": 0.0001
+ },
+ "hyper": {
+  "gnat": {
+   "train": {
+    "n_modes": 64,
+    "n_samples": 128,
+    "normalize_snapshots": true
+   }
+  }
+ },
+ "run": {
+  "n_snapshots": 16
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 16
+  },
+  "basis": {
+   "tolerance": 0.0001,
+   "centering": "initial"
+  },
+  "hyper:gnat": {
+   "method": "gnat",
+   "train": {
+    "n_modes": 64,
+    "n_samples": 128,
+    "normalize_snapshots": true
+   }
+  }
+ },
+ "name": "ard_gnat",
+ "_uploads": [],
+ "_expected": {
+  "modes": 41,
+  "rom.relative_L2_error": 0.00013002,
+  "hyper:gnat.relative_L2_error": 0.0003044,
+  "source": "notebook"
+ },
+ "_slow": true,
+ "sampling": {
+  "design": "separate"
+ }
+}

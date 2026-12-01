@@ -11,14 +11,18 @@ It clusters active elements, projects local load vectors, and accumulates weight
 
 from typing import Optional, Any
 from types import MethodType
-from threading import Thread
 import numpy as np
 from numpy import ndarray
 from skfem.assembly.basis import Basis
-from skfem.assembly.form.form import FormExtraParams
 from skfem.assembly.form.linear_form import LinearForm  # Import the full-order linear form class
-from skfem.assembly.basis import AbstractBasis, FacetBasis
+from skfem.assembly.basis import FacetBasis
 from numpy.typing import DTypeLike 
+
+from .._assembly import (
+    cache_basis_split_indices,
+    form_parameters,
+    reduced_dof_mapping,
+)
 
 def with_elements(self, elements: Optional[Any] = None) -> 'FacetBasis':
     """Return a similar basis on a subset of element indices.
@@ -74,6 +78,8 @@ class LinearFormHYPERROM_ecsw(LinearForm):
         NumPy data type for assembled vectors and intermediate arrays.
     """
 
+    method = "ecsw"
+
     def __init__(self, form, elem_weight, ubasis: Basis, lob, free_dofs: Optional[ndarray] = None,
                  mean: Optional[ndarray] = None, nthreads=0,dtype: DTypeLike = np.float64):
         """Initialize the reduced-order linear form and preprocess element clusters.
@@ -126,8 +132,12 @@ class LinearFormHYPERROM_ecsw(LinearForm):
 
         self.weight = np.array(elem_weight)
         self.nonzero_elements = np.nonzero(elem_weight)[0]
+        self.weights = self.weight
+        self.active_elements = self.nonzero_elements
 
-        self.ubasis_rom = ubasis.with_elements(self.nonzero_elements)
+        self.ubasis_rom = cache_basis_split_indices(
+            ubasis.with_elements(self.nonzero_elements)
+        )
 
 
         # Mapping from full DOFs to indices in the reduced basis.
@@ -166,23 +176,18 @@ class LinearFormHYPERROM_ecsw(LinearForm):
             # Since each column has exactly nf True entries, we can use argsort along axis=0.
             # Booleans are sorted as False (0) then True (1); thus, the last nf indices in each column
             # correspond to free DOF positions.
-            order = np.argsort(fm_cluster, axis=0)[-nf:, :]   # shape: (nf, cluster_size)
-            self.order_cluster.append(order.T)                           # shape: (cluster_size, nf))
-
-
-            # Using advanced indexing, extract the free DOF indices for each element.
-            # Broadcast column indices to match order's shape.
-            cluster_size = order.shape[1]
-            col_idx = np.tile(np.arange(cluster_size), (nf, 1))       # shape: (nf, cluster_size)
-
-
-            # col_idx = np.broadcast_to(np.arange(cluster_size), order.shape)
-
-
-            # free_dofs_cluster: shape (cluster_size, nf); each row contains the local indices 
-            # (in the element's DOF array) of the free DOFs.
-            # free_dofs_cluster = fi_cluster[order, col_idx].T
-            free_dofs_cluster = np.take_along_axis(fi_cluster, order, axis=0).T.astype(int)
+            cluster_size = fm_cluster.shape[1]
+            if nf:
+                order = np.argsort(fm_cluster, axis=0)[-nf:, :]
+                free_dofs_cluster = np.take_along_axis(
+                    fi_cluster,
+                    order,
+                    axis=0,
+                ).T.astype(int)
+            else:
+                order = np.empty((0, cluster_size), dtype=int)
+                free_dofs_cluster = np.empty((cluster_size, 0), dtype=int)
+            self.order_cluster.append(order.T)
 
 
             # Now, extract the rows from the projection matrices.
@@ -200,6 +205,10 @@ class LinearFormHYPERROM_ecsw(LinearForm):
             else:
                 # weight for restricted elements is weight[nonzero_elements]; then index by cluster_idx.
                 self.w_cluster.append(self.weight[self.nonzero_elements][self.cluster_idx[-1]])
+
+    def assemble(self, **kwargs):
+        """Assemble the ECSW-reduced linear form."""
+        return self.assemble_weighted_ecsw(**kwargs)
 
 
     def _get_mapping(self, basis: Basis) -> ndarray:
@@ -225,14 +234,11 @@ class LinearFormHYPERROM_ecsw(LinearForm):
             Array of length N_full where mapping[i] gives the reduced-basis index
             of global DOF i, or -1 for Dirichlet DOFs.
         """
-        N_full = basis.N
-        if self.free_dofs is None:
-            return np.arange(N_full)
-        else:
-            mapping = np.arange(basis.N)
-            non_free_dofs = np.setdiff1d(mapping, self.free_dofs)
-            mapping[non_free_dofs]=-1
-            return mapping
+        return reduced_dof_mapping(
+            basis.N,
+            self.free_dofs,
+            (self.r_basis.shape[0],),
+        )
 
 
     def assemble_weighted_ecsw(self, **kwargs):
@@ -296,7 +302,11 @@ class LinearFormHYPERROM_ecsw(LinearForm):
                 self.w_cluster[i],                      # shape (cluster_size,)
                 self.R_test_free[i].transpose(0, 2, 1),  # shape (cluster_size, r, nf)
                 v_free_cluster,                         # shape (cluster_size, nf)
-                optimize=True
+                # This is a fixed, small three-operand contraction.  NumPy's
+                # path planner costs more than the contraction when called at
+                # every online time step; the direct contraction is both exact
+                # and substantially cheaper for these shapes.
+                optimize=False,
             )
 
             f_reduced += cluster_contribution
@@ -339,76 +349,9 @@ class LinearFormHYPERROM_ecsw(LinearForm):
             If `basis` is None or improperly configured.
         """
        
-        # Fallback: ensure basis is defined.
         if basis is None:
             raise ValueError("A valid basis must be provided.")
-
-        nt = basis.nelems  # number of (restricted) elements
-        dx = basis.dx      # quadrature weights per element (already restricted)
-
-        # Build the extra parameters dictionary.
-        wdict = FormExtraParams({
-            **basis.default_parameters(),
-            **self._normalize_asm_kwargs(kwargs, basis),
-        })
-
-        wdict['elem_indices'] = elem_indices
-
-        # Allocate an array for local load vectors.
-        # local_data has shape (Nbfun, nt)
-        local_data = np.zeros((basis.Nbfun, nt), dtype=self.dtype)
-
-        # Serial computation if no threading is requested.
-        if self.nthreads <= 0:
-            for i in range(basis.Nbfun):
-                local_data[i, :] = self._kernel(basis.basis[i], wdict, dx)
-        else:
-            # Prepare indices for threaded computation.
-            indices = np.arange(basis.Nbfun)
-            # Define a helper for threaded computation.
-            def threaded_kernel_vector(data, idx_chunk, basis_list, wdict, dx):
-                """Assemble vector contributions inside a worker thread.
-                
-                TL;DR
-                -----
-                Assemble vector contributions inside a worker thread.
-                
-                Parameters
-                ----------
-                data : object
-                    Value supplied as `data` for this helper.
-                idx_chunk : object
-                    Value supplied as `idx_chunk` for this helper.
-                basis_list : object
-                    Value supplied as `basis_list` for this helper.
-                wdict : object
-                    Value supplied as `wdict` for this helper.
-                dx : object
-                    Value supplied as `dx` for this helper.
-                
-                Returns
-                -------
-                None
-                    This function updates state or performs work in place.
-                
-                Notes
-                -----
-                This helper is part of the surrounding workflow and keeps behavior local to the caller.
-                """
-                for i in idx_chunk:
-                    data[i, :] = self._kernel(basis_list[i], wdict, dx)
-            idx_chunks = np.array_split(indices, self.nthreads)
-            threads = [
-                Thread(target=threaded_kernel_vector,
-                       args=(local_data, chunk, basis.basis, wdict, dx))
-                for chunk in idx_chunks
-            ]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
-
-        # Rearrange data from shape (Nbfun, nt) to (nt, Nbfun)
-        element_vectors = local_data.transpose(1, 0)
-
-        return element_vectors
+        return self.elemental(
+            basis,
+            **form_parameters(kwargs, element_indices=elem_indices),
+        ).tolocal()

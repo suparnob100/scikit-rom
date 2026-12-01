@@ -1,0 +1,36 @@
+# rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat { #skrom.rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat }
+
+```python
+rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat(
+    form,
+    elem_weight,
+    ubasis,
+    lob,
+    rob,
+    sampled_rows,
+    deim_mat,
+    vbasis=None,
+    free_dofs=None,
+    mean=None,
+    nthreads=0,
+    dtype=np.float64,
+)
+```
+
+Assemble sampled Jacobian rows and map them to GNAT coordinates.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [assemble_gnat](#skrom.rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat.assemble_gnat) | Assemble the sampled Jacobian action. |
+
+### assemble_gnat { #skrom.rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat.assemble_gnat }
+
+```python
+rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat.assemble_gnat(
+    **kwargs,
+)
+```
+
+Assemble the sampled Jacobian action.

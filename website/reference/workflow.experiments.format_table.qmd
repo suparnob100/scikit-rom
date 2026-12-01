@@ -1,0 +1,7 @@
+# workflow.experiments.format_table { #skrom.workflow.experiments.format_table }
+
+```python
+workflow.experiments.format_table(rows, columns=None, floatfmt='{:.4g}')
+```
+
+Plain-text table for printing in a notebook or terminal.

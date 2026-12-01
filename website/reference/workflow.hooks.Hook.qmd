@@ -1,0 +1,6 @@
+# workflow.hooks.Hook { #skrom.workflow.hooks.Hook }
+
+```python
+workflow.hooks.Hook(stage, func, name, enabled=True)
+```
+

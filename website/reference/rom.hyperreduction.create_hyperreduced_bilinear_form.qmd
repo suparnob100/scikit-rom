@@ -1,0 +1,23 @@
+# rom.hyperreduction.create_hyperreduced_bilinear_form { #skrom.rom.hyperreduction.create_hyperreduced_bilinear_form }
+
+```python
+rom.hyperreduction.create_hyperreduced_bilinear_form(
+    form,
+    data,
+    basis,
+    reduced_test_basis,
+    reduced_trial_basis=None,
+    *,
+    test_basis=None,
+    free_dofs=None,
+    mean=None,
+    nthreads=0,
+    dtype=np.float64,
+)
+```
+
+Construct a bilinear hyper-reduced form from a common artifact.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Construct a bilinear hyper-reduced form from a common artifact.

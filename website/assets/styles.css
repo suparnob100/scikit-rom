@@ -1,0 +1,32 @@
+.hero { padding: 1.5rem 0 0.5rem; }
+.hero h1 { font-size: 2.3rem; font-weight: 700; }
+.hero .lead { font-size: 1.2rem; opacity: .85; }
+.feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.feature-grid > div { border: 1px solid rgba(127,127,127,.25); border-radius: 8px; padding: 1rem; }
+.feature-grid h4 { margin-top: 0; font-size: 1.05rem; }
+video, .figure img { max-width: 100%; border-radius: 6px; }
+
+/* Logo: larger; the PNG has a white background, so frame it in dark mode. */
+.navbar-brand img, .navbar-brand-logo img { max-height: 64px; height: 64px; width: auto; }
+.quarto-dark .navbar-brand img { background: #fff; border-radius: 6px; padding: 2px 6px; }
+
+/* Wide display equations scroll inside the column instead of widening the page on phones. */
+.katex-display { position: relative; overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+main.content :not(pre) > code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Wide tables scroll inside the page column instead of being clipped on phones. */
+@media (max-width: 767.98px) {
+  main.content table { display: block; max-width: 100%; overflow-x: auto; }
+}
+
+/* API index: give the name column room and wrap names only at dots (see site-js.html). */
+.doc-index table td:first-child { width: 45%; word-break: normal; overflow-wrap: normal; }
+.doc-index table td:first-child a { word-break: normal; overflow-wrap: normal; }
+
+/* Code blocks scroll inside the column on phones. */
+main.content pre, main.content div.sourceCode { max-width: 100%; overflow-x: auto; }
+@media (max-width: 767.98px) {
+  main.content pre, main.content pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+/* Long dotted API names in headings wrap instead of widening the page. */
+main.content h1, main.content h2, main.content h3, main.content h4 { overflow-wrap: anywhere; }

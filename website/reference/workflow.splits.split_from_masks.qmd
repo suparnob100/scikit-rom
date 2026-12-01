@@ -1,0 +1,28 @@
+# workflow.splits.split_from_masks { #skrom.workflow.splits.split_from_masks }
+
+```python
+workflow.splits.split_from_masks(
+    train_mask,
+    test_mask,
+    val_fraction=0.25,
+    *,
+    seed=0,
+    params=None,
+    method='random',
+)
+```
+
+Carve a validation set out of an existing two-way split.
+
+The examples' ``params.py`` return ``train_mask, test_mask``. This keeps
+their test set untouched and moves ``val_fraction`` of the training
+samples to validation.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name         | Type               | Description                                                     | Default    |
+|--------------|--------------------|-----------------------------------------------------------------|------------|
+| train_mask   | array_like of bool |                                                                 | _required_ |
+| test_mask    | array_like of bool |                                                                 | _required_ |
+| val_fraction | float              | Fraction of the *training* samples moved to validation.         | `0.25`     |
+| params       | array_like         | Needed only for ``method="stratified"`` or ``"extrapolation"``. | `None`     |

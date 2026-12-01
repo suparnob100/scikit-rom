@@ -1,0 +1,56 @@
+# rom.bilinear_form_rom.BilinearFormROM { #skrom.rom.bilinear_form_rom.BilinearFormROM }
+
+```python
+rom.bilinear_form_rom.BilinearFormROM(
+    form,
+    ubasis,
+    lob,
+    rob,
+    vbasis=None,
+    free_dofs=None,
+    mean=None,
+    nthreads=0,
+    dtype=np.float64,
+)
+```
+
+Project element bilinear-form contributions onto reduced bases.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Project element bilinear-form contributions onto reduced bases.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [assemble](#skrom.rom.bilinear_form_rom.BilinearFormROM.assemble) | Assemble the dense reduced bilinear form. |
+| [extract_element_matrices](#skrom.rom.bilinear_form_rom.BilinearFormROM.extract_element_matrices) | Return local matrices using scikit-fem's public elemental API. |
+
+### assemble { #skrom.rom.bilinear_form_rom.BilinearFormROM.assemble }
+
+```python
+rom.bilinear_form_rom.BilinearFormROM.assemble(vbasis=None, **kwargs)
+```
+
+Assemble the dense reduced bilinear form.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Assemble the dense reduced bilinear form.
+
+### extract_element_matrices { #skrom.rom.bilinear_form_rom.BilinearFormROM.extract_element_matrices }
+
+```python
+rom.bilinear_form_rom.BilinearFormROM.extract_element_matrices(
+    ubasis,
+    vbasis=None,
+    **kwargs,
+)
+```
+
+Return local matrices using scikit-fem's public elemental API.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return local matrices using scikit-fem's public elemental API.

@@ -1,0 +1,112 @@
+---
+title: "Energy closure"
+description: "Choosing the basis size from the convergence of the energy budget instead of variance."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.workflow.energy_closure`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/energy_closure.py).
+Experiments: [`examples/energy_closure/`](../tutorials/energy-closure.qmd).
+:::
+
+## Why not just variance?
+
+This section tells you when the variance criterion fails and what energy closure does instead.
+
+The [POD tolerance](pod.qmd) keeps the POD (proper orthogonal decomposition) modes that carry most
+of the snapshot variance. In dynamical problems, a mode with little variance can still carry a lot
+of energy dissipation or work input, for example under localised or impulsive forcing. Dropping it
+spoils the ROM.
+
+Energy closure ([Bhattacharyya and Cusumano 2021](../appendix/references.qmd#bhattacharyya2021),
+[2025](../appendix/references.qmd#bhattacharyya2025b)) picks the dimension $P$ at which the energy
+budget, computed on the projected field, has converged. The energy budget is the balance between
+the work the forces put in and the energy that dissipation takes out.
+
+## What is computed and how to call it
+
+This section gives you the energy budget, the closure errors, and the call that computes them.
+
+The field $w$ and dissipation operator $D$ depend on the system:
+
+| System | Field $w$ | Dissipation operator $D$ | Work |
+|---|---|---|---|
+| $M\ddot u + C\dot u + K u = f$ | velocity $\dot u$ | $C$ | $f^\top \dot u$ |
+| $M\dot u + K u = f$ | state $u$ | $K$ | $f^\top u$ |
+
+1. Project the field on the first $P$ modes,
+   $w_P = w_{\mathrm{ref}} + V_P V_P^\top (w - w_{\mathrm{ref}})$.
+2. Integrate in time (trapezoidal rule, summed over runs):
+
+   $$
+   W_d(P) = \int w_P^\top D\, w_P \,dt, \qquad W_f(P) = \int f^\top w_P \,dt .
+   $$
+
+3. Compare each with its value at the largest dimension considered:
+
+   $$
+   e_d(P) = \left| 1 - \frac{W_d(P)}{W_d(P_{\max})} \right|, \qquad
+   e_f(P) = \left| 1 - \frac{W_f(P)}{W_f(P_{\max})} \right|.
+   $$
+
+4. Select the smallest $P$ with both errors below the tolerance (default $10^{-4}$).
+
+`energy_closure` computes steps 1 to 3, and `select` does step 4:
+
+```python
+from skrom.workflow import energy_closure, velocity_from_displacement
+
+v = velocity_from_displacement(displacement, times)        # np.gradient along time
+ec = energy_closure(V, v, times, dissipation=C, force=f)    # -> EnergyClosure
+P = ec.select(tol=1e-4)
+ec.plot(tol=1e-4)
+```
+
+- `field` is `(n_runs, n_t, n_dof)` or `(n_t, n_dof)`.
+- `dissipation` can be one matrix shared by all runs, a list per run, or a callable of the run
+  index. `force` can be an array shaped like `field`, a list per run, or a callable; one array is
+  not shared across runs. `force=None` means only dissipation decides.
+- Use `weight=W` for a $W$-orthonormal basis. The projection in step 1 is then
+  $w_P = w_{\mathrm{ref}} + V_P V_P^\top W (w - w_{\mathrm{ref}})$. Use `reference=` only when the field
+  is the state; leave it out for velocities.
+- `energy_closure` raises an error when the dissipated energy at $P_{\max}$ is zero, for example for
+  an undamped system. Energy closure needs dissipation.
+- `EnergyClosure` holds `n_modes`, `dissipated`, `work_input` (`None` without force or when the
+  force does no work), `dissipated_full`, `work_input_full`, the properties `e_d` and `e_f`,
+  `select(tol=1e-4, *, p_init=1)`, `as_rows()` and `plot()`. `select` falls back to $P_{\max}$ if
+  nothing converges.
+
+::: {.callout-warning}
+The reference is the energy at $P_{\max}$, **not** the full-order energy. Choose `p_max` close to the
+rank of the snapshot data (the default uses all columns of `V`). The criterion was developed for
+steady-state structural vibration; transient windows and first-order systems are marked
+experimental in the module.
+:::
+
+## Results in the repository
+
+This section gives you the comparison recorded in the repository and its limits.
+
+`examples/energy_closure/README.md` compares the two criteria at tolerance $10^{-4}$. The ROM
+error is the mean relative error over test runs.
+
+| Problem | Variance: modes, ROM error | Energy closure: modes, ROM error |
+|---|---|---|
+| Transient beam | 4, 8.8 % | 10, 0.023 % |
+| Kicked Burgers | 18, about 0.7 % (estimated) | 33, about 0.07 % (estimated) |
+| Smooth Burgers | 9, 0.002 % | 5, 0.22 % |
+| Transient heat | 2, 0.20 % | 3, 0.012 % |
+
+- The Kicked Burgers errors are estimated from the neighbouring sizes in the sweep; the selected
+  sizes 18 and 33 were not run. See [the tutorial](../tutorials/energy-closure.qmd).
+- With localised or impulsive forcing, energy closure keeps the modes the ROM needs.
+- For smooth Burgers both criteria track accuracy. The tolerances are not directly comparable,
+  because energy is quadratic in the field.
+- These are small studies. They do not establish the criterion in general.
+
+## Further reading
+
+This section points you to the papers behind energy closure.
+
+- [Bhattacharyya and Cusumano 2021](../appendix/references.qmd#bhattacharyya2021): the criterion, on a kicked beam.
+- [Bhattacharyya and Cusumano 2022](../appendix/references.qmd#bhattacharyya2022): an experimental test.
+- [Bhattacharyya and Cusumano 2025](../appendix/references.qmd#bhattacharyya2025b): a nonsmooth oscillator.

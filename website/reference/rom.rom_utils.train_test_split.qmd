@@ -1,0 +1,26 @@
+# rom.rom_utils.train_test_split { #skrom.rom.rom_utils.train_test_split }
+
+```python
+rom.rom_utils.train_test_split(N_snap, N_sel=None, train_percentage=0.8)
+```
+
+Create boolean masks that split snapshot indices into train and test sets.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Create boolean masks that split snapshot indices into train and test sets.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name             | Type        | Description                                                            | Default    |
+|------------------|-------------|------------------------------------------------------------------------|------------|
+| N_snap           | int         | Count of snapshots.                                                    | _required_ |
+| N_sel            | int or None | Count of indices to select before the split. If None, use all indices. | `None`     |
+| train_percentage | float       | Fraction assigned to the train set.                                    | `0.8`      |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name       | Type                             | Description             |
+|------------|----------------------------------|-------------------------|
+| train_mask | (ndarray\[bool\], shape(N_snap)) | Mask for train indices. |
+| test_mask  | (ndarray\[bool\], shape(N_snap)) | Mask for test indices.  |

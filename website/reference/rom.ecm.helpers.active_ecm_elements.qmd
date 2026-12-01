@@ -1,0 +1,11 @@
+# rom.ecm.helpers.active_ecm_elements { #skrom.rom.ecm.helpers.active_ecm_elements }
+
+```python
+rom.ecm.helpers.active_ecm_elements(weight_array, *, atol=0.0)
+```
+
+Return element indices whose ECM weight row has at least one active Gauss point.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Return element indices whose ECM weight row has at least one active Gauss point.

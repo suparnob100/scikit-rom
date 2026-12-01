@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import numpy as np
 import matplotlib.pyplot as plt
-import pandas as pd
 
 
 def _move_axes_to_sts(a: np.ndarray,
@@ -102,6 +101,15 @@ def compute_rom_error_metrics_flat(u,
 
     err = U - Ur
     metrics: dict = {}
+    undefined: dict = {}
+
+    def rel(num, den, name):
+        """num / den; where den is zero: 0 when num is zero too, else NaN (listed in metrics["undefined"])."""
+        num, den = np.asarray(num, float), np.asarray(den, float)
+        out = np.where(den > 0, num / np.where(den > 0, den, 1.0), np.where(num == 0, 0.0, np.nan))
+        if np.isnan(out).any():
+            undefined[name] = f"{int(np.isnan(out).sum())} value(s) relative to a zero full-model state"
+        return out
 
     # ---------- time-dependent (per snapshot, and per time if present) ----------
     # L2 per sample in the "space" direction
@@ -109,7 +117,7 @@ def compute_rom_error_metrics_flat(u,
         # (n_snap,)
         L2_t = np.linalg.norm(err, axis=-1)
         U_norm_t = np.linalg.norm(U, axis=-1)
-        relL2_t = L2_t / np.maximum(U_norm_t, eps)
+        relL2_t = rel(L2_t, U_norm_t, "relative_L2_error_time")
         RMSE_t = np.sqrt(np.mean(err**2, axis=-1))
         MAE_t = np.mean(np.abs(err), axis=-1)
 
@@ -118,18 +126,18 @@ def compute_rom_error_metrics_flat(u,
             "relative_L2_error_time": relL2_t,
             "RMSE_time": RMSE_t,
             "MAE_time": MAE_t,
-            "time_avg_rel_L2_error": float(np.mean(relL2_t)),
+            "time_avg_rel_L2_error": float(np.nanmean(relL2_t)) if np.isfinite(relL2_t).any() else float("nan"),
         })
     else:
         # (n_snap, n_time)
         L2_st = np.linalg.norm(err, axis=-1)
         U_norm_st = np.linalg.norm(U, axis=-1)
-        relL2_st = L2_st / np.maximum(U_norm_st, eps)
+        relL2_st = rel(L2_st, U_norm_st, "relative_L2_error_time")      # a zero state (e.g. t = 0) is not divided by ~0
         RMSE_st = np.sqrt(np.mean(err**2, axis=-1))
         MAE_st = np.mean(np.abs(err), axis=-1)
 
         # convenient aggregations per snapshot (mean over time)
-        relL2_snap = np.mean(relL2_st, axis=1)
+        relL2_snap = np.nanmean(np.where(np.isfinite(relL2_st), relL2_st, np.nan), axis=1)
 
         metrics.update({
             "L2_error_time": L2_st,
@@ -137,7 +145,7 @@ def compute_rom_error_metrics_flat(u,
             "RMSE_time": RMSE_st,
             "MAE_time": MAE_st,
             "relative_L2_error_snapshot_mean": relL2_snap,
-            "time_avg_rel_L2_error": float(np.mean(relL2_st)),
+            "time_avg_rel_L2_error": float(np.nanmean(relL2_st)) if np.isfinite(relL2_st).any() else float("nan"),
         })
 
     # ---------- global metrics (flatten over snapshot/time/space) ----------
@@ -145,22 +153,27 @@ def compute_rom_error_metrics_flat(u,
     flat_err = err.reshape(-1)
     flat_abs_err = np.abs(flat_err)
 
-    L2 = float(np.linalg.norm(flat_err))
-    relL2 = float(L2 / np.maximum(np.linalg.norm(flat_u), eps))
+    # root mean square of the per-state error norms: repeating a sample does not change it
+    L2 = float(np.sqrt(np.mean(np.linalg.norm(err, axis=-1) ** 2)))
+    relL2 = float(rel(np.linalg.norm(flat_err), np.linalg.norm(flat_u), "relative_L2_error"))
     Linf = float(np.max(flat_abs_err))
-    relLinf = float(Linf / np.maximum(np.max(np.abs(flat_u)), eps))
+    relLinf = float(rel(Linf, np.max(np.abs(flat_u)), "relative_Linf_error"))
     RMSE = float(np.sqrt(np.mean(flat_err**2)))
     MAE = float(np.mean(flat_abs_err))
 
     # R²
     ss_res = float(np.sum(flat_err**2))
     ss_tot = float(np.sum((flat_u - flat_u.mean())**2))
-    R2 = float(1.0 - ss_res / ss_tot) if ss_tot > eps else float("nan")
+    R2 = float(1.0 - ss_res / ss_tot) if ss_tot > 0 else (1.0 if ss_res == 0 else float("nan"))
+    if np.isnan(R2):
+        undefined["R2"] = "the full-model solution is constant, so there is no variance to explain"
 
     # explained variance: 1 - Var(err)/Var(u)
     var_u = float(np.var(flat_u))
     var_e = float(np.var(flat_err))
-    expvar = float(1.0 - var_e / var_u) if var_u > eps else float("nan")
+    expvar = float(1.0 - var_e / var_u) if var_u > 0 else (1.0 if var_e == 0 else float("nan"))
+    if np.isnan(expvar):
+        undefined["explained_variance"] = "the full-model solution is constant, so there is no variance to explain"
 
     metrics.update({
         "L2_error": L2,
@@ -174,6 +187,11 @@ def compute_rom_error_metrics_flat(u,
         "quantiles": {
             "median_abs_error": float(np.percentile(flat_abs_err, 50)),
             "p95_abs_error": float(np.percentile(flat_abs_err, 95)),
+            # aliases of the two above, under the stationary metrics' names, so either reader reads either;
+            # a report lists each quantity once (skrom.studio.report)
+            "median_error": float(np.percentile(flat_abs_err, 50)),
+            "p95_error": float(np.percentile(flat_abs_err, 95)),
+            "median_signed_error": float(np.percentile(flat_err, 50)),
         },
     })
 
@@ -205,11 +223,11 @@ def compute_rom_error_metrics_flat(u,
                     E_err += float(e @ (K @ e))
                     E_u += float(uu @ (K @ uu))
 
-        metrics["energy_norm_error"] = float(np.sqrt(max(E_err, 0.0)))
-        metrics["relative_energy_norm_error"] = float(
-            metrics["energy_norm_error"] / np.maximum(np.sqrt(max(E_u, 0.0)), eps)
-        )
+        n_states = U.shape[0] * (U.shape[1] if has_time else 1)
+        metrics["energy_norm_error"] = float(np.sqrt(max(E_err, 0.0) / n_states))   # RMS over states, like L2_error
+        metrics["relative_energy_norm_error"] = float(rel(np.sqrt(max(E_err, 0.0)), np.sqrt(max(E_u, 0.0)), "relative_energy_norm_error"))
 
+    metrics["undefined"] = undefined
     return metrics
 
 
@@ -235,8 +253,8 @@ def generate_rom_error_report(metrics, name="ROM Accuracy Report"):
     print("\nGlobal Errors:")
     print(f"{'L2 Error:':<32} {metrics['L2_error']:.4e}")
     print(f"{'Relative L2 Error:':<32} {metrics['relative_L2_error']:.4e}")
-    print(f"{'L∞ Error:':<32} {metrics['Linf_error']:.4e}")
-    print(f"{'Relative L∞ Error:':<32} {metrics['relative_Linf_error']:.4e}")
+    print(f"{'Linf Error:':<32} {metrics['Linf_error']:.4e}")
+    print(f"{'Relative Linf Error:':<32} {metrics['relative_Linf_error']:.4e}")
     print(f"{'RMSE:':<32} {metrics['RMSE']:.4e}")
     print(f"{'MAE:':<32} {metrics['MAE']:.4e}")
 
@@ -247,7 +265,7 @@ def generate_rom_error_report(metrics, name="ROM Accuracy Report"):
 
     # --- Statistical Fit Metrics ---
     print("\nStatistical Fit:")
-    print(f"{'R² Score:':<32} {metrics['R2']:.4f}")
+    print(f"{'R2 Score:':<32} {metrics['R2']:.4f}")
     print(f"{'Explained Variance:':<32} {metrics['explained_variance']:.4f}")
 
     # --- Error Distribution ---
@@ -266,7 +284,7 @@ def generate_rom_error_report(metrics, name="ROM Accuracy Report"):
         print(f"{'Max Relative L2 over samples:':<40} {np.max(rel_flat):.4e}")
         print(f"{'Min Relative L2 over samples:':<40} {np.min(rel_flat):.4e}")
 
-    print("—" * 120)
+    print("-" * 120)
 
 
 def plot_rom_param_diagnostics_t(
@@ -278,6 +296,7 @@ def plot_rom_param_diagnostics_t(
     eps=1e-16,
     log_error=True,
     use_raincloud=True,         # needs pandas + ptitprince
+    show=False,
 ):
     """u, u_rom: (p, t, dof)
     
@@ -344,14 +363,7 @@ def plot_rom_param_diagnostics_t(
         v : object
             Value supplied as `v` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         v = np.asarray(v)
         return np.log10(np.maximum(v, eps)) if log_error else v
@@ -372,14 +384,7 @@ def plot_rom_param_diagnostics_t(
         figsize : object
             Value supplied as `figsize` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         import pandas as pd
         import ptitprince as pt
@@ -405,34 +410,8 @@ def plot_rom_param_diagnostics_t(
         ax.set_xlabel(xlabel)
         ax.set_ylabel("")
         fig.tight_layout()
-        plt.show()
-
-    # def _raincloud_grouped(groups, values, xlabel, figsize=(9.5, 4.0)):
-    #     import pandas as pd
-    #     import ptitprince as pt
-
-    #     df = pd.DataFrame({"group": groups, "val": values})
-
-    #     fig, ax = plt.subplots(figsize=figsize)
-    #     pt.RainCloud(
-    #         x="group", y="val", data=df,
-    #         bw=0.2,
-    #         width_viol=1.0,
-    #         orient="v",
-    #         pointplot=False,
-    #         dodge=True,
-    #         alpha=1.0,
-    #         width_box=0.25,
-    #         linewidth=1,
-    #         point_size=2.5,
-    #         move=0.15,
-    #         ax=ax,
-    #     )
-    #     ax.set_xlabel("parameter")
-    #     ax.set_ylabel(xlabel)
-    #     ax.set_title("Raincloud grouped by parameter")
-    #     fig.tight_layout()
-    #     plt.show()
+        if show:
+            plt.show()
 
     # -------- 2) per-parameter distribution over time (boxplot) --------
     data = [rel_err_pt[i, :] for i in range(p)]
@@ -440,24 +419,28 @@ def plot_rom_param_diagnostics_t(
     fig, ax = plt.subplots(figsize=(9.5, 3.6))
     ax.boxplot(data, showfliers=False)
     ax.set_xticks(np.arange(1, p + 1))
-    ax.set_xticklabels(param_labels)
+    # ax.set_xticklabels(param_labels)
+    ax.set_xticklabels(param_labels, rotation=75, ha="right")
     ax.set_xlabel("parameter")
     ax.set_ylabel("log10(relative error per timestep)" if log_error else "relative error per timestep")
     ax.set_title("Error distribution over timesteps (by parameter)")
     fig.tight_layout()
-    plt.show()
+    if show:
+        plt.show()
 
     # -------- 4) L2 norms (bar) --------
     if l2_per_param is not None:
         fig, ax = plt.subplots(figsize=(9.5, 3.2))
         ax.bar(np.arange(p), l2_per_param)
         ax.set_xticks(np.arange(p))
-        ax.set_xticklabels(param_labels)
+        # ax.set_xticklabels(param_labels)
+        ax.set_xticklabels(param_labels, rotation=75, ha="right")
         ax.set_xlabel("parameter")
         ax.set_ylabel("% L2 norm")
         ax.set_title("% L2 error by parameter")
         fig.tight_layout()
-        plt.show()
+        if show:
+            plt.show()
 
     # -------- 5-7) raincloud plots --------
     if use_raincloud:
@@ -484,7 +467,8 @@ def plot_rom_param_diagnostics_t(
         ax.set_xlabel("log10(relative error) across parameters" if log_error else "relative error across parameters")
         ax.set_ylabel("count")
         fig.tight_layout()
-        plt.show()
+        if show:
+            plt.show()
 
         # fallback for speed-up
         if speedup_per_param is not None:
@@ -493,7 +477,8 @@ def plot_rom_param_diagnostics_t(
             ax.set_xlabel("speed-up across parameters")
             ax.set_yticks([])
             fig.tight_layout()
-            plt.show()
+            if show:
+                plt.show()
 
     return {
         "rel_err_p": rel_err_p,       # (p,)

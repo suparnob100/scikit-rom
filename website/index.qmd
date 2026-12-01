@@ -1,0 +1,155 @@
+---
+title: "scikit-rom"
+subtitle: "Reduced-order models for finite-element simulations, built on scikit-fem."
+toc: false
+page-layout: full
+---
+
+::: {.hero}
+scikit-rom (imported as `skrom`) builds a [ROM](appendix/glossary.qmd#rom) (reduced-order model): a small, fast surrogate for
+an expensive finite-element model that gives nearly the same answer. You solve the full model a
+handful of times. scikit-rom compresses those solutions into a [reduced basis](appendix/glossary.qmd#reduced-basis). After that, each new
+parameter value costs a small linear or nonlinear solve instead of a full simulation.
+
+[Install](get-started/install.qmd){.btn .btn-primary} [Your first ROM](get-started/first-rom.qmd){.btn .btn-outline-primary} [Concepts](concepts/index.qmd){.btn .btn-outline-secondary}
+:::
+
+::: {.callout-important}
+## Reproducing the CAEE paper? Use v1.0.0-beta
+
+This site documents scikit-rom **2.0.0**. The paper in *Computer Applications in Engineering
+Education* (2026) describes **v1.0.0-beta**. To reproduce its results, use that release:
+
+- Code: [release v1.0.0-beta](https://github.com/suparnob100/scikit-rom/releases/tag/v1.0.0-beta).
+- Install: `pip install "git+https://github.com/suparnob100/scikit-rom@v1.0.0-beta"`
+- Documentation: [scikitrom.github.io/v1](https://scikitrom.github.io/v1/).
+:::
+
+## Cite scikit-rom
+
+This section gives you the reference to cite when you use scikit-rom in your work. The paper
+describes v1.0.0-beta; cite it for version 2.0.0 too.
+
+S. Bhattacharyya, A. Syed, J. Tao, J. C. Ragusa. *scikit-rom: An Open-Source Python Platform for
+Teaching and Prototyping Projection-Based Reduced-Order Model.* Computer Applications in
+Engineering Education 34(6):e70298, 2026.
+[doi:10.1002/cae.70298](https://doi.org/10.1002/cae.70298).
+
+```bibtex
+@article{bhattacharyya2026scikitrom,
+  author  = {Bhattacharyya, Suparno and Syed, Ali and Tao, Jian and Ragusa, Jean C.},
+  title   = {scikit-rom: An Open-Source Python Platform for Teaching and Prototyping
+             Projection-Based Reduced-Order Model},
+  journal = {Computer Applications in Engineering Education},
+  volume  = {34},
+  number  = {6},
+  pages   = {e70298},
+  year    = {2026},
+  doi     = {10.1002/cae.70298}
+}
+```
+
+## Offline once, online many times
+
+This section shows you the two phases that every projection-based ROM in scikit-rom goes through.
+
+**Offline (expensive, done once).**
+
+1. Sample the [parameter space](appendix/glossary.qmd#parameter): pick the input values to train on.
+2. Solve the [FOM](appendix/glossary.qmd#fom) (full-order model) at those samples with scikit-fem.
+   Each solution is a [snapshot](appendix/glossary.qmd#snapshot).
+3. Compress the snapshots into a reduced basis $V$ with a truncated [SVD](appendix/glossary.qmd#svd) ([POD](concepts/pod.qmd)).
+4. Project the [weak forms](appendix/glossary.qmd#weak-form) onto $V$ ([Galerkin projection](concepts/galerkin.qmd)).
+5. Precompute the parameter-independent pieces, so that online solves do not reassemble them
+   ([affine decomposition](concepts/affine.qmd)).
+6. For nonlinear problems, train a [hyper-reduction](concepts/hyperreduction.qmd), so that later
+   assembly touches only a few elements, points or degrees of freedom.
+
+**Online (cheap, done for every query).**
+
+1. For a new parameter $\mu$, assemble and solve the $r \times r$ reduced system. Here $r$ is
+   usually tens of [modes](appendix/glossary.qmd#mode) instead of thousands of unknowns.
+2. Lift the result back to the full mesh: $u(\mu) \approx \bar u + V a(\mu)$. The vector $a(\mu)$ holds
+   the reduced coordinates, and $\bar u$ is the [reference state](appendix/glossary.qmd#reference-state).
+3. Use the [error indicators](appendix/glossary.qmd#error-indicator) to decide when to trust the answer, and
+   [greedy sampling](concepts/greedy.qmd) to decide where to add training runs.
+
+::: {.feature-grid}
+::: {}
+#### Snapshots and bases
+POD with tolerance-based mode selection, validation-driven basis size and
+[energy closure](concepts/energy-closure.qmd).
+:::
+::: {}
+#### Reduced operators
+Linear and nonlinear `scikit-fem` forms projected onto the basis.
+:::
+::: {}
+#### Hyper-reduction
+DEIM / S-OPT, GNAT, ECSW and ECM behind one training and form-construction API.
+:::
+::: {}
+#### Validation
+Train / validation / test splits, residual-based greedy sampling,
+[error indicators and accuracy reports](concepts/error-estimation.qmd).
+:::
+:::
+
+## What a ROM looks like {#mwe}
+
+This section shows you the result of a small, complete ROM.
+
+The [first-ROM example](get-started/first-rom.qmd) reduces a 1D diffusion problem with 199
+unknowns to 7 reduced coordinates. The figure shows three things:
+
+- (a) The ROM follows the full model for parameter values it never saw.
+- (b) The snapshot singular values fall quickly, so a few modes are enough.
+- (c) The error stays below about $3\times10^{-6}$ over the whole parameter range, and is far smaller at most $\mu$.
+
+![Full model vs ROM, snapshot singular values and ROM error across the parameter range. Generated by `docs/images/make_mwe_figure.py`.](assets/images/mwe_diffusion.png){fig-alt="Three panels: FOM and ROM temperature curves, decaying singular values, ROM error versus mu"}
+
+## scikit-rom Studio {#studio}
+
+This section introduces Studio, the browser app that runs a full study for you.
+
+Studio is a local browser app. It sets up a problem, runs every stage (geometry and physics,
+snapshots, basis, optional hyper-reduction, online queries, results) and shows the results. Each
+study is saved as an ordinary scikit-rom problem folder. You can open the generated Python, edit
+it, or export a notebook that rebuilds the same basis on the same data split.
+
+<video controls preload="metadata" width="100%" src="assets/videos/scikit-rom_studio_showcase.mp4">
+Your browser cannot play this video. [Download it](assets/videos/scikit-rom_studio_showcase.mp4).
+</video>
+
+*A 70-second tour: a moving heat source, a twisted hyperelastic bar, viscous Burgers with GNAT,
+and a reactor-core lattice.*
+
+::: {layout-ncol=2}
+![Hyper-reduction stage on a 3D neo-Hookean bar under a 180° twist: ECSW keeps 261 of 1250 elements.](assets/images/studio_ecsw.png){fig-alt="Studio hyper-reduction stage with the ECSW-selected elements highlighted on a bar"}
+
+![The Results stage compares a reduced model against the full model on held-out test runs.](assets/images/studio_results.png){fig-alt="Studio results stage"}
+:::
+
+The [Studio guide](studio/index.qmd) explains each stage.
+
+## Where to go next
+
+This section lists the next pages to read.
+
+- [Install](get-started/install.qmd) scikit-rom (Python 3.11 or 3.12).
+- Build [your first ROM](get-started/first-rom.qmd) in about 60 lines.
+- Read the [concepts](concepts/index.qmd) behind each stage. Each page links to the module that implements it.
+- Work through the [tutorials](tutorials/index.qmd) that follow the bundled `examples/`.
+- Look things up in the [API reference](reference/index.qmd).
+
+## Learn more
+
+This section points you to background reading.
+
+- Start with the review by Bhattacharyya, Tao, Gildin and Ragusa (2025),
+  [*Hyper-Reduction Techniques for Efficient Simulation of Large-Scale Engineering Systems*](appendix/references.qmd#bhattacharyya2025).
+  It covers POD bases, projection-based ROMs and hyper-reduction.
+- Look up a term in the [Glossary](appendix/glossary.qmd).
+- Find the articles and books behind each method in [Further reading](appendix/references.qmd).
+- Compare with two other open-source ROM libraries,
+  [libROM and pyMOR](appendix/references.qmd#related-software).

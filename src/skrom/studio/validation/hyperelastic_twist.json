@@ -1,0 +1,180 @@
+{
+ "title": "3D hyperelastic bar under a 180 degree twist (neo-Hookean)",
+ "category": "solid",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshHex",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0, 10, 51), np.linspace(0, 1, 6), np.linspace(0, 1, 6)"
+ },
+ "boundaries": [
+  {
+   "name": "left",
+   "expr": "np.isclose(x[0], 0.0)"
+  },
+  {
+   "name": "right",
+   "expr": "np.isclose(x[0], 10.0)"
+  }
+ ],
+ "element": {
+  "name": "ElementHex1",
+  "vector": true,
+  "intorder": 1
+ },
+ "parameters": [
+  {
+   "name": "mu",
+   "low": 0.5,
+   "high": 1.0
+  },
+  {
+   "name": "lmbda",
+   "low": 1.0,
+   "high": 2.0
+  }
+ ],
+ "definitions": "from skfem.helpers import ddot, det, grad, identity, inv, mul, trace, transpose\n\n\ndef deformation_gradient(u, w):\n    dudX = grad(u)\n    idx = w.get(\"elem_indices\")\n    if idx is not None and dudX.shape[-2] != len(idx):\n        dudX = dudX[:, :, idx, :]\n    F = dudX + identity(dudX)\n    return F, inv(F)\n\n\ndef neo_hooke_residual(u, v, w, mu, lmbda):\n    F, iF = deformation_gradient(u, w)\n    dF = grad(v)\n    return mu * ddot(F, dF) + (lmbda * np.log(det(F)) - mu) * ddot(transpose(iF), dF)\n\n\ndef neo_hooke_tangent(u, du, v, w, mu, lmbda):\n    F, iF = deformation_gradient(u, w)\n    DF, dF = grad(du), grad(v)\n    dFiF, DFiF = mul(dF, iF), mul(DF, iF)\n    lnJ = np.log(det(F))\n    return mu * ddot(DF, dF) - (lmbda * lnJ - mu) * ddot(transpose(dFiF), DFiF) + lmbda * trace(dFiF) * trace(DFiF)",
+ "equation": {
+  "type": "nonlinear",
+  "residual": "neo_hooke_residual(u, v, w, mu, lmbda)",
+  "jacobian": "neo_hooke_tangent(u, du, v, w, mu, lmbda)",
+  "dirichlet": [
+   {
+    "on": "left",
+    "value": "0.0",
+    "components": "all"
+   },
+   {
+    "on": "right",
+    "value": "-0.1 * lf",
+    "components": "0"
+   },
+   {
+    "on": "right",
+    "value": "x[1] * np.cos(lf * np.pi) - x[2] * np.sin(lf * np.pi) - x[1]",
+    "components": "1"
+   },
+   {
+    "on": "right",
+    "value": "x[1] * np.sin(lf * np.pi) + x[2] * np.cos(lf * np.pi) - x[2]",
+    "components": "2"
+   }
+  ],
+  "initial_guess": "0.0",
+  "continuation": {
+   "steps": 7,
+   "tol": 0.001,
+   "maxit": 50,
+   "merit": true,
+   "linear_backend": "auto",
+   "linear_method": "preonly",
+   "petsc_pc": "lu"
+  }
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 1e-10,
+  "start": "reference",
+  "newton": {
+   "tol": 0.001,
+   "maxit": 70,
+   "linear_backend": "auto",
+   "linear_method": "preonly",
+   "petsc_pc": "lu"
+  }
+ },
+ "hyper": {
+  "ecsw": {
+   "state_scales": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2
+   ],
+   "train": {
+    "svd": true,
+    "n_components": null,
+    "verbosity": 1,
+    "const_tol": 1e-08,
+    "zero_tol": 1e-08,
+    "plot": false
+   }
+  },
+  "ecm": {
+   "state_scales": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2
+   ],
+   "train": {
+    "n_components": 30,
+    "svd_rank": 40,
+    "plot": false,
+    "verbose": false
+   }
+  }
+ },
+ "run": {
+  "n_snapshots": 16
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 16
+  },
+  "basis": {
+   "tolerance": 1e-10
+  },
+  "hyper:ecsw": {
+   "method": "ecsw",
+   "state_scales": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2
+   ],
+   "train": {
+    "svd": true,
+    "n_components": null,
+    "verbosity": 1,
+    "const_tol": 1e-08,
+    "zero_tol": 1e-08,
+    "plot": false
+   }
+  },
+  "hyper:ecm": {
+   "method": "ecm",
+   "state_scales": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2
+   ],
+   "train": {
+    "n_components": 30,
+    "svd_rank": 40,
+    "plot": false,
+    "verbose": false
+   }
+  }
+ },
+ "name": "hyperelastic_twist",
+ "_uploads": [],
+ "_expected": {
+  "modes": 12,
+  "rom.relative_L2_error": 9.9981e-09,
+  "hyper:ecsw.relative_L2_error": 1.0004e-08,
+  "hyper:ecm.relative_L2_error": 0.001222,
+  "rtol": 0.01,
+  "source": "notebook (serial)"
+ },
+ "_slow": true,
+ "sampling": {
+  "design": "separate"
+ }
+}

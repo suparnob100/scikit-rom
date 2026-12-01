@@ -1,0 +1,11 @@
+# rom.hyperreduction.require_hyperreduction_data { #skrom.rom.hyperreduction.require_hyperreduction_data }
+
+```python
+rom.hyperreduction.require_hyperreduction_data(data)
+```
+
+Validate the common artifact at public API boundaries.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Validate the common artifact at public API boundaries.

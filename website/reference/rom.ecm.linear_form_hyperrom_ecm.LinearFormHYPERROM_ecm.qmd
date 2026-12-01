@@ -1,0 +1,72 @@
+# rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm { #skrom.rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm }
+
+```python
+rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm(
+    form,
+    gauss_weight,
+    ubasis,
+    lob,
+    free_dofs=None,
+    mean=None,
+    nthreads=0,
+    dtype=np.float64,
+)
+```
+
+Hyperreduced linear form assembled from ECM-selected Gauss points.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Hyperreduced linear form assembled from ECM-selected Gauss points.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [assemble](#skrom.rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.assemble) | Assemble the ECM-reduced linear form. |
+| [assemble_weighted_ecm](#skrom.rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.assemble_weighted_ecm) | Assemble the reduced linear form using ECM Gauss-point weights. |
+| [extract_element_vectors_qp_rom](#skrom.rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.extract_element_vectors_qp_rom) | Extract per-Gauss local element vectors. |
+
+### assemble { #skrom.rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.assemble }
+
+```python
+rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.assemble(**kwargs)
+```
+
+Assemble the ECM-reduced linear form.
+
+### assemble_weighted_ecm { #skrom.rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.assemble_weighted_ecm }
+
+```python
+rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.assemble_weighted_ecm(
+    **kwargs,
+)
+```
+
+Assemble the reduced linear form using ECM Gauss-point weights.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Assemble the reduced linear form using ECM Gauss-point weights.
+
+### extract_element_vectors_qp_rom { #skrom.rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.extract_element_vectors_qp_rom }
+
+```python
+rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.extract_element_vectors_qp_rom(
+    basis,
+    elem_indices=None,
+    **kwargs,
+)
+```
+
+Extract per-Gauss local element vectors.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Extract per-Gauss local element vectors.
+
+#### Returns {.doc-section .doc-section-returns}
+
+| Name              | Type                                 | Description                                                                                                                  |
+|-------------------|--------------------------------------|------------------------------------------------------------------------------------------------------------------------------|
+| element_vectors_q | (ndarray, shape(n_elem, n_loc, n_q)) | Per-element local vectors resolved at Gauss points, already multiplied by ``basis.dx`` but not yet summed over Gauss points. |

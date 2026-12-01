@@ -1,0 +1,36 @@
+# rom.ecm.train_ecm.ECM_from_skrom { #skrom.rom.ecm.train_ecm.ECM_from_skrom }
+
+```python
+rom.ecm.train_ecm.ECM_from_skrom(
+    NLS_train_ms,
+    NLS_train_mean,
+    V_sel,
+    reconstruct_solution,
+    Residual,
+    training_params,
+    assemble_kwargs,
+    basis,
+    *,
+    extra_kwargs=None,
+    hyper_basis=None,
+    tol=None,
+    n_components=None,
+    plot=False,
+    constrain_sum_of_weights=False,
+    dtype=np.float64,
+    svd_rank=None,
+    verbose=True,
+)
+```
+
+End-to-end ECM wrapper for the scikit-rom notebook structure.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+End-to-end ECM wrapper for the scikit-rom notebook structure.
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type   | Description                                      |
+|--------|--------|--------------------------------------------------|
+| result | dict   | Keys: - q_mus_ecm - W - Z - S - gauss_weight_ecm |

@@ -1,0 +1,18 @@
+# utils.reduced_basis.pod.hierarchical_pod { #skrom.utils.reduced_basis.pod.hierarchical_pod }
+
+```python
+utils.reduced_basis.pod.hierarchical_pod(
+    samples,
+    tolerance=0.001,
+    *,
+    local_tolerance=1e-06,
+    M=None,
+)
+```
+
+Two-level POD for transient snapshots ``(n_params, n_times, n_dofs)``.
+
+For each parameter, a POD in time keeps the modes needed for
+``local_tolerance``; the local modes scaled by their singular values are
+then compressed by a global POD. The memory peak is one trajectory,
+and the global SVD acts on far fewer columns than all time steps.

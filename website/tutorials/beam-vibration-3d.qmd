@@ -1,0 +1,139 @@
+---
+title: "3D transient elasticity"
+description: "Damped transient vibration of a two-material 3D cantilever under a periodic end traction, with E and ν as parameters: POD and an affine Galerkin ROM with Newmark time stepping."
+categories: ["Structural dynamics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/dynamic/linear/problem_3d_transient_elasticity/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/dynamic/linear/problem_3d_transient_elasticity/)
+· notebook `problem_beam_vibration_3d.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin](../concepts/galerkin.qmd), [affine](../concepts/affine.qmd) operators
+:::
+
+## The problem
+
+This section gives you the model, the loads and the parameters.
+
+A $10 \times 1 \times 1$ bar is clamped at $x = 0$ and loaded on its end face $x = 10$:
+
+$$
+M\ddot u + C\dot u + K(E,\nu)\,u = f(t), \qquad C = 10^{-3} M + 10^{-1} K, \qquad f:\; t_y = -10^5 \sin(3\pi t).
+$$
+
+- Mesh: $40 \times 4 \times 4$ trilinear hexahedra, 3,075 [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom).
+- Material: the half $x \le 5$ has Lamé parameters 50 times those of the other half.
+- Parameters: $E \in [3, 10] \times 10^6$, $\nu \in [0.2, 0.4]$.
+- Time: Newmark average-acceleration time stepping, 2,000 steps on $t \in [0, 120]$, from rest.
+
+## Problem folder
+
+This section tells you what each file holds.
+
+- `domain.py`: hexahedral mesh, vector basis, facet bases for the clamped and loaded faces, and one basis per material region.
+- `params.py`: Sobol samples of $(E, \nu)$, `seed=0` for training and `seed=1` for testing.
+- `properties.py`: `lame_params(E, nu, region)` and `damping_params()`.
+- `bilinear_forms.py`: `stiffness_lam`, `stiffness_mu` and `mass`.
+- `linear_forms.py`: the end traction.
+- `problem_def.py`: [FOM](../appendix/glossary.qmd#fom) (full-order model) and [ROM](../appendix/glossary.qmd#rom) (reduced-order model) solvers.
+
+The stiffness is [affine](../appendix/glossary.qmd#affine) in the Lamé parameters of each region:
+
+$$
+K(E,\nu) = \sum_{r} \left( \lambda_r(E,\nu)\, K_{\lambda,r} + \mu_r(E,\nu)\, K_{\mu,r} \right).
+$$
+
+`fom_operators` assembles the blocks once, and `fom_solver` sums them:
+
+```python
+K0 = sum(
+    block * coef
+    for region, mats in K_blocks.items()
+    for block, coef in zip(mats.values(), self.properties()[0](E, nu, region))
+).tocsr()
+...
+c_v, c_m = self.properties()[1]()
+C_ff = c_v * M_ff + c_m * K_ff
+U_c, V_c, A_c = newmark_with_damping(M_ff, C_ff, K_ff, _force_free, times,
+                                     U0=U0[free], V0=V0[free])
+```
+
+## Full-order snapshots
+
+This section generates and loads the displacement histories.
+
+Set `generate_data = True` on the first run. `num_snapshots=2**3` gives 8 training and 8 test samples.
+
+```python
+if generate_data:
+    sim = master.fom_simulation(num_snapshots=2**3)
+    sim.run_simulation()
+
+rom_data = master.rom_simulation()
+LS = np.asarray(rom_data.fos_solutions)
+LS_train = LS[rom_data.train_mask]
+LS_test = LS[rom_data.test_mask]
+```
+
+![Training and test samples of $(E, \nu)$.](../assets/images/tutorials/beam-vibration-3d/parameters.png){fig-alt="Training and test samples of (E, nu)."}
+
+## Reduced basis
+
+This section centers each history on its initial state and selects [POD](../appendix/glossary.qmd#pod) modes. It stacks the centered histories of all training samples into one matrix `B` before the SVD.
+
+```python
+sol_ref = LS_train[:,0:1,:]
+LS_train_ms = LS_train - sol_ref
+
+B = np.vstack([LS_train_ms[i] for i in range(LS_train_ms.shape[0])])
+n_sel, U = svd_mode_selector(B, tolerance = 1e-13, modes=True)
+V_sel = U[:, :n_sel]
+```
+
+With tolerance $10^{-13}$ the run kept 91 of 3,075 modes.
+
+## Reduced model
+
+This section projects the operators and runs the ROM on the test samples.
+
+`reduced_operators` projects every affine block once, $K_{r} = \sum_r \lambda_r V^\top K_{\lambda,r} V + \mu_r V^\top K_{\mu,r} V$ and $M_r = V^\top M V$. A new $(E, \nu)$ then only reweights these small matrices. `rom_solver` then integrates the reduced system with the same `newmark_with_damping`.
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, train_ref=sol_ref[0])
+rom.run_rom_simulation()
+
+LS_rom = np.asarray(rom.rom_solutions)
+matrix = compute_transient_rom_error_metrics(LS_test, LS_rom)
+generate_transient_rom_error_report(matrix)
+```
+
+## Results
+
+This section reports one execution of the notebook with `generate_data = True` (8 training, 8 test samples), on the author's workstation.
+The time grid has 2,000 stored levels, that is, 1,999 integration steps.
+
+The values below come from the default multithreaded BLAS. On the same stored snapshots, a
+single-threaded run (`OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`) keeps the same 91 modes but gives a
+global error of $6.2 	imes 10^{-4}$, a mean of $6.6 	imes 10^{-4}$ and a largest per-step error of
+$8.0 	imes 10^{-3}$. The tolerance $10^{-13}$ keeps modes whose singular values are near round-off,
+so the last digits depend on the order of floating-point operations. Expect errors of order
+$10^{-3}$ to $10^{-4}$, not these exact digits.
+
+| Quantity | Value |
+|---|---|
+| POD modes kept (tolerance $10^{-13}$) | 91 of 3,075 |
+| Global relative $L^2$ error over the test set | $1.9 \times 10^{-3}$ |
+| Mean relative $L^2$ error over test samples and steps | $2.1 \times 10^{-3}$ |
+| Largest per-step relative $L^2$ error | $2.3 \times 10^{-2}$ |
+
+The whole notebook ran in about 3.5 minutes.
+
+The mean FOM/ROM wall-time ratio over the 8 test samples was 23.8x (median 25.8x, range 2.1x–31.4x). The lowest value is the first test sample, which includes one-time setup; without it the mean is 26.9x. These timings come from one later run of the notebook on this workstation (saved FOM data, fresh ROM run). Speed-ups vary from run to run.
+
+![Displacement of dof 100 over the 2,000 steps for the first test sample: FOM and ROM curves overlap.](../assets/images/tutorials/beam-vibration-3d/response.png){fig-alt="Displacement of dof 100 over the 2,000 steps for the first test sample: FOM and ROM curves overlap."}
+
+## Try it
+
+This section tells you how to run the notebook.
+
+1. `cd examples/computational_mechanics/dynamic/linear/problem_3d_transient_elasticity`
+2. Open `problem_beam_vibration_3d.ipynb` with `jupyter lab` and set `generate_data = True` for the first run.
+3. Set `export_results = True` to write VTK time series of the first test case to `results/` for ParaView.

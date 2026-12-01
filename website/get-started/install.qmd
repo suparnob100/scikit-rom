@@ -1,0 +1,91 @@
+---
+title: "Install"
+---
+
+This page shows you how to install scikit-rom and check that it works.
+
+You need **Python 3.11 or 3.12**. `pyproject.toml` sets `requires-python = ">=3.11,<3.13"`, and the
+pinned `matplotlib==3.8.4` has no wheels for 3.13.
+
+
+::: {.callout-important}
+## Reproducing the CAEE paper? Use v1.0.0-beta
+
+This site documents scikit-rom **2.0.0**. The paper in *Computer Applications in Engineering
+Education* (2026) describes **v1.0.0-beta**. To reproduce its results, use that release:
+
+- Code: [release v1.0.0-beta](https://github.com/suparnob100/scikit-rom/releases/tag/v1.0.0-beta).
+- Install: `pip install "git+https://github.com/suparnob100/scikit-rom@v1.0.0-beta"`
+- Documentation: [scikitrom.github.io/v1](https://scikitrom.github.io/v1/).
+:::
+
+## From a source checkout
+
+This section installs scikit-rom from its Git repository.
+
+1. Clone the repository and enter it.
+2. Create and activate an environment.
+3. Install the package in editable mode, so that changes to the source take effect without a
+   reinstall.
+
+```powershell
+git clone https://github.com/suparnob100/scikit-rom.git
+cd scikit-rom
+conda create -n skromv2 python=3.11 pip -y
+conda activate skromv2
+pip install -e .
+```
+
+A plain `venv` works as well as conda. pip installs the core dependencies (numpy, scipy,
+scikit-fem, meshio, pyamg, h5py, gmsh, …) for you.
+
+scikit-rom is not on PyPI yet. Install it from the source checkout as shown above.
+
+## Optional extras
+
+This section lists the optional extras declared in `pyproject.toml` and how to install each one.
+
+| Extra | Adds | Install |
+|---|---|---|
+| `examples` | Jupyter, plotly, pandas, ipywidgets, jax: everything the bundled notebooks use | `pip install -e ".[examples]"` |
+| `studio` | pyvista and trame, for [scikit-rom Studio](../studio/index.qmd) | `pip install -e ".[studio]"` |
+| `visualization` | plotly, pandas, ipywidgets and friends | `pip install -e ".[visualization]"` |
+| `autodiff` | `jax>=0.4.38,<0.5` | `pip install -e ".[autodiff]"` |
+| `notebook` | ipykernel, jupyter_server, notebook | `pip install -e ".[notebook]"` |
+| `test`, `dev` | pytest, build | `pip install -e ".[examples,test,dev]"` |
+
+## PETSc (optional)
+
+This section shows you how to add PETSc, an optional linear-solver backend that some workflows can use.
+
+PETSc is not a pip extra. The source checkout ships `petsc4py` wheels in `petsc_installer/`, taken
+from the [simnibs/petsc4py](https://github.com/simnibs/petsc4py) project. It also ships a script
+that installs the wheel matching your Python and platform, together with `mpi4py`.
+
+1. Use a CPython 3.11 environment. The bundled wheels are built for **CPython 3.11** (Windows x64,
+   Linux x86-64 and macOS arm64).
+2. Optionally, add `--dry-run` to the command below to see which wheel the script would pick,
+   without installing it.
+3. Run the script:
+
+```powershell
+python petsc_installer/install_petsc.py
+```
+
+On Windows you may also need an MPI runtime such as MS-MPI.
+
+## Check the installation
+
+This section confirms that the package and the `skrom` command work.
+
+```powershell
+python -c "import skrom, skfem; print('ok')"
+skrom --help
+```
+
+The `skrom` command comes from `skrom.cli`.
+
+- `skrom create-problem <name>` creates a problem folder from the bundled template.
+- `skrom studio` starts Studio.
+
+Next: [build your first ROM](first-rom.qmd).

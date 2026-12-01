@@ -1,0 +1,335 @@
+---
+title: "Your first study: the MWE in Studio"
+description: "Build the README's 1D diffusion ROM in Studio, one step at a time, next to the matching Python."
+---
+
+This page shows you how to build a [ROM](../appendix/glossary.qmd#rom) in Studio from nothing. You
+build the minimal working example (MWE) from the README. Each step shows the Studio screen and the
+matching line of the Python script in [Your first ROM](../get-started/first-rom.qmd). Read the two
+side by side: Studio writes and runs the same code.
+
+You need Studio installed and running. See [Install](index.qmd#install) and [Launch](index.qmd#launch).
+
+## The problem
+
+This section defines the model you will reduce.
+
+A bar on $[0, 1]$ is held at $u = 0$ at both ends and heated uniformly. Its conductivity is
+$\kappa(x;\mu) = 1 + \mu x$:
+
+$$
+-\frac{d}{dx}\Big((1 + \mu x)\,\frac{du}{dx}\Big) = 1, \qquad u(0) = u(1) = 0,
+\qquad \mu \in [0, 10].
+$$
+
+The [weak form](../appendix/glossary.qmd#weak-form) is: find $u$ with
+
+$$
+\int_0^1 (1 + \mu x)\, u' v' \, dx = \int_0^1 v \, dx \quad \text{for every test function } v.
+$$
+
+The [parameter](../appendix/glossary.qmd#parameter) is $\mu$. You want $u$ for any $\mu$ in
+$[0, 10]$ without solving the [full-order model](../appendix/glossary.qmd#fom) each time.
+
+## Step 1. Create the study
+
+This section creates the study folder.
+
+1. In the ribbon, under **Problem folder**, click **New study**.
+2. Studio has no blank study, so start from an example. Choose **Thermal**, then
+   **Poisson equation on a square**. You replace its mesh, forms and parameter in the next steps.
+3. In **Study name**, type `mwe_diffusion`.
+4. Leave **Location** at the workspace, or click **Browse…** to pick a folder.
+5. Click **Create study**.
+
+![The New study dialog.](../assets/images/studio/mwe_01_new_study.png){fig-alt="Studio New study dialog with the study name mwe_diffusion"}
+
+Studio writes the folder `problem_mwe_diffusion/`. Every later step edits files in it.
+
+## Step 2. Mesh and element {#step-mesh}
+
+This section sets the mesh and the finite element.
+
+1. Under **Files**, click **domain.py**.
+2. In **Mesh (scikit-fem)**, set **Source** to `scikit-fem constructor`, **Mesh class** to `MeshLine1`
+   and **Constructor** to `init_tensor`. (`MeshLine` is an alias of `MeshLine1`.)
+3. In **Arguments**, type `np.linspace(0, 1, 201)`. Set **Refinements** to `0`.
+4. In **Element and basis**, set **Element** to `ElementLineP1`.
+
+![The mesh: 201 nodes on [0, 1].](../assets/images/studio/mwe_02_mesh.png){fig-alt="Studio domain.py panel with a MeshLine of 201 nodes"}
+
+In Python:
+
+```python
+mesh = MeshLine(np.linspace(0.0, 1.0, 201))
+basis = Basis(mesh, ElementLineP1())
+```
+
+The mesh has 201 nodes, so the full model has 201 [dofs](../appendix/glossary.qmd#dofs).
+
+## Step 3. Boundaries
+
+This section names the two ends of the bar.
+
+1. In **Boundaries**, remove the example's rows.
+2. Click **+ boundary** twice and fill in **name** and **expression**:
+   `left` with `np.isclose(x[0], 0)`, and `right` with `np.isclose(x[0], 1)`.
+   `x` holds the facet midpoints, so each expression picks one end.
+
+![The two named ends of the bar.](../assets/images/studio/mwe_03_boundaries.png){fig-alt="Studio Boundaries section with left and right"}
+
+In Python, the MWE does not name the ends. `basis.get_dofs()` returns every boundary dof, which in
+1D is the two end nodes.
+
+## Step 4. Parameter
+
+This section declares $\mu$ and its range.
+
+1. Under **Files**, click **params.py**.
+2. In **Parameters**, remove both of the example's parameters, `k` and `f0`. Click
+   **+ parameter** and set **name** to `mu`, **low** to `0` and **high** to `10`.
+3. Check that `mu` is the only parameter. Any parameter left in the list is sampled too.
+
+![The parameter mu in [0, 10].](../assets/images/studio/mwe_04_parameters.png){fig-alt="Studio params.py panel with mu from 0 to 10"}
+
+In Python:
+
+```python
+training_parameters = np.linspace(0.0, 10.0, 10)
+```
+
+The MWE spaces 10 values evenly. Studio draws Sobol samples instead (`generate_sobol`). You set how many in
+[Step 8](#step-snapshots).
+
+## Step 5. Weak form
+
+This section enters the bilinear and linear forms.
+
+1. Under **Files**, click **Weak forms**.
+2. In **Equation**, set **Type** to `stationary, linear (affine)`.
+3. In **Weak-form terms**, keep one row per term. For each, set **name**, **form**, **integrand**,
+   **over** `Whole domain` and **coefficient**:
+
+   | name | form | integrand | coefficient |
+   |---|---|---|---|
+   | `diffusion` | BilinearForm | `dot(grad(u), grad(v))` | `1.0` |
+   | `source` | LinearForm | `v` | `1.0` |
+   | `diffusion_mu` | BilinearForm | `x[0] * dot(grad(u), grad(v))` | `mu` |
+
+4. Check the **ROM** line under each term. It should read "affine: assembled and projected once".
+
+![The weak-form terms of the MWE.](../assets/images/studio/mwe_05_weak_forms.png){fig-alt="Studio weak-form editor with three terms"}
+
+In Python:
+
+```python
+@BilinearForm
+def diffusion(u, v, w):
+    conductivity = 1.0 + w["mu"] * w.x[0]
+    return conductivity * dot(grad(u), grad(v))
+
+@LinearForm
+def source(v, _):
+    return v
+```
+
+Why two bilinear terms? $(1 + \mu x)\,u'v' = 1 \cdot u'v' + \mu \cdot x\,u'v'$. Each term is a fixed
+form times a coefficient that depends only on $\mu$. Studio marks such a term as
+[affine](../appendix/glossary.qmd#affine). It assembles and projects each affine term once, offline.
+A form body that reads `mu` itself is not affine. See [Affine decomposition](../concepts/affine.qmd).
+
+## Step 6. Dirichlet condition
+
+This section fixes $u = 0$ at both ends.
+
+1. Stay on **Weak forms**. In **Dirichlet conditions**, set **fixed on** to `boundary: left` and
+   **value** to `0.0`.
+2. Click **+ Dirichlet** and add the same for `boundary: right`.
+
+![u = 0 at both ends.](../assets/images/studio/mwe_06_dirichlet.png){fig-alt="Studio Dirichlet conditions on left and right with value 0"}
+
+In Python:
+
+```python
+boundary_dofs = basis.get_dofs()
+free_dofs = basis.complement_dofs(boundary_dofs)
+# ...
+solve(*condense(matrix, vector, D=boundary_dofs))
+```
+
+Two dofs are fixed. The full model solves for the other 199.
+
+## Step 7. Check the problem
+
+This section tests the problem before any long run.
+
+1. In the ribbon, under **scikit-fem**, click **Check**.
+2. Read the result in the **Messages** tab.
+
+![Check builds the domain, assembles every form and solves once.](../assets/images/studio/mwe_07_check.png){fig-alt="Studio Messages tab after Check"}
+
+Check imports the generated problem, builds the domain, assembles every form at the middle of the
+parameter range ($\mu = 5$) and solves once. For the MWE it reports 200 elements, 201 dofs,
+2 Dirichlet dofs, and a maximum $|u| = 0.04293$ at $\mu = 5$. It warns if no Dirichlet dof was
+selected. Fix any error before you go on.
+
+::: {.callout-tip}
+Add any [hooks](hooks.qmd) now, before the full-model runs. Then `after_snapshot` checks every run.
+The video does this at 1:27.
+:::
+
+## Step 8. Snapshots {#step-snapshots}
+
+This section runs the full model at the training parameters.
+
+1. Click stage **2 Snapshots**.
+2. Set **Full-model runs** to `16`. Keep the split **Strategy** `Random` and the 60/20/20 split. (The
+   runs themselves are Sobol points; **Strategy** only decides which run goes to which set.) That gives
+   10 training, 3 validation and 3 test runs.
+3. Reload the page once, so Studio uses the new run count. (Without the reload, Studio can still
+   use the old count.)
+4. Click **Run full model**.
+
+![16 full-order runs, split 10 / 3 / 3.](../assets/images/studio/mwe_08_snapshots.png){fig-alt="Studio Snapshots stage with the full-order solutions"}
+
+Each run is one full-order solve. Its solution is a [snapshot](../appendix/glossary.qmd#snapshot).
+Studio splits the runs into training, validation and test sets
+([split](../appendix/glossary.qmd#split)). The ROM is built from the training runs and scored on the
+test runs.
+
+In Python:
+
+```python
+snapshots = np.asarray([solve_fom(mu) for mu in training_parameters])
+```
+
+Studio stores each run in `ckpt/`. If you run again with the same parameters and physics, Studio
+loads the stored runs instead of solving.
+
+## Step 9. Basis {#step-basis}
+
+This section compresses the snapshots into a few modes.
+
+1. Click stage **3 Basis**.
+2. Keep **Variance tolerance** `1e-6` (the [truncation tolerance](../appendix/glossary.qmd#truncation-tolerance)),
+   **Centering** `training mean` and **Algorithm** `SVD (svd_mode_selector)`.
+3. Click **Compute SVD**.
+
+![The singular values and the first POD modes.](../assets/images/studio/mwe_09_basis.png){fig-alt="Studio Basis stage with the singular value decay and the modes"}
+
+Studio takes the [SVD](../appendix/glossary.qmd#svd) of the centred training snapshots. The singular values fall from 0.85 to about $10^{-8}$ within
+7 values, so it keeps 7 [modes](../appendix/glossary.qmd#mode). These form the
+[reduced basis](../appendix/glossary.qmd#reduced-basis) $V$. The mean snapshot is the
+[reference state](../appendix/glossary.qmd#reference-state) $\bar u$.
+
+In Python:
+
+```python
+reference = snapshots[:, free_dofs].mean(axis=0)
+n_modes, modes = svd_mode_selector(snapshots[:, free_dofs] - reference, tolerance=1.0e-6)
+V = modes[:, :n_modes]
+```
+
+A smaller tolerance keeps more modes. See [POD and SVD bases](../concepts/pod.qmd).
+
+## Step 10. Hyper-reduction: none {#step-hyper}
+
+This section skips hyper-reduction, because the MWE is linear.
+
+1. Click stage **4 Hyper-reduction (optional)**.
+2. Under **Method**, choose **None (Galerkin only)**. The other methods are greyed out for this
+   problem.
+3. Click **Continue without hyper-reduction**.
+
+![No hyper-reduction for a linear, affine problem.](../assets/images/studio/mwe_10_hyperreduction_none.png){fig-alt="Studio Hyper-reduction stage with method None"}
+
+[Hyper-reduction](../appendix/glossary.qmd#hyper-reduction) speeds up terms that must be
+re-assembled at every parameter, such as nonlinear terms. Here every term is affine. Its reduced
+matrices are computed once, so the plain [Galerkin](../appendix/glossary.qmd#galerkin) ROM is already
+fast.
+
+## Step 11. Online query {#step-online}
+
+This section solves the ROM at a new parameter.
+
+1. Click stage **5 Online query**.
+2. In the **Parameter query** table, set `mu` to `7.5`.
+3. Tick **FOM: Run** in that row to solve the full model too, for comparison.
+4. Click **Solve**.
+
+![The ROM at mu = 7.5 against the full model.](../assets/images/studio/mwe_11_online.png){fig-alt="Studio Online query stage with the ROM and the full model at mu = 7.5"}
+
+Studio reports the ROM time, the full-model time, the [speed-up](../appendix/glossary.qmd#speed-up)
+and the true error. In the recording the relative error is $6.4\times10^{-7}$ %. The speed-up is
+0.6x: with only 201 dofs, the full model is already as fast as the ROM. ROMs pay off for large
+models.
+
+In Python:
+
+```python
+u_fom, u_rom = solve_fom(7.5), solve_rom(7.5)
+error = np.linalg.norm(u_fom - u_rom) / np.linalg.norm(u_fom)
+```
+
+`solve_rom` solves the $n \times n$ system $V^T K(\mu) V\,a = V^T(f - K(\mu)\bar u)$. See
+[Galerkin projection](../concepts/galerkin.qmd).
+
+## Step 12. Results {#step-results}
+
+This section scores the ROM on the held-out test runs.
+
+1. Click stage **6 Results**.
+2. Under **Evaluate**, click **Evaluate Galerkin ROM**.
+3. Use the **ROM quality** buttons (**Report**, **Parity**, **Error dist.**, **Speed-up**, **Per param**)
+   to switch views.
+
+![Results on the test runs.](../assets/images/studio/mwe_12_results.png){fig-alt="Studio Results stage with error metrics on the test runs"}
+
+The test runs were never used to build the basis. Their error is an honest estimate of the ROM
+error. In the recording, over 3 test runs: mean relative error $5.5\times10^{-7}$ %, max
+$7.8\times10^{-7}$ %, and a median speed-up of 11.4x against the stored full-model time. See [error norms](../appendix/glossary.qmd#error-norms) for how the error
+is measured.
+
+## What Studio wrote
+
+This section shows you the files behind the study.
+
+Open the generated code:
+
+1. Open the **Messages and code** pane and choose the **Python** tab.
+2. Under **Files**, click **problem_def**. The pane shows `problem_def.py`.
+
+![The generated problem_def.py.](../assets/images/studio/mwe_16_generated_code.png){fig-alt="Studio code pane showing problem_def.py"}
+
+The folder `problem_mwe_diffusion/` now holds:
+
+| File | Contents |
+|---|---|
+| `domain.py` | The `MeshLine`, the `ElementLineP1` basis, the Dirichlet dofs |
+| `params.py` | `mu` in $[0, 10]$, the sampler and the split |
+| `properties.py` | Your Definitions (empty here) |
+| `bilinear_forms.py`, `linear_forms.py` | The weak-form terms |
+| `problem_def.py` | `StudioProblem`, with the affine `TERMS` table |
+| `ckpt/`, `ROM_data/` | The stored full-order runs |
+| `studio/` | One JSON file per stage, the basis `V_sel.npy` and reference `train_ref.npy` |
+
+See [How a study becomes a problem](index.qmd#how-a-study-becomes-a-problem) for details.
+
+## Export a notebook
+
+This section gives you a notebook that reruns the study without Studio.
+
+1. In stage **6 Results**, under **Export**, click **Notebook**.
+
+![Export the study as a notebook.](../assets/images/studio/mwe_17_export.png){fig-alt="Studio Results export group with the Notebook button"}
+
+Studio writes `problem_mwe_diffusion/problem_mwe_diffusion.ipynb`. The notebook loads the stored
+snapshots, splits them, builds the [POD](../appendix/glossary.qmd#pod) basis, picks the number of
+modes, runs the ROM on the test set and writes a report. Open it in Jupyter to continue in Python.
+
+## Next
+
+This section points you to the next page.
+
+- Add your own Python to this study: [Custom Python in Studio](hooks.qmd).
+- Look up any control: [Workflow stages](workflow.qmd).

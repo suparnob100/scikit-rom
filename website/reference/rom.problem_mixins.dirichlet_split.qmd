@@ -1,0 +1,15 @@
+# rom.problem_mixins.dirichlet_split { #skrom.rom.problem_mixins.dirichlet_split }
+
+```python
+rom.problem_mixins.dirichlet_split(V, D, rtol=1e-06)
+```
+
+Reduced coordinates seen from the Dirichlet dofs.
+
+With ``C = V[D]``, return ``(Z, C^+)``: ``Z`` spans the coordinates that leave the fixed values alone
+(``C Z = 0``) and ``C^+`` maps fixed values to coordinates. ``(None, None)`` when ``C = 0``, the usual case:
+every training run has the same Dirichlet values and the centering removes them.
+
+The SVD leaves round-off of about ``eps * s_1 / s_r`` on rows that are zero in every centred snapshot, which
+reaches 1e-7 for a basis truncated at 1e-10; a Dirichlet value that really varies between runs gives entries of
+order 1e-3 or more. ``C`` therefore counts as zero below ``rtol`` (relative to the largest column norm of V).

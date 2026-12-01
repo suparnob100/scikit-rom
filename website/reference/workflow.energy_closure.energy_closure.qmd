@@ -1,0 +1,36 @@
+# workflow.energy_closure.energy_closure { #skrom.workflow.energy_closure.energy_closure }
+
+```python
+workflow.energy_closure.energy_closure(
+    V,
+    field,
+    times,
+    dissipation,
+    force=None,
+    *,
+    weight=None,
+    p_max=None,
+    reference=None,
+)
+```
+
+Energy dissipated and work input on the first ``P`` POD modes, for ``P = 1 .. p_max``.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name        | Type                                                                                       | Description                                                                                                                                                              | Default    |
+|-------------|--------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| V           | (n_dof, n_modes) array                                                                     | POD modes, most energetic first, orthonormal (in ``weight`` if given).                                                                                                   | _required_ |
+| field       | (n_runs, n_t, n_dof) or (n_t, n_dof) array                                                 | Histories of the field the energy flows through: the velocity for a second-order system (see ``velocity_from_displacement``), the state for a first-order system.        | _required_ |
+| times       | (n_t,) array                                                                               |                                                                                                                                                                          | _required_ |
+| dissipation | matrix, list of matrices (one per run), or ``callable(run) -> matrix``                     | The dissipative operator ``D`` (dense or scipy sparse): the damping matrix for a second-order system, the stiffness (diffusion) matrix for a first-order system.         | _required_ |
+| force       | (n_runs, n_t, n_dof) array, list of (n_t, n_dof) arrays, ``callable(run) -> (n_t, n_dof)`` | External force histories. ``None`` for a system without forcing.                                                                                                         | `None`     |
+| weight      | matrix                                                                                     | Inner-product matrix ``W`` when ``V`` is ``W``-orthonormal.                                                                                                              | `None`     |
+| p_max       | int                                                                                        | Largest dimension evaluated; the reference for ``e_d`` and ``e_f``. Default: all columns of ``V``. Use the rank of the snapshot data.                                    | `None`     |
+| reference   | (n_dof,) array                                                                             | The state the POD was centred on, when ``field`` is the state itself: the projected field is ``reference + V_P V_P^T (field - reference)``. Leave it out for velocities. | `None`     |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type          | Description   |
+|--------|---------------|---------------|
+|        | EnergyClosure |               |

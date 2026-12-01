@@ -125,9 +125,10 @@ class NNLSSolver:
     
     Examples
     --------
-    >>> from nnls_solver import NNLSSolver, NNLS_termination
+    >>> from skrom.rom.ecsw.custom_nnls import NNLSSolver
     >>> import numpy as np
     >>> A = np.random.rand(20, 10)
+    >>> b = A @ np.ones(10)
     >>> const_tol_ = 1e-3
     >>> lb = b - const_tol_
     >>> ub = b + const_tol_
@@ -168,14 +169,7 @@ class NNLSSolver:
         criterion : object
             Value supplied as `criterion` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         self.const_tol_ = float(const_tol)
         self.min_nnz_ = int(min_nnz)
@@ -453,7 +447,7 @@ class NNLSSolver:
             elif exit_flag == 2:
                 print("NNLS terminated: Stalled (no progress).")
             elif exit_flag == 3:
-                print("NNLS terminated: Other reason (e.g., subproblem failure, M ≤ N).")
+                print("NNLS terminated: Other reason (e.g., subproblem failure, M <= N).")
 
         final_soln = np.zeros(n_tot)
         if P_set:

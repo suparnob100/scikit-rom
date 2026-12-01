@@ -1,0 +1,160 @@
+---
+title: "3D linear elasticity"
+description: "Two-material 3D cantilever under a tip traction, parametrized by E and ν; affine POD-Galerkin ROM with region-wise operator blocks."
+categories: ["Solid mechanics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/linear/problem_3d_linear_elasticity/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/linear/problem_3d_linear_elasticity/)
+· notebook `problem_1.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [affine decomposition](../concepts/affine.qmd)
+:::
+
+## The problem
+
+This section states the PDE, the domain and the parameters.
+
+You solve small-strain linear elasticity on a block $[0,10]\times[0,1]\times[0,1]$:
+
+$$
+-\nabla\cdot\sigma(u) = 0, \qquad \sigma = \lambda\,\operatorname{tr}(\varepsilon)\,I + 2\mu\,\varepsilon .
+$$
+
+- Left face ($x=0$): clamped, $u = 0$.
+- Right face ($x=10$): traction $t = (0, -0.01, 0)$.
+- The block has two regions. Region 1 ($x \le 5$) is 50 times stiffer than region 2.
+- Parameters $(E, \nu)$, Young's modulus and Poisson's ratio, with $E \in [2, 10]$ and $\nu \in [0.2, 0.4]$.
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: an $80 \times 8 \times 8$ `MeshHex` with vector Q1 elements (19683 DOFs). It splits the elements into `region_1` and `region_2` with `element2location` and builds one basis per region with `compute_basis_regions`.
+- `params.py`: Sobol samples of $(E, \nu)$, seeds 0 (train) and 1 (test).
+- `properties.py`: Lamé parameters per region:
+
+```python
+def lame_params(E, nu, region):
+    lam, mu = lame_parameters(E, nu)
+    if region == 'region_1':
+        return 50.0 * lam, 50.0 * mu
+    elif region == 'region_2':
+        return lam, mu
+    else:
+        return lam, mu
+```
+
+- `bilinear_forms.py`: `stiffness_lam` and `stiffness_mu`. Assembled without parameters, they give the blocks $K^r_\lambda$ and $K^r_\mu$ that multiply $\lambda$ and $\mu$ in region $r$.
+- `linear_forms.py`: the traction `-0.01 * v[1]` on the right face.
+- `problem_def.py`: `ProblemAffine`. It assembles one block per region and term, then sums them per parameter:
+
+$$
+K(E,\nu) = \sum_{r=1}^{2} \big(\lambda_r(E,\nu)\, K^r_\lambda + \mu_r(E,\nu)\, K^r_\mu\big).
+$$
+
+```python
+K = sum(block * coef
+        for region, mats in self.K_list.items()
+        for block, coef in zip(mats.values(), self.properties()(E, nu, region)))
+```
+
+## Full-order snapshots
+
+This section generates the full-order solutions.
+
+Set `generate_data = True` on the first run. `fom_simulation()` uses the default `num_snapshots=32`: 32 training and 32 test solves.
+
+```python
+if generate_data:
+    sim = master.fom_simulation()
+    sim.run_simulation()
+
+rom_data = master.rom_simulation()
+```
+
+Split the [snapshots](../appendix/glossary.qmd#snapshot) into training and test sets, then subtract the training mean:
+
+```python
+LS = np.asarray(rom_data.fos_solutions)
+train_mask, test_mask = rom_data.train_mask, rom_data.test_mask
+LS_train = LS[train_mask]
+LS_test = LS[test_mask]
+
+LS_train_mean = np.mean(LS_train, axis=0)
+LS_train_ms = LS_train - LS_train_mean
+```
+
+![Training (blue) and test (orange) samples. The notebook labels the axes μ and β; they are E and ν.](../assets/images/tutorials/elasticity-3d-linear/parameters.png){width=60% fig-alt="Training (blue) and test (orange) samples. The notebook labels the axes μ and β; they are E and ν."}
+
+## Reduced basis
+
+This section builds the POD basis.
+
+```python
+n_sel, U = svd_mode_selector(LS_train_ms, tolerance = 1e-4, modes=True, plot=visualize, show=visualize)
+V_sel = U[:, :n_sel]
+```
+
+In our run it selected **4 modes**. See [POD and SVD bases](../concepts/pod.qmd).
+
+## Reduced model
+
+This section runs the Galerkin ROM.
+
+With $u \approx \bar u + V a$, every block is projected once, [offline](../appendix/glossary.qmd#offline-online):
+
+$$
+\Big(\sum_{r,k} c_{r,k}\, V^\top K^r_k V\Big)\, a = V^\top f - \sum_{r,k} c_{r,k}\, V^\top K^r_k \bar u ,
+\qquad k \in \{\lambda, \mu\}.
+$$
+
+`reduced_operators` stores $V^\top K^r_k V$ and $V^\top K^r_k \bar u$. `rom_solver` only sums small matrices for each new parameter:
+
+```python
+self.K_r = sum(props[r][mat] * self.K_r_a[r][mat] for r in props for mat in props[r])
+self.T_k_term = sum(props[r][mat] * self.K_a_Tk[r][mat] for r in props for mat in props[r])
+g = self.f_term - self.T_k_term
+u_rom = np.linalg.solve(self.K_r, g)
+```
+
+Run it from the notebook:
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, train_ref=LS_train_mean)
+rom.run_rom_simulation()
+```
+
+The operator is affine in the parameters, so you need no [hyper-reduction](../appendix/glossary.qmd#hyper-reduction). See [affine decomposition](../concepts/affine.qmd).
+
+## Results
+
+This section reports our run of `problem_1.ipynb`: one run with `generate_data = True` to write `ROM_data/` (64 [FOM](../appendix/glossary.qmd#fom) solves), then a full run of all cells on that data.
+
+Accuracy over the 32 test points, from `generate_rom_error_report`:
+
+| Metric | Value |
+|---|---|
+| Modes | 4 |
+| Relative L2 error (global) | 8.51e-07 |
+| Relative L∞ error (global) | 7.08e-07 |
+| Average / max relative L2 per test point | 7.71e-07 / 1.99e-06 |
+
+![log10 of the ROM relative error per test point.](../assets/images/tutorials/elasticity-3d-linear/error-distribution.png){fig-alt="log10 of the ROM relative error per test point."}
+
+The online [speed-up](../appendix/glossary.qmd#speed-up) over 31 test points had a median of 9,856x, a range of 7,551x–17,590x and a mean of 10,810x. The ROM solves a 4 × 4 system; the FOM solves a sparse 19683-DOF system. The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+
+![ROM speed-up per test point.](../assets/images/tutorials/elasticity-3d-linear/speedup.png){fig-alt="ROM speed-up per test point."}
+
+## Try it
+
+This section tells you how to run the example.
+
+1. Go to the example folder:
+
+   ```bash
+   cd examples/computational_mechanics/linear/problem_3d_linear_elasticity
+   jupyter lab problem_1.ipynb
+   ```
+
+2. Set `generate_data = True` on the first run. The FOM sweep writes `ROM_data/`.
+3. Run all cells. Later runs can keep `generate_data = False`.
+4. Set `export_results = True` to write VTK files to `sol_vtk_files/` for ParaView.

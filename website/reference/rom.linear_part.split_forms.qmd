@@ -1,0 +1,16 @@
+# rom.linear_part.split_forms { #skrom.rom.linear_part.split_forms }
+
+```python
+rom.linear_part.split_forms(
+    residual,
+    jacobian,
+    residual_nonlinear=None,
+    jacobian_nonlinear=None,
+)
+```
+
+Return ``(R_nonlinear, J_nonlinear, R_rest, J_rest)``; all None when no nonlinear part is given.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+The rest forms are ``residual - residual_nonlinear`` and ``jacobian - jacobian_nonlinear``.

@@ -1,0 +1,151 @@
+---
+title: "Timoshenko eigenmodes"
+description: "First bending mode of a two-segment Timoshenko cantilever, with the two thicknesses as parameters: POD of mode shapes and a reduced generalized eigenproblem."
+categories: ["Structural dynamics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/dynamic/linear/problem_timoshenko_eigenmode/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/dynamic/linear/problem_timoshenko_eigenmode/)
+· problem files only, no notebook · **Shows:** [POD](../concepts/pod.qmd), [Galerkin](../concepts/galerkin.qmd) projection of an eigenproblem, [affine](../concepts/affine.qmd) operator blocks
+:::
+
+## The problem
+
+This section gives you the model, the parameters and the output.
+
+A cantilever of length $L = 1$ is clamped at $x = 0$. It has two segments, split at $x = 0.5$, with thicknesses $h_1$ and $h_2$. The unknowns are the transverse displacement $w(x)$ and the cross-section rotation $\theta(x)$. The finite-element model gives the generalized eigenproblem
+
+$$
+K(h_1, h_2)\,\phi = \lambda\, M(h_1, h_2)\,\phi, \qquad \omega = \sqrt{\lambda},
+$$
+
+and the [full-order model](../appendix/glossary.qmd#fom) (FOM) returns the first mode shape $\phi = [w;\theta]$. An eigenvector has no fixed scale or sign, so the FOM scales it so that $\max|w| = 1$ and $w(L) \ge 0$.
+
+- Material: steel, $E = 210$ GPa, $\nu = 0.3$, $\rho = 7800$ kg/m³, width $b = 0.05$ m, shear factor $\kappa = 5/6$.
+- Parameters: $h_1, h_2 \in [0.010, 0.030]$ m.
+- Mesh: 25,600 P1 line elements; $w$ and $\theta$ share one scalar basis, so the system has 51,202 [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom).
+
+## Problem folder
+
+This section tells you what each file holds.
+
+- `domain.py`: the line mesh, the scalar P1 basis, the root and tip dofs, and one basis per segment (`basis_regions`).
+- `params.py`: Sobol samples of $(h_1, h_2)$, `seed=0` for training and `seed=1` for testing.
+- `properties.py`: section coefficients per segment,
+  $EI = E\,b h^3/12$, $\kappa G A = \kappa \frac{E}{2(1+\nu)}\, b h$, $\rho A$ and $\rho I$.
+- `bilinear_forms.py`: the four parameter-independent blocks `a_grad` ($\int u'v'$), `a_mass` ($\int uv$) and the two shear couplings.
+- `problem_def.py`: `fom_solver`, `reduced_operators` and `rom_solver`.
+
+The stiffness and mass are [affine](../appendix/glossary.qmd#affine) in the section coefficients. On each segment,
+
+$$
+K = \begin{bmatrix} \kappa G A\, G & \kappa G A\, C_{w\theta} \\ \kappa G A\, C_{\theta w} & EI\, G + \kappa G A\, M_s \end{bmatrix},
+\qquad
+M = \begin{bmatrix} \rho A\, M_s & 0 \\ 0 & \rho I\, M_s \end{bmatrix},
+$$
+
+and `fom_solver` sums the segment blocks with these coefficients:
+
+```python
+for region in G_list:
+    EI, kGA, rhoA, rhoI = beam_coeffs(h1, h2, region)
+    Kww += kGA * G
+    Kwth += kGA * C_wt
+    Kthw += kGA * C_tw
+    Kthth += EI * G + kGA * Ms
+    Mww += rhoA * Ms
+    Mthth += rhoI * Ms
+```
+
+It then solves for the lowest mode with shift-invert, which finds the eigenvalue nearest `sigma=0`:
+
+```python
+vals, vecs = spla.eigsh(Kff, k=1, M=Mff, sigma=0.0, which="LM")
+```
+
+## Full-order snapshots
+
+This section runs the FOM for every parameter sample.
+
+The folder has no notebook. Run these calls from inside the problem folder, as a script or in a notebook. `num_snapshots=32` gives 32 training and 32 test samples.
+
+```python
+import numpy as np
+from skrom.problem_classes import masterclass as master
+from skrom.utils.reduced_basis.svd import svd_mode_selector
+
+sim = master.fom_simulation(num_snapshots=32)
+sim.run_simulation()
+
+rom_data = master.rom_simulation()
+LS = np.asarray(rom_data.fos_solutions)          # (64, 51202)
+LS_train = LS[rom_data.train_mask]
+```
+
+## Reduced basis
+
+This section builds a [POD](../appendix/glossary.qmd#pod) (proper orthogonal decomposition) basis from the training mode shapes.
+
+The [snapshots](../appendix/glossary.qmd#snapshot) are mode shapes, not fluctuations about a mean, so the basis is taken from the raw training snapshots. The POD [tolerance](../appendix/glossary.qmd#truncation-tolerance) of $10^{-6}$ is the value used for this page's run.
+
+```python
+n_sel, U = svd_mode_selector(LS_train, tolerance=1e-6, modes=True)
+V_sel = U[:, :n_sel]
+```
+
+## Reduced model
+
+This section projects the eigenproblem on the basis and runs it on the test samples.
+
+`reduced_operators` projects each unit-coefficient block once, so a new $(h_1, h_2)$ only needs small dense sums:
+
+$$
+K_r = \sum_{\text{seg}} \left( EI\, V^\top K_{\text{bend}} V + \kappa G A\, V^\top K_{\text{shear}} V \right), \qquad
+M_r = \sum_{\text{seg}} \left( \rho A\, V^\top M_{\text{trans}} V + \rho I\, V^\top M_{\text{rot}} V \right).
+$$
+
+```python
+K_r += EI * self.Kbend_r[region] + kGA * self.Kshear_r[region]
+M_r += rhoA * self.Mtrans_r[region] + rhoI * self.Mrot_r[region]
+...
+vals, vecs = eigh(K_r, M_r)
+```
+
+The ROM coordinates give the whole mode shape, not a fluctuation about a mean, so pass a zero [reference state](../appendix/glossary.qmd#reference-state):
+
+```python
+zero = np.zeros(LS.shape[1])
+rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=zero, test_ref=zero)
+rom_error, speed_up = rom.run_rom_simulation()
+```
+
+The reduced frequencies are kept in `rom.omega_rom` (rad/s).
+
+## Results
+
+This section reports one run of the calls above (32 training, 32 test samples, on the author's workstation).
+
+| Quantity | Value |
+|---|---|
+| POD modes kept (tolerance $10^{-6}$) | 7 of 51,202 dofs |
+| Mode-shape error, mean over 32 test samples | $5.2 \times 10^{-5}$ % |
+| Mode-shape error, worst test sample | $1.8 \times 10^{-4}$ % |
+| Mean FOM / ROM wall-time ratio | 172× |
+| FOM snapshot generation (64 eigen-solves) | 30 s |
+
+The ratio is hardware-dependent. It compares one sparse shift-invert solve of size 51,202 with a dense $7 \times 7$ eigenproblem.
+
+![Left: normalized singular values of the training mode shapes; the dashed line marks the 7 kept modes. Right: FOM and ROM mode shape for the worst test sample ($\theta$ scaled to 1).](../assets/images/tutorials/timoshenko-eigenmodes/first_mode.png){fig-alt="Left: normalized singular values of the training mode shapes; the dashed line marks the 7 kept modes. Right: FOM and ROM mode shape for the worst test sample (theta scaled to 1)."}
+
+## Try it
+
+This section tells you how to reproduce the run.
+
+1. `cd examples/computational_mechanics/dynamic/linear/problem_timoshenko_eigenmode`
+2. Run the calls from the sections above in a Python session started in that folder. The first run writes `ROM_data/`; later runs can skip `fom_simulation` and load it with `master.rom_simulation()`.
+3. To track a higher mode $j$, change both solvers consistently, in the problem files:
+   - in `fom_solver`, request at least $j$ eigenpairs (`k=j`) and keep `vecs[:, j-1]`, not `vecs[:, 0]`;
+   - in `rom_solver`, keep the eigenvalue `vals[j-1]` and its own eigenvector;
+   - delete `ROM_data/` and regenerate the snapshots, so the basis is trained on mode $j$.
+
+   Changing only `k` or only `vals[0]` pairs an eigenvalue with the wrong mode shape.

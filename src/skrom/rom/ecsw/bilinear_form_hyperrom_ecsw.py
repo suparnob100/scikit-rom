@@ -12,14 +12,14 @@ It clusters active elements, projects local stiffness matrices, and accumulates 
 
 from typing import Optional, Any
 from types import MethodType
-from threading import Thread
 import numpy as np
 from numpy import ndarray
 from skfem.assembly.basis import Basis
-from skfem.assembly.form.form import FormExtraParams
-from skfem.assembly.basis import AbstractBasis, FacetBasis
+from skfem.assembly.basis import FacetBasis
 from skfem.assembly.form.bilinear_form import BilinearForm  
 from numpy.typing import DTypeLike 
+
+from .._assembly import form_parameters, reduced_dof_mapping
 
 
 
@@ -159,6 +159,8 @@ class BilinearFormHYPERROM_ecsw(BilinearForm):
     """
 
 
+    method = "ecsw"
+
     def __init__(self, form, elem_weight, ubasis: Basis, lob, rob,
                  vbasis: Optional[Basis] = None, free_dofs: Optional[ndarray] = None,
                  mean: Optional[ndarray] = None, nthreads: int = 0,
@@ -215,6 +217,8 @@ class BilinearFormHYPERROM_ecsw(BilinearForm):
         # ------------- weights / sampled mesh --------
         self.weight = np.array(elem_weight)
         self.nonzero_elements = np.nonzero(elem_weight)[0]
+        self.weights = self.weight
+        self.active_elements = self.nonzero_elements
         self.ubasis_rom = ubasis.with_elements(self.nonzero_elements)
         if vbasis is None:
             self.vbasis_rom = self.ubasis_rom
@@ -253,17 +257,18 @@ class BilinearFormHYPERROM_ecsw(BilinearForm):
             # Since each column has exactly nf True entries, we can use argsort along axis=0.
             # Booleans are sorted as False (0) then True (1); thus, the last nf indices in each column
             # correspond to free DOF positions.
-            order = np.argsort(fm_cluster, axis=0)[-nf:, :]   # shape: (nf, cluster_size)
-            self.order_cluster.append(order.T)                           # shape: (cluster_size, nf))
-
-            # Using advanced indexing, extract the free DOF indices for each element.
-            # Broadcast column indices to match order's shape.
-            cluster_size = order.shape[1]
-            col_idx = np.tile(np.arange(cluster_size), (nf, 1))       # shape: (nf, cluster_size)
-
-            # free_dofs_cluster: shape (cluster_size, nf); each row contains the local indices 
-            # (in the element's DOF array) of the free DOFs.
-            free_dofs_cluster = np.take_along_axis(fi_cluster, order, axis=0).T.astype(int)
+            cluster_size = fm_cluster.shape[1]
+            if nf:
+                order = np.argsort(fm_cluster, axis=0)[-nf:, :]
+                free_dofs_cluster = np.take_along_axis(
+                    fi_cluster,
+                    order,
+                    axis=0,
+                ).T.astype(int)
+            else:
+                order = np.empty((0, cluster_size), dtype=int)
+                free_dofs_cluster = np.empty((cluster_size, 0), dtype=int)
+            self.order_cluster.append(order.T)
 
             # Now, extract the rows from the projection matrices.
             # self.lob and self.rob are assumed to be arrays of shape (global_dofs, r).
@@ -279,6 +284,10 @@ class BilinearFormHYPERROM_ecsw(BilinearForm):
             else:
                 # weight for restricted elements is weight[nonzero_elements]; then index by cluster_idx.
                 self.w_cluster.append(self.weight[self.nonzero_elements][self.cluster_idx[-1]])
+
+    def assemble(self, **kwargs):
+        """Assemble the ECSW-reduced bilinear form."""
+        return self.assemble_weighted_ecsw(**kwargs)
 
     def _get_mapping(self, basis: Basis) -> ndarray:
         """Build mapping from global DOFs to reduced basis indices for Dirichlet handling.
@@ -311,14 +320,11 @@ class BilinearFormHYPERROM_ecsw(BilinearForm):
             DOF i, or -1 if DOF i is a Dirichlet (constrained) DOF
             
         """
-        N_full = basis.N
-        if self.free_dofs is None:
-            return np.arange(N_full)
-        else:
-            mapping = np.arange(basis.N)
-            non_free_dofs = np.setdiff1d(mapping, self.free_dofs)
-            mapping[non_free_dofs]=-1
-            return mapping
+        return reduced_dof_mapping(
+            basis.N,
+            self.free_dofs,
+            (self.lob.shape[0], self.rob.shape[0]),
+        )
 
     def assemble_weighted_ecsw(self, **kwargs):
         """Assemble the globally weighted reduced stiffness matrix using ECSW.
@@ -471,52 +477,9 @@ class BilinearFormHYPERROM_ecsw(BilinearForm):
             indicating a mismatch in integration rules
             
         """
-        if vbasis is None:
-            vbasis = ubasis
-        elif ubasis.X.shape[-1] != vbasis.X.shape[-1]:
-            raise ValueError("Quadrature mismatch: trial and test functions should have the same number of integration points.")
-
-        # Now, all data (including dx, element_dofs, etc.) refer only to the restricted set.
-        nt = ubasis.nelems         # Number of (restricted) elements
-        dx = ubasis.dx             # Quadrature weights per element (already restricted)
-
-        # Combine default parameters with any additional keyword arguments.
-        wdict = FormExtraParams({
-            **ubasis.default_parameters(),
-            **self._normalize_asm_kwargs(kwargs, ubasis),
-        })
-
-        wdict['elem_indices'] = elem_indices
-
-        # Its shape will be (Nbfun, Nbfun, nt)
-        local_data = np.zeros((ubasis.Nbfun, vbasis.Nbfun, nt), dtype=self.dtype)
-        # Serial computation if no threading is requested.
-
-        if self.nthreads <= 0:
-            for j in range(ubasis.Nbfun):
-                for i in range(vbasis.Nbfun):
-                    local_data[j, i, :] = self._kernel(
-                        ubasis.basis[j],
-                        vbasis.basis[i],
-                        wdict,
-                        dx
-                    )
-        else:
-            # Prepare index pairs for threaded computation.
-            from itertools import product
-            indices = np.array([[i, j] for j, i in product(range(ubasis.Nbfun), range(vbasis.Nbfun))])
-            threads = [
-                Thread(
-                    target=self._threaded_kernel,
-                    args=(local_data, ix, ubasis.basis, vbasis.basis, wdict, dx)
-                )
-                for ix in np.array_split(indices, self.nthreads, axis=0)
-            ]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
-
-        # Rearrange data from shape (Nbfun, Nbfun, n_elements) to (n_elements, Nbfun, Nbfun)
-        element_matrices = local_data.transpose(2, 0, 1)
-        return element_matrices
+        test_basis = ubasis if vbasis is None else vbasis
+        return self.elemental(
+            ubasis,
+            test_basis,
+            **form_parameters(kwargs, element_indices=elem_indices),
+        ).tolocal().swapaxes(1, 2)

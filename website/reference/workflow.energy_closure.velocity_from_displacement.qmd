@@ -1,0 +1,7 @@
+# workflow.energy_closure.velocity_from_displacement { #skrom.workflow.energy_closure.velocity_from_displacement }
+
+```python
+workflow.energy_closure.velocity_from_displacement(displacement, times)
+```
+
+Velocity histories from displacement histories by second-order finite differences in time.

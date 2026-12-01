@@ -1,0 +1,147 @@
+---
+title: "2D transient heat"
+description: "Transient heat conduction on the unit square with implicit Euler, parameterised by conductivity and source amplitude; shows POD over time trajectories and a time-stepping Galerkin ROM."
+categories: ["Heat transfer"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/heat_transfer/dynamic/problem_2d_transient_heat/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/heat_transfer/dynamic/problem_2d_transient_heat/)
+· notebook `problem_transient_heat_2d.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [affine decomposition](../concepts/affine.qmd)
+:::
+
+## The problem
+
+This section states the PDE and its parameters.
+
+You solve on $\Omega = [0, 1]^2$ for $t \in [0, 0.4]$:
+
+$$
+\frac{\partial T}{\partial t} - k\,\nabla^2 T = q\,g(x, y), \qquad T = 0 \text{ on } \partial\Omega, \qquad T(\cdot, 0) = 0,
+$$
+
+with a Gaussian source $g = \exp\!\big(-\lvert \mathbf{x} - (0.5, 0.5)\rvert^2 / (2 \cdot 0.12^2)\big)$.
+
+- $k \in [0.1, 5]$ is the conductivity.
+- $q \in [0, 5]$ is the source amplitude.
+- The time step is $\Delta t = 0.02$, so each run has 21 time levels.
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: a structured $25 \times 25$ triangulation (`MeshTri`, `ElementTriP1`), Dirichlet on all outer edges, one region, and the time grid (`dt`, `t_end`, `nt`, `t`).
+- `params.py`: Sobol samples of $(k, q)$, seed 0 for training and seed 1 for testing.
+- `properties.py`: `k(k_param)` returns `k_param` and `q(q_param)` returns `q_param`.
+- `bilinear_forms.py`: the mass form `a_mass` ($\int u v$) and the diffusion form `a_diffusion` ($\int \nabla u\cdot\nabla v$).
+- `linear_forms.py`: the Gaussian source `l_source`.
+- `problem_def.py`: the `ProblemTransientHeat2D` class.
+
+## Full-order snapshots
+
+This section runs the implicit Euler [full-order model](../appendix/glossary.qmd#fom).
+
+Each step solves
+
+$$
+\Big(\frac{M}{\Delta t} + kK\Big) T^{n+1} = \frac{M}{\Delta t} T^{n} + q f .
+$$
+
+`fom_solver` factorises the free-DOF block once per parameter and reuses it at every time step:
+
+```python
+A = (M / dt) + K
+free = np.asarray(self.free_dofs, dtype=int)
+Aff = A[free][:, free].tocsc()
+solve_Aff = spla.factorized(Aff)
+M_over_dt = (M / dt).tocsr()
+...
+for n in range(nt - 1):
+    rhs = (M_over_dt @ Tn) + f
+    ...
+    Tf = solve_Aff(rhs[free])
+```
+
+Each solution is a history of shape `(nt, Nh)`: one row per time level, one column per DOF. Generate 16 training and 16 test runs:
+
+```python
+if generate_data:
+    sim = master.fom_simulation(num_snapshots=16)
+    sim.run_simulation()
+
+rom_data = master.rom_simulation()
+```
+
+## Reduced basis
+
+This section builds one POD basis from all time steps of all training runs.
+
+The [reference state](../appendix/glossary.qmd#reference-state) is the first time step of each training run, which is zero here. Stack every time step as a row, so each time step is one [snapshot](../appendix/glossary.qmd#snapshot). Then run the selector. See [POD and SVD bases](../concepts/pod.qmd).
+
+```python
+T_train = rom_data.fos_solutions[rom_data.train_mask]          # (n_train, nt, Nh)
+u_ref  = T_train[:,0:1,:]
+T_train_ms = T_train - u_ref
+
+X = T_train_ms.reshape(-1, T_train_ms.shape[-1])              # (n_train*nt, Nh)
+n_sel, U = svd_mode_selector(X, tolerance=1e-2, modes=True, plot=visualize, show=visualize)
+V_sel = U[:, :n_sel]
+```
+
+At `tolerance=1e-2` the selector kept 3 modes out of 676 DOFs.
+
+## Reduced model
+
+This section runs implicit Euler in the [reduced coordinates](../appendix/glossary.qmd#mode) $a$.
+
+With $T \approx T_{\text{ref}} + V a$ and $M_r = V^\top M V$, $K_r = V^\top K V$, $f_r = V^\top f$:
+
+$$
+\Big(\frac{M_r}{\Delta t} + kK_r\Big) a^{n+1} = \frac{M_r}{\Delta t} a^{n} + q f_r - k\,V^\top K T_{\text{ref}} .
+$$
+
+```python
+Mr = np.asarray(self.M_r)
+Kr = np.asarray(self.K_r0) * k
+A = (Mr / dt) + Kr
+Ainv = np.linalg.inv(A)
+g = (q * self.f_r0)[None, :] - (k * self.K_mean_r0)
+a_hist = np.zeros((nt, Mr.shape[0]))
+for n in range(nt - 1):
+    rhs = (Mr / dt) @ a_hist[n, :] + g
+    a_hist[n + 1, :] = Ainv @ rhs.flatten()
+```
+
+The operators $M$, $K$ and $f$ are assembled once, with $k = q = 1$. $k$ and $q$ only scale them ([affine decomposition](../concepts/affine.qmd)).
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=u_ref, test_ref=u_ref)
+rom_error, speed_up = rom.run_rom_simulation()
+```
+
+## Results
+
+This section reports one run of the notebook on the 16 test runs.
+
+The numbers come from executing `problem_transient_heat_2d.ipynb` with `generate_data = True` and `visualize = True` in the skromv2 environment. [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine and vary between runs: an earlier run on the same machine, under heavier load, gave a mean of 10.1x.
+
+| Metric | Value |
+|---|---|
+| Mesh | 1,250 triangles, 676 DOFs, 21 time levels |
+| POD modes | 3 |
+| Relative $L_2$ error (all test data) | 1.09e-04 |
+| Max relative $L_2$ error at a single time step (any test run) | 2.61e-03 |
+| Mean `rom_error` (%) | 0.0117 |
+| Mean speed-up | 21.1x |
+
+![FOM and ROM temperature at the final time, first test run.](../assets/images/tutorials/heat-2d-transient/final-field.png){fig-alt="FOM and ROM temperature at the final time, first test run."}
+
+![Temperature at DOF 300 against the time-step index, first test run.](../assets/images/tutorials/heat-2d-transient/time-history.png){width=60% fig-alt="Temperature at DOF 300 against the time-step index, first test run."}
+
+## Try it
+
+This section runs the example on your machine.
+
+1. Open `examples/heat_transfer/dynamic/problem_2d_transient_heat/problem_transient_heat_2d.ipynb`.
+2. Set `generate_data = True` for the first run.
+3. Set `visualize = True` to get the figures. It is `False` in the notebook.
+4. Run all cells.

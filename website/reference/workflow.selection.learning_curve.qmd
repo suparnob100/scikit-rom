@@ -1,0 +1,25 @@
+# workflow.selection.learning_curve { #skrom.workflow.selection.learning_curve }
+
+```python
+workflow.selection.learning_curve(
+    train_samples,
+    val_samples,
+    sizes=None,
+    *,
+    tolerance=1e-06,
+    center=True,
+    seed=0,
+)
+```
+
+Validation projection error as the training set grows.
+
+For each size ``m``, a basis is built from ``m`` randomly chosen training
+samples (centred on their mean, sized by ``svd_mode_selector`` with
+``tolerance``) and scored on all validation samples.
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type         | Description                                                           |
+|--------|--------------|-----------------------------------------------------------------------|
+|        | list of dict | ``n_train``, ``n_modes``, ``val_mean_pct``, ``val_max_pct`` per size. |

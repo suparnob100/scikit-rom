@@ -1,0 +1,7 @@
+# rom.problem_mixins.EnergyECMHyperROM { #skrom.rom.problem_mixins.EnergyECMHyperROM }
+
+```python
+rom.problem_mixins.EnergyECMHyperROM()
+```
+
+Stationary ECM on an energy form (see the module docstring for the hooks).

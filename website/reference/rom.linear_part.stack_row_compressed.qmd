@@ -1,0 +1,14 @@
+# rom.linear_part.stack_row_compressed { #skrom.rom.linear_part.stack_row_compressed }
+
+```python
+rom.linear_part.stack_row_compressed(blocks, *, rtol=1e-13)
+```
+
+Stack training blocks (rows: snapshot x reduced mode) with lossless row compression.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Whenever the stacked rows outnumber twice the columns, replace them by ``S[:, None] * Vt`` of their SVD. That
+keeps ``M.T @ M`` (to ``rtol``), so least-squares fits of the column weights (ECSW / ECM, with the target
+``M @ 1``) and the right singular vectors are unchanged, while memory stays at about ``2 x n_columns`` rows
+however many runs and time steps feed the training.

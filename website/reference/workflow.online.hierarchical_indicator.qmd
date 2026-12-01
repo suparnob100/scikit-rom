@@ -1,0 +1,11 @@
+# workflow.online.hierarchical_indicator { #skrom.workflow.online.hierarchical_indicator }
+
+```python
+workflow.online.hierarchical_indicator(u_fine, u_coarse)
+```
+
+Relative difference (percent) between ROM solutions on nested bases.
+
+With ``u_fine`` from ``n`` modes and ``u_coarse`` from fewer, this
+estimates the error of the coarse model; it is cheap and needs no
+access to the full-order operators.

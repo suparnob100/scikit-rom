@@ -1,0 +1,41 @@
+# utils.reduced_basis.pod.IncrementalPOD { #skrom.utils.reduced_basis.pod.IncrementalPOD }
+
+```python
+utils.reduced_basis.pod.IncrementalPOD(
+    tolerance=1e-10,
+    max_rank=None,
+    reorthogonalize_every=20,
+)
+```
+
+Brand's incremental SVD, one snapshot at a time.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name                  | Type   | Description                                                                                                                                                   | Default   |
+|-----------------------|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
+| tolerance             | float  | Relative threshold for adding a new direction: a snapshot whose residual against the current basis is below ``tolerance * \|\|u\|\|`` only rotates the basis. | `1e-10`   |
+| max_rank              | int    | Hard cap on the basis size.                                                                                                                                   | `None`    |
+| reorthogonalize_every | int    | QR re-orthogonalization period, to control round-off drift.                                                                                                   | `20`      |
+
+## Attributes {.doc-section .doc-section-attributes}
+
+| Name   | Type               | Description   |
+|--------|--------------------|---------------|
+| U      | ndarray(n_dofs, r) |               |
+| s      | ndarray(r)         |               |
+| n_seen | int                |               |
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [result](#skrom.utils.reduced_basis.pod.IncrementalPOD.result) | ``(n_modes, U, singular_values)`` like the other variants. |
+
+### result { #skrom.utils.reduced_basis.pod.IncrementalPOD.result }
+
+```python
+utils.reduced_basis.pod.IncrementalPOD.result(tolerance=0.001)
+```
+
+``(n_modes, U, singular_values)`` like the other variants.

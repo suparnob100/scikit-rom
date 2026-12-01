@@ -1,0 +1,37 @@
+# workflow.energy_closure.EnergyClosure { #skrom.workflow.energy_closure.EnergyClosure }
+
+```python
+workflow.energy_closure.EnergyClosure(
+    n_modes,
+    dissipated,
+    work_input,
+    dissipated_full,
+    work_input_full,
+)
+```
+
+Budget terms on the first ``P`` modes (entry ``P - 1``).
+
+## Attributes {.doc-section .doc-section-attributes}
+
+| Name   | Type       | Description                                                                                                  |
+|--------|------------|--------------------------------------------------------------------------------------------------------------|
+| e_d    | np.ndarray | Dissipation closure error ``\|1 - W_d(P) / W_d(P_max)\|`` (property).                                        |
+| e_f    | np.ndarray | Work-input closure error ``\|1 - W_f(P) / W_f(P_max)\|``; zeros when there is no work-input term (property). |
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [select](#skrom.workflow.energy_closure.EnergyClosure.select) | Smallest ``P >= p_init`` with ``e_d(P) < tol`` and ``e_f(P) < tol``. |
+
+### select { #skrom.workflow.energy_closure.EnergyClosure.select }
+
+```python
+workflow.energy_closure.EnergyClosure.select(tol=0.0001, *, p_init=1)
+```
+
+Smallest ``P >= p_init`` with ``e_d(P) < tol`` and ``e_f(P) < tol``.
+
+The search stops at ``P_max``, which is returned when no smaller
+dimension meets the tolerance.

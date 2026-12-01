@@ -1,0 +1,50 @@
+# rom.rom_utils.collect_residuals { #skrom.rom.rom_utils.collect_residuals }
+
+```python
+rom.rom_utils.collect_residuals(
+    NLS_train_ms,
+    NLS_train_mean,
+    V_sel,
+    reconstruct_solution,
+    Residual,
+    training_params,
+    assemble_kwargs,
+    extra_kwargs=None,
+    hyper_basis=None,
+)
+```
+
+Evaluate and store residual samples used in hyperreduction training.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Evaluate and store residual samples used in hyperreduction training.
+
+## Notes {.doc-section .doc-section-notes}
+
+For each snapshot:
+- project snapshot to reduced coordinates
+- reconstruct a field
+- build keyword arguments by assemble_kwargs
+- call Residual.hyperreduction(**kw)
+- stack results along axis 0
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name                 | Type           | Description                                                                | Default    |
+|----------------------|----------------|----------------------------------------------------------------------------|------------|
+| NLS_train_ms         | ndarray        | Reference-shifted snapshots.                                               | _required_ |
+| NLS_train_mean       | ndarray        | Reference field.                                                           | _required_ |
+| V_sel                | ndarray        | Basis used for projection and reconstruction.                              | _required_ |
+| reconstruct_solution | callable       | Function that maps reduced coordinates to full coordinates.                | _required_ |
+| Residual             | object         | Object with method hyperreduction(**kw) that returns an array.             | _required_ |
+| training_params      | sequence       | Parameter list aligned with NLS_train_ms.                                  | _required_ |
+| assemble_kwargs      | callable       | Function that maps (u_recon, param) to a dict for Residual.hyperreduction. | _required_ |
+| extra_kwargs         | dict or None   | Dict merged into kw.                                                       | `None`     |
+| hyper_basis          | object or None | If given, call hyper_basis.interpolate(u_recon) before assemble_kwargs.    | `None`     |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type    | Description               |
+|--------|---------|---------------------------|
+| q_mus  | ndarray | Stacked residual samples. |

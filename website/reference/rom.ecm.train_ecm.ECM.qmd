@@ -1,0 +1,45 @@
+# rom.ecm.train_ecm.ECM { #skrom.rom.ecm.train_ecm.ECM }
+
+```python
+rom.ecm.train_ecm.ECM(
+    q_mus_ecm,
+    n_elements,
+    n_gauss_points,
+    tol=None,
+    n_components=None,
+    plot=False,
+    constrain_sum_of_weights=False,
+    dtype=np.float64,
+    svd_rank=None,
+    verbose=True,
+)
+```
+
+ECM adapted to scikit-rom.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+ECM adapted to scikit-rom.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name                     | Type                                                           | Description                                                                                                                                                                                            | Default      |
+|--------------------------|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|
+| q_mus_ecm                | (ndarray, shape(n_snapshots * r, n_elements * n_gauss_points)) | Matrix returned by collect_residuals_ecm(...). Each column corresponds to one element-Gauss-point contribution.                                                                                        | _required_   |
+| n_elements               | int                                                            | Number of elements in the mesh.                                                                                                                                                                        | _required_   |
+| n_gauss_points           | int                                                            | Number of Gauss points per element.                                                                                                                                                                    | _required_   |
+| tol                      | float                                                          | Singular-value cutoff relative to the largest singular value: the ECM basis keeps the modes with S >= tol * S[0]. None (default) keeps the numerical rank, S >= eps * max(shape) * S[0], as ECSW does. | `None`       |
+| n_components             | int                                                            | If given, overrides tol and uses exactly this many left singular vectors.                                                                                                                              | `None`       |
+| plot                     | bool                                                           | If True, plots the singular values.                                                                                                                                                                    | `False`      |
+| constrain_sum_of_weights | bool                                                           | Passed to EmpiricalCubatureMethod.SetUp(...).                                                                                                                                                          | `False`      |
+| dtype                    | dtype                                                          | Floating-point dtype.                                                                                                                                                                                  | `np.float64` |
+| verbose                  | bool                                                           | If True, report each greedy point-selection iteration.                                                                                                                                                 | `True`       |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name             | Type                                         | Description                                                   |
+|------------------|----------------------------------------------|---------------------------------------------------------------|
+| W                | (ndarray, shape(n_selected))                 | ECM weights for the selected flat indices.                    |
+| Z                | (ndarray, shape(n_selected))                 | Selected flat indices in [0, n_elements * n_gauss_points).    |
+| S                | ndarray                                      | Singular values of q_mus_ecm.T.                               |
+| gauss_weight_ecm | (ndarray, shape(n_elements, n_gauss_points)) | Dense ECM multiplier array for online assembly in scikit-rom. |

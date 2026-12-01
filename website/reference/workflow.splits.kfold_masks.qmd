@@ -1,0 +1,9 @@
+# workflow.splits.kfold_masks { #skrom.workflow.splits.kfold_masks }
+
+```python
+workflow.splits.kfold_masks(mask, k=5, *, seed=0)
+```
+
+Yield ``(train, val)`` mask pairs for k-fold cross-validation.
+
+Only samples where ``mask`` is True are folded, so the test set stays out.

@@ -1,0 +1,307 @@
+---
+title: "Further reading"
+description: "Articles, books and related software behind the methods in scikit-rom, grouped by topic."
+---
+
+This page lists the articles and books behind each method in scikit-rom. Start with the review in
+the first section. Each method has at least two sources: the paper that introduced it, and one that
+extends or analyses it. Every entry links to its DOI.
+
+## Start here
+
+This section gives you the scikit-rom paper and one review that covers most of this site.
+
+- []{#bhattacharyya2026} S. Bhattacharyya, A. Syed, J. Tao, J. C. Ragusa. *scikit-rom: An
+  Open-Source Python Platform for Teaching and Prototyping Projection-Based Reduced-Order Model.*
+  Computer Applications in Engineering Education 34(6):e70298, 2026.
+  [doi:10.1002/cae.70298](https://doi.org/10.1002/cae.70298). The paper that describes scikit-rom.
+  Cite it when you use the library. The BibTeX is on the [home page](../index.qmd#cite-scikit-rom).
+- []{#bhattacharyya2025} S. Bhattacharyya, J. Tao, E. Gildin, J. C. Ragusa.
+  *Hyper-Reduction Techniques for Efficient Simulation of Large-Scale Engineering Systems.*
+  Archives of Computational Methods in Engineering 32(8):5337–5379, 2025.
+  [doi:10.1007/s11831-025-10299-4](https://doi.org/10.1007/s11831-025-10299-4). Open access.
+  Read it for projection-based ROMs built on SVD and POD bases, and for the theory and practice of hyper-reduction.
+  It also explains why hyper-reduction helps linear problems that have no affine decomposition.
+
+## Reduced-order models in general
+
+This section gives you surveys and textbooks on projection-based ROMs.
+
+- []{#benner2015} P. Benner, S. Gugercin, K. Willcox. *A Survey of Projection-Based Model
+  Reduction Methods for Parametric Dynamical Systems.* SIAM Review 57(4):483–531, 2015.
+  [doi:10.1137/130932715](https://doi.org/10.1137/130932715). A broad survey of bases, projection and parametric ROMs.
+- []{#hesthaven2016} J. S. Hesthaven, G. Rozza, B. Stamm. *Certified Reduced Basis Methods for
+  Parametrized Partial Differential Equations.* SpringerBriefs in Mathematics, 2016.
+  [doi:10.1007/978-3-319-22470-1](https://doi.org/10.1007/978-3-319-22470-1). A short book on
+  affine decomposition, greedy sampling and error bounds.
+- []{#quarteroni2016} A. Quarteroni, A. Manzoni, F. Negri. *Reduced Basis Methods for Partial
+  Differential Equations.* UNITEXT, Springer, 2016.
+  [doi:10.1007/978-3-319-15431-2](https://doi.org/10.1007/978-3-319-15431-2). A textbook with the
+  full mathematics, including stability constants.
+- []{#haasdonk2017} B. Haasdonk. *Reduced Basis Methods for Parametrized PDEs — A Tutorial
+  Introduction for Stationary and Instationary Problems.* In: Model Reduction and Approximation,
+  SIAM, 2017, pp. 65–136.
+  [doi:10.1137/1.9781611974829.ch2](https://doi.org/10.1137/1.9781611974829.ch2). A hands-on
+  tutorial for stationary and time-dependent problems.
+
+## POD and SVD
+
+This section gives you the sources for snapshot POD and fast SVDs.
+
+- []{#sirovich1987} L. Sirovich. *Turbulence and the dynamics of coherent structures. Part I:
+  Coherent structures.* Quarterly of Applied Mathematics 45(3):561–571, 1987.
+  [doi:10.1090/qam/910462](https://doi.org/10.1090/qam/910462). The method of snapshots.
+- []{#holmes1996} P. Holmes, J. L. Lumley, G. Berkooz. *Turbulence, Coherent Structures,
+  Dynamical Systems and Symmetry.* Cambridge University Press, 1996.
+  [doi:10.1017/CBO9780511622700](https://doi.org/10.1017/CBO9780511622700). The standard book on POD.
+- []{#kunisch2001} K. Kunisch, S. Volkwein. *Galerkin proper orthogonal decomposition methods
+  for parabolic problems.* Numerische Mathematik 90(1):117–148, 2001.
+  [doi:10.1007/s002110100282](https://doi.org/10.1007/s002110100282). Error analysis of POD-Galerkin ROMs.
+- []{#halko2011} N. Halko, P.-G. Martinsson, J. A. Tropp. *Finding Structure with Randomness: Probabilistic Algorithms for
+  Constructing Approximate Matrix Decompositions.*
+  SIAM Review 53(2):217–288, 2011.
+  [doi:10.1137/090771806](https://doi.org/10.1137/090771806). The randomised SVD behind `randomized_pod`.
+- []{#martinsson2020} P.-G. Martinsson, J. A. Tropp. *Randomized numerical linear algebra:
+  Foundations and algorithms.* Acta Numerica 29:403–572, 2020.
+  [doi:10.1017/S0962492920000021](https://doi.org/10.1017/S0962492920000021). A later survey of randomised SVDs.
+
+## Projection
+
+This section gives you the sources for Galerkin and least-squares Petrov–Galerkin projection.
+
+- []{#carlberg2011} K. Carlberg, C. Bou-Mosleh, C. Farhat. *Efficient non-linear model reduction
+  via a least-squares Petrov–Galerkin projection and compressive tensor approximations.*
+  International Journal for Numerical Methods in Engineering 86(2):155–181, 2011.
+  [doi:10.1002/nme.3050](https://doi.org/10.1002/nme.3050). LSPG.
+- []{#carlberg2017} K. Carlberg, M. Barone, H. Antil. *Galerkin v. least-squares Petrov–Galerkin
+  projection in nonlinear model reduction.* Journal of Computational Physics 330:693–734, 2017.
+  [doi:10.1016/j.jcp.2016.10.033](https://doi.org/10.1016/j.jcp.2016.10.033). When to prefer each.
+- []{#yano2014} M. Yano. *A Space-Time Petrov–Galerkin Certified Reduced Basis Method:
+  Application to the Boussinesq Equations.* SIAM Journal on Scientific Computing 36(1):A232–A266, 2014.
+  [doi:10.1137/120903300](https://doi.org/10.1137/120903300). Petrov–Galerkin projection in space and time.
+- []{#choi2019} Y. Choi, K. Carlberg. *Space–Time Least-Squares Petrov–Galerkin Projection for
+  Nonlinear Model Reduction.* SIAM Journal on Scientific Computing 41(1):A26–A58, 2019.
+  [doi:10.1137/17M1120531](https://doi.org/10.1137/17M1120531). LSPG in space and time.
+- [Kunisch and Volkwein 2001](#kunisch2001) analyse Galerkin projection on a POD basis.
+
+## Hyper-reduction methods
+
+This section gives you at least two papers for each method. For a side-by-side view, read
+[Bhattacharyya et al. 2025](#bhattacharyya2025).
+
+### EIM and DEIM
+
+- []{#barrault2004} M. Barrault, Y. Maday, N. C. Nguyen, A. T. Patera. *An "empirical
+  interpolation" method: application to efficient reduced-basis discretization of partial
+  differential equations.* Comptes Rendus Mathématique 339(9):667–672, 2004.
+  [doi:10.1016/j.crma.2004.08.006](https://doi.org/10.1016/j.crma.2004.08.006). EIM, the idea behind DEIM.
+- []{#chaturantabut2010} S. Chaturantabut, D. C. Sorensen. *Nonlinear Model Reduction via
+  Discrete Empirical Interpolation.* SIAM Journal on Scientific Computing 32(5):2737–2764, 2010.
+  [doi:10.1137/090766498](https://doi.org/10.1137/090766498). DEIM.
+- []{#drmac2016} Z. Drmač, S. Gugercin. *A New Selection Operator for the Discrete Empirical
+  Interpolation Method — Improved A Priori Error Bound and Extensions.* SIAM Journal on Scientific
+  Computing 38(2):A631–A648, 2016.
+  [doi:10.1137/15M1019271](https://doi.org/10.1137/15M1019271). Q-DEIM, point selection by pivoted QR.
+- []{#choi2020} Y. Choi, D. Coombs, R. Anderson. *SNS: A Solution-Based Nonlinear Subspace Method
+  for Time-Dependent Model Order Reduction.* SIAM Journal on Scientific Computing 42(2):A1116–A1146, 2020.
+  [doi:10.1137/19M1242963](https://doi.org/10.1137/19M1242963). Builds the DEIM basis from solution snapshots.
+
+### S-OPT
+
+- []{#shin2016} Y. Shin, D. Xiu. *Nonadaptive Quasi-Optimal Points Selection for Least Squares
+  Linear Regression.* SIAM Journal on Scientific Computing 38(1):A385–A411, 2016.
+  [doi:10.1137/15M1015868](https://doi.org/10.1137/15M1015868). The S-optimality measure.
+- []{#lauzon2024} J. T. Lauzon, S. W. Cheung, Y. Shin, Y. Choi, D. M. Copeland, K. Huynh.
+  *S-OPT: A Points Selection Algorithm for Hyper-Reduction in Reduced Order Models.* SIAM Journal
+  on Scientific Computing 46(4):B474–B501, 2024.
+  [doi:10.1137/22M1484018](https://doi.org/10.1137/22M1484018). S-OPT for hyper-reduction.
+
+### Gappy POD
+
+- []{#everson1995} R. Everson, L. Sirovich. *Karhunen–Loève procedure for gappy data.* Journal of
+  the Optical Society of America A 12(8):1657–1664, 1995.
+  [doi:10.1364/JOSAA.12.001657](https://doi.org/10.1364/JOSAA.12.001657). Gappy POD.
+- []{#peherstorfer2020} B. Peherstorfer, Z. Drmač, S. Gugercin. *Stability of Discrete Empirical
+  Interpolation and Gappy Proper Orthogonal Decomposition with Randomized and Deterministic
+  Sampling Points.* SIAM Journal on Scientific Computing 42(5):A2837–A2864, 2020.
+  [doi:10.1137/19M1307391](https://doi.org/10.1137/19M1307391). Why oversampling helps.
+
+### GNAT
+
+- []{#carlberg2013} K. Carlberg, C. Farhat, J. Cortial, D. Amsallem. *The GNAT method for
+  nonlinear model reduction: Effective implementation and application to computational fluid
+  dynamics and turbulent flows.* Journal of Computational Physics 242:623–647, 2013.
+  [doi:10.1016/j.jcp.2013.02.028](https://doi.org/10.1016/j.jcp.2013.02.028). GNAT.
+- [Carlberg et al. 2011](#carlberg2011) introduce the method, and
+  [Carlberg et al. 2017](#carlberg2017) analyse it against Galerkin.
+
+### ECSW
+
+- []{#farhat2014} C. Farhat, P. Avery, T. Chapman, J. Cortial. *Dimensional reduction of
+  nonlinear finite element dynamic models with finite rotations and energy-based mesh sampling
+  and weighting for computational efficiency.* International Journal for Numerical Methods in Engineering 98(9):625–662, 2014.
+  [doi:10.1002/nme.4668](https://doi.org/10.1002/nme.4668). ECSW.
+- []{#farhat2015} C. Farhat, T. Chapman, P. Avery. *Structure-preserving, stability, and accuracy
+  properties of the energy-conserving sampling and weighting method for the hyper reduction of
+  nonlinear finite element dynamic models.* International Journal for Numerical Methods in
+  Engineering 102(5):1077–1110, 2015.
+  [doi:10.1002/nme.4820](https://doi.org/10.1002/nme.4820). Why ECSW keeps stability.
+- []{#chapman2017} T. Chapman, P. Avery, P. Collins, C. Farhat. *Accelerated mesh sampling for
+  the hyper reduction of nonlinear computational models.* International Journal for Numerical
+  Methods in Engineering 109(12):1623–1654, 2017.
+  [doi:10.1002/nme.5332](https://doi.org/10.1002/nme.5332). Faster NNLS for ECSW training.
+
+### ECM and empirical quadrature
+
+- []{#an2008} S. S. An, T. Kim, D. L. James. *Optimizing cubature for efficient integration of
+  subspace deformations.* ACM Transactions on Graphics 27(5):165, 2008.
+  [doi:10.1145/1409060.1409118](https://doi.org/10.1145/1409060.1409118). Early reduced cubature.
+- []{#hernandez2017} J. A. Hernández, M. A. Caicedo, A. Ferrer. *Dimensional hyper-reduction of
+  nonlinear finite element models via empirical cubature.* Computer Methods in Applied Mechanics
+  and Engineering 313:687–722, 2017.
+  [doi:10.1016/j.cma.2016.10.022](https://doi.org/10.1016/j.cma.2016.10.022). ECM.
+- []{#patera2017} A. T. Patera, M. Yano. *An LP empirical quadrature procedure for parametrized
+  functions.* Comptes Rendus Mathématique 355(11):1161–1167, 2017.
+  [doi:10.1016/j.crma.2017.10.020](https://doi.org/10.1016/j.crma.2017.10.020). EQP: quadrature
+  weights from a linear program.
+- []{#yano2019a} M. Yano, A. T. Patera. *An LP empirical quadrature procedure for reduced basis
+  treatment of parametrized nonlinear PDEs.* Computer Methods in Applied Mechanics and Engineering
+  344:1104–1123, 2019.
+  [doi:10.1016/j.cma.2018.02.028](https://doi.org/10.1016/j.cma.2018.02.028). EQP with error control
+  for nonlinear PDEs.
+- []{#yano2019b} M. Yano. *Discontinuous Galerkin reduced basis empirical quadrature procedure for
+  model reduction of parametrized nonlinear conservation laws.* Advances in Computational
+  Mathematics 45(5–6):2287–2320, 2019.
+  [doi:10.1007/s10444-019-09710-z](https://doi.org/10.1007/s10444-019-09710-z). EQP for conservation laws.
+- []{#du2022} E. Du, M. Yano. *Efficient hyperreduction of high-order discontinuous Galerkin
+  methods: Element-wise and point-wise reduced quadrature formulations.* Journal of Computational
+  Physics 466:111399, 2022.
+  [doi:10.1016/j.jcp.2022.111399](https://doi.org/10.1016/j.jcp.2022.111399). Compares element-wise
+  (like ECSW) and point-wise (like ECM) quadrature.
+
+### NNLS
+
+- []{#lawson1995} C. L. Lawson, R. J. Hanson. *Solving Least Squares Problems.* SIAM, 1995.
+  [doi:10.1137/1.9781611971217](https://doi.org/10.1137/1.9781611971217). The active-set NNLS
+  algorithm that ECSW uses.
+- [Chapman et al. 2017](#chapman2017) speed NNLS up for large meshes.
+
+## Greedy sampling and error estimation
+
+This section gives you the sources for greedy training, error bounds and the norms used to measure
+error.
+
+- []{#veroy2003} K. Veroy, C. Prud'homme, D. V. Rovas, A. T. Patera. *A Posteriori Error Bounds for
+  Reduced-Basis Approximation of Parametrized Noncoercive and Nonlinear Elliptic Partial
+  Differential Equations.* 16th AIAA Computational Fluid Dynamics Conference, 2003.
+  [doi:10.2514/6.2003-3847](https://doi.org/10.2514/6.2003-3847). An early use of greedy sampling with error bounds.
+- []{#binev2011} P. Binev, A. Cohen, W. Dahmen, R. DeVore, G. Petrova, P. Wojtaszczyk.
+  *Convergence Rates for Greedy Algorithms in Reduced Basis Methods.* SIAM Journal on Mathematical
+  Analysis 43(3):1457–1472, 2011.
+  [doi:10.1137/100795772](https://doi.org/10.1137/100795772). Why greedy bases are near optimal.
+- []{#haasdonk2008} B. Haasdonk, M. Ohlberger. *Reduced basis method for finite volume
+  approximations of parametrized linear evolution equations.* ESAIM: M2AN 42(2):277–302, 2008.
+  [doi:10.1051/m2an:2008001](https://doi.org/10.1051/m2an:2008001). The POD-greedy method.
+- []{#haasdonk2013} B. Haasdonk. *Convergence Rates of the POD-Greedy Method.* ESAIM: M2AN
+  47(3):859–873, 2013.
+  [doi:10.1051/m2an/2012045](https://doi.org/10.1051/m2an/2012045). Convergence of POD-greedy.
+- []{#rozza2008} G. Rozza, D. B. P. Huynh, A. T. Patera. *Reduced Basis Approximation and a
+  Posteriori Error Estimation for Affinely Parametrized Elliptic Coercive Partial Differential
+  Equations.* Archives of Computational Methods in Engineering 15(3):229–275, 2008.
+  [doi:10.1007/s11831-008-9019-9](https://doi.org/10.1007/s11831-008-9019-9). Affine decomposition and
+  residual error bounds.
+- []{#huynh2007} D. B. P. Huynh, G. Rozza, S. Sen, A. T. Patera. *A successive constraint linear
+  optimization method for lower bounds of parametric coercivity and inf–sup stability constants.*
+  Comptes Rendus Mathématique 345(8):473–478, 2007.
+  [doi:10.1016/j.crma.2007.09.019](https://doi.org/10.1016/j.crma.2007.09.019). The successive
+  constraint method that certifies $\alpha(\mu)$. scikit-rom does not implement it.
+- []{#yano2020} M. Yano. *Goal-oriented model reduction of parametrized nonlinear partial
+  differential equations: Application to aerodynamics.* International Journal for Numerical
+  Methods in Engineering 121:5200–5226, 2020.
+  [doi:10.1002/nme.6395](https://doi.org/10.1002/nme.6395). Error estimates for outputs, with
+  EQP hyper-reduction.
+- []{#sleeman2022} M. K. Sleeman, M. Yano. *Goal-oriented model reduction for parametrized
+  time-dependent nonlinear partial differential equations.* Computer Methods in Applied Mechanics
+  and Engineering 388:114206, 2022.
+  [doi:10.1016/j.cma.2021.114206](https://doi.org/10.1016/j.cma.2021.114206). The same for
+  time-dependent problems.
+- []{#brenner2008} S. C. Brenner, L. R. Scott. *The Mathematical Theory of Finite Element
+  Methods.* 3rd ed., Springer, 2008.
+  [doi:10.1007/978-0-387-75934-0](https://doi.org/10.1007/978-0-387-75934-0). The $L^2$, $H^1$ and
+  energy norms of finite-element functions.
+- [Hesthaven, Rozza and Stamm 2016](#hesthaven2016) cover the weak greedy algorithm and residual
+  error bounds in one place.
+
+## Sampling the parameter space
+
+This section gives you the sources for the space-filling designs used to pick training parameters.
+
+- []{#sobol1967} I. M. Sobol'. *On the distribution of points in a cube and the approximate
+  evaluation of integrals.* USSR Computational Mathematics and Mathematical Physics 7(4):86–112, 1967.
+  [doi:10.1016/0041-5553(67)90144-9](https://doi.org/10.1016/0041-5553(67)90144-9). Sobol sequences.
+- []{#joe2008} S. Joe, F. Y. Kuo. *Constructing Sobol Sequences with Better Two-Dimensional
+  Projections.* SIAM Journal on Scientific Computing 30(5):2635–2654, 2008.
+  [doi:10.1137/070709359](https://doi.org/10.1137/070709359). The direction numbers most libraries use.
+- []{#mckay1979} M. D. McKay, R. J. Beckman, W. J. Conover. *A Comparison of Three Methods for
+  Selecting Values of Input Variables in the Analysis of Output from a Computer Code.*
+  Technometrics 21(2):239–245, 1979.
+  [doi:10.1080/00401706.1979.10489755](https://doi.org/10.1080/00401706.1979.10489755). Latin hypercube sampling.
+- []{#stein1987} M. Stein. *Large Sample Properties of Simulations Using Latin Hypercube
+  Sampling.* Technometrics 29(2):143–151, 1987.
+  [doi:10.1080/00401706.1987.10488205](https://doi.org/10.1080/00401706.1987.10488205). Why Latin
+  hypercubes reduce variance.
+
+## Energy closure
+
+This section gives you the papers that introduced the energy-closure criterion.
+
+- []{#bhattacharyya2021} S. Bhattacharyya, J. P. Cusumano. *An Energy Closure Criterion for Model
+  Reduction of a Kicked Euler–Bernoulli Beam.* Journal of Vibration and Acoustics 143(4):041001, 2021.
+  [doi:10.1115/1.4048663](https://doi.org/10.1115/1.4048663).
+- []{#bhattacharyya2022} S. Bhattacharyya, J. P. Cusumano. *Experimental Implementation of Energy
+  Closure Analysis for Reduced Order Modeling.* Journal of Vibration and Acoustics, 2022.
+  [doi:10.1115/1.4054295](https://doi.org/10.1115/1.4054295).
+- []{#bhattacharyya2025b} S. Bhattacharyya, J. P. Cusumano. *Model reduction of a flexible
+  nonsmooth oscillator recovers its entire bifurcation structure.* International Journal of
+  Non-Linear Mechanics 178:105194, 2025.
+  [doi:10.1016/j.ijnonlinmec.2025.105194](https://doi.org/10.1016/j.ijnonlinmec.2025.105194).
+
+## Related software
+
+This section points you to two other open-source ROM libraries and to work from their groups.
+
+### libROM
+
+[libROM](https://www.librom.net) ([GitHub](https://github.com/LLNL/libROM)) is a C++ library from
+Lawrence Livermore National Laboratory. It provides POD, DEIM, S-OPT, GNAT-style sampling and
+space–time ROMs, with examples built on the MFEM finite-element library. Use it for large parallel
+simulations. Work from this group:
+
+- [Choi and Carlberg 2019](#choi2019): space–time LSPG.
+- [Choi, Coombs and Anderson 2020](#choi2020): the SNS basis for DEIM.
+- []{#choi2021} Y. Choi, P. Brown, W. Arrighi, R. Anderson, K. Huynh. *Space–time reduced order
+  model for large-scale linear dynamical systems with application to Boltzmann transport
+  problems.* Journal of Computational Physics 424:109845, 2021.
+  [doi:10.1016/j.jcp.2020.109845](https://doi.org/10.1016/j.jcp.2020.109845).
+- []{#copeland2022} D. M. Copeland, S. W. Cheung, K. Huynh, Y. Choi. *Reduced order models for
+  Lagrangian hydrodynamics.* Computer Methods in Applied Mechanics and Engineering 388:114259, 2022.
+  [doi:10.1016/j.cma.2021.114259](https://doi.org/10.1016/j.cma.2021.114259). Hyper-reduced ROMs
+  of large hydrodynamics codes.
+- [Lauzon et al. 2024](#lauzon2024): S-OPT.
+
+### pyMOR
+
+[pyMOR](https://pymor.org) ([GitHub](https://github.com/pymor/pymor)) is a Python library for model
+order reduction. It provides reduced basis methods, greedy and POD-greedy training, error
+estimators and system-theoretic methods, with bindings to several finite-element codes. Work from
+this group:
+
+- []{#milk2016} R. Milk, S. Rave, F. Schindler. *pyMOR — Generic Algorithms and Interfaces for
+  Model Order Reduction.* SIAM Journal on Scientific Computing 38(5):S194–S216, 2016.
+  [doi:10.1137/15M1026614](https://doi.org/10.1137/15M1026614). The pyMOR design paper.
+- [Haasdonk 2017](#haasdonk2017): a reduced basis tutorial.
+- [Haasdonk and Ohlberger 2008](#haasdonk2008) and [Haasdonk 2013](#haasdonk2013): POD-greedy.
+- []{#keil2021} T. Keil, L. Mechelli, M. Ohlberger, F. Schindler, S. Volkwein. *A non-conforming
+  dual approach for adaptive Trust-Region reduced basis approximation of PDE-constrained parameter
+  optimization.* ESAIM: M2AN 55(3):1239–1269, 2021.
+  [doi:10.1051/m2an/2021019](https://doi.org/10.1051/m2an/2021019). ROMs inside optimisation.

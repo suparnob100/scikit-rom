@@ -1,0 +1,14 @@
+# rom.gnat.gnat.collect_gnat_snapshots { #skrom.rom.gnat.gnat.collect_gnat_snapshots }
+
+```python
+rom.gnat.gnat.collect_gnat_snapshots(residuals, *, free_dofs=None)
+```
+
+Validate and stack residual vectors from nonlinear iterations.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name      | Type                                 | Description                                                              | Default    |
+|-----------|--------------------------------------|--------------------------------------------------------------------------|------------|
+| residuals | array_like or iterable of array_like | Residual vectors collected during training.                              | _required_ |
+| free_dofs | array_like of int                    | Global free-DOF indices to keep when residuals include constrained DOFs. | `None`     |

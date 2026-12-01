@@ -1,0 +1,255 @@
+---
+title: "1D nonlinear heat"
+description: "Steady 1D heat conduction with temperature-dependent conductivity and source in two materials; shows POD, a Newton–Galerkin ROM, and ECSW, DEIM and ECM hyper-reduction compared side by side."
+categories: ["Heat transfer"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/heat_transfer/non_linear/problem_1d_nonlinear_heat/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/heat_transfer/non_linear/problem_1d_nonlinear_heat/)
+· notebook `problem_1_h.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [hyper-reduction](../concepts/hyperreduction.qmd) (ECSW, DEIM, ECM)
+:::
+
+## The problem
+
+This section states the PDE and its parameters.
+
+You solve steady nonlinear heat conduction on $x \in [0, 0.5]$:
+
+$$
+-\frac{d}{dx}\Big(k(T)\,\frac{dT}{dx}\Big) = q(T), \qquad T(0.5) = 573.15, \qquad k\,\frac{dT}{dx}\Big|_{x=0} = 0 .
+$$
+
+The left end, $x = 0$, is insulated (zero flux). The weak form imposes this naturally: it has no
+boundary term there.
+
+The rod has two materials, split at $x = 0.4$:
+
+| Region | $k(T)$ | $q(T)$ |
+|---|---|---|
+| region 1 | $16 + \mu + \dfrac{2150}{T - 73.15}$ | $\beta + 35000 + T/10$ |
+| region 2 | $30 + \mu + 2.09\cdot10^{-2}T - 1.45\cdot10^{-5}T^2 + 7.67\cdot10^{-9}T^3$ | $10\beta + 5000$ |
+
+- $\mu \in [-4, 4]$ is the conductivity offset (`k_param`).
+- $\beta \in [-1000, 1000]$ is the source offset (`q_param`).
+
+![Problem schematic (from the example folder).](../assets/images/tutorials/heat-1d-nonlinear/schematic.png){width=70% fig-alt="Problem schematic (from the example folder)."}
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: a `MeshLine` built from `np.linspace(0, 0.5, 2**14)` points (16,383 P1 elements), the Dirichlet DOF at $x = 0.5$, and a `global_mask` of the two regions.
+- `params.py`: Sobol samples of $(\mu, \beta)$, seeds 0 and 1.
+- `properties.py`: `k` and `q` return the value **and** its derivative in $T$, per region.
+- `linear_forms.py`: the [residual](../appendix/glossary.qmd#residual) `R` ($K(T)T - f(T)$) and the forcing `forcing` ($f(T)$).
+- `bilinear_forms.py`: the Jacobian `J_form`.
+- `problem_def.py`: the `ProblemNonLinear` class with FOM, ROM and hyper-ROM solvers.
+
+The residual and its Jacobian are
+
+$$
+R(T; v) = \int k(T)\,T'v' - q(T)\,v \,dx, \qquad
+J(T; \delta T, v) = \int k\,\delta T' v' + k'(T)\,\delta T\,T'v' - q'(T)\,\delta T\,v\,dx .
+$$
+
+```python
+@LinearForm
+def R(v, p):
+    """Return the weak residual ``K(T, mu) T - f(T, mu)``."""
+    u = p["u_prev"]
+    mask = p["global_mask"]
+    elements = p.get("elem_indices")
+    k_val, _ = k(u, p["k_param"], global_mask=mask, elem_indices=elements)
+    q_val, _ = q(u, p["q_param"], global_mask=mask, elem_indices=elements)
+    return k_val * dot(grad(u), grad(v)) - q_val * v
+```
+
+```python
+@BilinearForm
+def J_form(du, v, p):
+    ...
+    return (
+        k_val  * dot(grad(du), grad(v))
+      + dk_val * du * dot(grad(u), grad(v))
+      - dq_val * du * v
+    )
+```
+
+The `elem_indices` argument lets the same forms run on a subset of elements, which the hyper-reduced solvers need.
+
+## Full-order snapshots
+
+This section runs [Newton's method](../appendix/glossary.qmd#newton) for each parameter to get the [snapshots](../appendix/glossary.qmd#snapshot).
+
+`fom_solver` calls `solve_fom_newton` from `skrom.utils`, starting from $T = 273$ everywhere:
+
+```python
+NEWTON_OPTIONS = {"tol": 1e-2, "maxit": 50, "alpha": 1.0, "verbose": True}
+...
+return solve_fom_newton(
+    self.fom_operators, self.fom_residual, self.u0, self.D,
+    self.dirichlet_boundary_value, param, rhs_args=(param,), **NEWTON_OPTIONS,
+)
+```
+
+Generate 16 training and 16 test samples:
+
+```python
+if generate_data:
+    sim = master.fom_simulation(num_snapshots=16)
+    sim.run_simulation()
+
+rom_data = master.rom_simulation()
+NLS = np.asarray(rom_data.fos_solutions)
+NLS_train = NLS[rom_data.train_mask]
+NLS_test = NLS[rom_data.test_mask]
+```
+
+![All 32 full-order temperature profiles.](../assets/images/tutorials/heat-1d-nonlinear/snapshots.png){fig-alt="All 32 full-order temperature profiles."}
+
+## Reduced basis
+
+This section builds the POD basis. See [POD and SVD bases](../concepts/pod.qmd).
+
+```python
+NLS_train_mean = np.mean(NLS_train, axis=0)
+NLS_train_ms = NLS_train - NLS_train_mean
+
+n_sel, U = svd_mode_selector(NLS_train_ms, tolerance=1e-7, modes=True,
+                             plot=visualize, show=visualize)
+V_sel = U[:, :n_sel]
+```
+
+At `tolerance=1e-7` the selector kept 7 modes.
+
+![The 7 POD modes.](../assets/images/tutorials/heat-1d-nonlinear/modes.png){fig-alt="The 7 POD modes."}
+
+## Reduced model
+
+This section solves the projected nonlinear system with Newton's method.
+
+With $T \approx \bar T + V a$, the ROM solves $V^\top R(\bar T + Va) = 0$ with Jacobian $V^\top J V$:
+
+```python
+def reduced_operators(self, u_rom, param):
+    u_full = reconstruct_solution(u_rom, self.U, self.u_ref)
+    jacobian = self.fom_operators(u_full, param)
+    residual = self.fom_residual(u_full, param)
+    return self.U.T @ (jacobian @ self.U), self.U.T @ residual
+```
+
+`rom_solver` passes these to `solve_rom_newton` with line search off. This plain ROM still assembles on the full mesh at each Newton step, so its cost still grows with the mesh size.
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=NLS_train_mean)
+rom.run_rom_simulation()
+```
+
+## Hyper-reduction
+
+This section trains three [hyper-reduction](../concepts/hyperreduction.qmd) methods so the online assembly touches only a few elements, points or DOFs. Read [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a side-by-side review of these methods.
+
+Set up the shared data first:
+
+```python
+prob = ProblemNonLinear()
+domain_data = prob.domain()
+free_dofs = domain_data["free_dofs"]
+basis = rom_data.basis
+training_params = param_list[train_mask]
+```
+
+### ECSW
+
+ECSW (energy-conserving sampling and weighting) picks elements $e$ and weights $\xi_e \ge 0$ so that $\sum_e \xi_e V^\top R_e \approx V^\top R$ on the training data ([Farhat et al. 2014](../appendix/references.qmd#farhat2014)).
+
+```python
+residual_form = LinearFormROM(R, basis, V_sel, free_dofs=free_dofs)
+ecsw_training_matrix = collect_hyperreduction_snapshots(
+    "ecsw", NLS_train_ms, NLS_train_mean, V_sel, reconstruct_solution,
+    residual_form, training_params, prob.assemble_kwargs,
+    extra_kwargs={"global_mask": domain_data["global_mask"]},
+)
+_, singular_values, right_vectors = np.linalg.svd(ecsw_training_matrix, full_matrices=False)
+ecsw_basis = right_vectors[:20]
+ecsw_data = train_hyperreduction("ecsw", ecsw_basis, verbosity=2,
+                                 const_tol=1e-8, zero_tol=1e-8, plot=False)
+rom.run_hyper_rom_simulation(ecsw_data)
+```
+
+The training matrix was 112 × 16,383: one row per training state and mode (16 × 7), one column per element. The [NNLS](../appendix/glossary.qmd#nnls) (non-negative least squares) solve kept 20 elements, and the relative training error was 1.95e-03.
+
+![ECSW element weights $\xi^*$: 20 of 16,383 elements are nonzero.](../assets/images/tutorials/heat-1d-nonlinear/ecsw-weights.png){fig-alt="ECSW element weights xi^: 20 of 16,383 elements are nonzero."}
+
+### DEIM
+
+DEIM (discrete empirical interpolation) builds a basis for the forcing $f(T, \mu)$ and interpolates it at a few DOFs ([Chaturantabut and Sorensen 2010](../appendix/references.qmd#chaturantabut2010)). The notebook uses the `"sopt"` selection ([S-OPT](../appendix/glossary.qmd#s-opt)), which keeps the sampled basis well conditioned.
+
+```python
+deim_training_matrix = compute_nonlinear_snapshots(
+    prob.fom_rhs, NLS_train, training_params,
+)[:, free_dofs]
+deim_data = train_hyperreduction(
+    "deim", deim_training_matrix, basis=basis, reduced_basis=V_sel[free_dofs],
+    free_dofs=free_dofs, tol_f=deim_tolerance, selection=deim_selection,
+    oversampling=deim_oversampling, extra_modes=deim_extra_modes,
+)
+rom.run_hyper_rom_simulation(deim_data)
+```
+
+With `tol_f=1e-6`, `oversampling=2` and `extra_modes=3`, training returned 7 modes and 9 sample DOFs (15 elements), with interpolation condition number 8.01 (lower is more stable).
+
+### ECM
+
+ECM (empirical cubature method) picks [Gauss points](../appendix/glossary.qmd#quadrature-point) and weights instead of whole elements ([Hernández et al. 2017](../appendix/references.qmd#hernandez2017)).
+
+First collect the training matrix: the projected residual contributions of every element and Gauss
+point, for each training solution.
+
+```python
+ecm_residual_form = LinearFormROM(R, basis, V_sel, free_dofs=free_dofs)
+ecm_training_matrix = collect_hyperreduction_snapshots(
+    "ecm", NLS_train_ms, NLS_train_mean, V_sel, reconstruct_solution,
+    ecm_residual_form, training_params, prob.assemble_kwargs,
+    extra_kwargs={"global_mask": domain_data["global_mask"]},
+)
+```
+
+Then train ECM on it:
+
+```python
+ecm_data = train_hyperreduction(
+    "ecm", ecm_training_matrix, n_elements=basis.nelems,
+    n_gauss_points=basis.dx.shape[1], tol=1e-8, plot=False, svd_rank=30, verbose=False,
+)
+rom.run_hyper_rom_simulation(ecm_data)
+```
+
+ECM selected 16 points.
+
+## Results
+
+This section compares the ROM and the three hyper-ROMs on the 16 test samples.
+
+The numbers come from executing `problem_1_h.ipynb` with `generate_data = True` in the skromv2 environment. The mesh has 16,383 elements and 16,384 DOFs. [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine; the first solve, which builds the operators, is excluded.
+
+| Model | Sampled set | Relative $L_2$ error | Max over samples | Speed-up (median) | Speed-up (range) |
+|---|---|---|---|---|---|
+| ROM (7 modes) | full mesh | 8.79e-11 | 1.98e-10 | 3.26x | 2.47x–4.58x |
+| ECSW | 20 elements | 8.81e-11 | 1.98e-10 | 40.53x | 12.66x–54.44x |
+| DEIM (SOPT) | 9 DOFs, 15 elements | 4.33e-07 | 1.25e-06 | 24.27x | 6.76x–57.07x |
+| ECM | 16 points | 6.59e-08 | 1.13e-07 | 11.28x | 3.16x–15.23x |
+
+- The plain ROM is only about 3x faster, because it assembles on the full mesh.
+- ECSW keeps the ROM accuracy and gives the largest median speed-up in this run.
+
+## Try it
+
+This section runs the example on your machine.
+
+1. Open `examples/heat_transfer/non_linear/problem_1d_nonlinear_heat/problem_1_h.ipynb`.
+2. Set `generate_data = True` for the first run.
+3. Turn methods on or off with `_hyperreduce_ecsw`, `_hyperreduce_deim` and `_hyperreduce_ecm`.
+4. Run all cells.
+
+The sampled elements and points are written as VTK files to `vtk_files/`.

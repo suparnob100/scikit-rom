@@ -1,0 +1,204 @@
+---
+title: "3D hyperelasticity"
+description: "Neo-Hookean 3D bar twisted by half a turn, parametrized by the Lamé parameters; parallel Newton POD-Galerkin ROM and ECSW hyper-reduction."
+categories: ["Solid mechanics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/non_linear/problem_3d_hyperelasticity/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/non_linear/problem_3d_hyperelasticity/)
+· notebooks `problem_1_h.ipynb` (parallel) and `problem_1_h_serial.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [ECSW hyper-reduction](../concepts/hyperreduction.qmd)
+:::
+
+## The problem
+
+This section states the model, the loading and the parameters.
+
+A bar $[0,10]\times[0,1]\times[0,1]$ is made of a compressible neo-Hookean material. The weak residual, with the deformation gradient $F = I + \nabla u$ and the volume ratio $J = \det F$, is
+
+$$
+R(u; v) = \int_\Omega \Big(\mu F + (\lambda \ln J - \mu) F^{-\top}\Big) : \nabla v \,dx = 0 .
+$$
+
+- Left face ($x=0$): clamped.
+- Right face ($x=10$): pulled in by $u_x = -0.1$ and rotated by $\pi$ (half a turn) about the bar axis.
+- Parameters: the Lamé parameters $\mu \in [0.5, 1]$ and $\lambda \in [1, 2]$.
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: a $50 \times 5 \times 5$ `MeshHex` (1250 elements) with vector Q1 elements and `intorder=1`. Both end faces are Dirichlet.
+- `params.py`: Sobol samples of $(\mu, \lambda)$, seeds 0 (train) and 1 (test).
+- `properties.py`: `deformation_gradient(w)` returns $F$ and $F^{-1}$. It also slices to `elem_indices` when the hyper-ROM assembles on a subset of elements.
+- `linear_forms.py`: the residual `R`, matching the equation above:
+
+```python
+@LinearForm
+def R(v, w):
+    mu = w.get('mu')
+    lmbda = w.get('lmbda')
+    F, iF = deformation_gradient(w)
+    dF = grad(v)
+    lnJ = np.log(det(F))
+    return mu * ddot(F, dF) + (lmbda * lnJ - mu) * ddot(transpose(iF), dF)
+```
+
+- `bilinear_forms.py`: the consistent tangent `J_form`, the exact derivative of `R` that [Newton's method](../appendix/glossary.qmd#newton) uses.
+- `problem_def.py`: `ProblemNonLinear`. The FOM calls `solve_newton_continuation` with 7 load steps (`FOM_NEWTON_OPTIONS`); `_prepare_load_step` sets the twisted Dirichlet values for each step. The ROM and hyper-ROM call `solve_rom_newton` from a zero reduced state, that is, from the training mean.
+
+## Full-order snapshots
+
+This section generates the full-order solutions, the [snapshots](../appendix/glossary.qmd#snapshot), in parallel.
+
+The parallel notebook uses `masterclass_parallel`. Set `generate_data = True` on the first run. `samples_per_split = 16` gives 32 FOM solves.
+
+```python
+workflow = masterclass_parallel
+
+if generate_data:
+    sim = workflow.fom_simulation(num_snapshots=samples_per_split)
+    sim.run_simulation(
+        parallel=True,
+        max_workers=fom_parallel_workers,   # 4
+        serial_first=True,
+    )
+
+rom_data = workflow.rom_simulation()
+```
+
+`serial_first=True` solves sample 0 alone first, so the shared setup cached on the first call is ready before the workers start. Each FOM solve is saved in `fos_checkpoints/`, so an interrupted sweep resumes.
+
+Centre the training snapshots by subtracting their mean:
+
+```python
+NLS = np.asarray(rom_data.fos_solutions)
+NLS_train = NLS[train_mask]
+NLS_test = NLS[test_mask]
+NLS_train_mean = np.mean(NLS_train, axis=0)
+NLS_train_ms = NLS_train - NLS_train_mean
+```
+
+## Reduced basis
+
+This section builds the POD basis.
+
+```python
+n_sel, U, pod_singular_values = svd_mode_selector(
+    NLS_train_ms, tolerance=1e-10,
+    modes=True, plot=visualize, show=visualize,
+    return_singular_values=True,
+)
+V_sel = U[:, :n_sel]
+```
+
+In our run it selected **12 modes**. See [POD and SVD bases](../concepts/pod.qmd).
+
+## Reduced model
+
+This section runs the Newton–Galerkin ROM.
+
+Each Newton step solves $V_f^\top J_{ff}(u)\, V_f\, \delta a = -V_f^\top R_f(u)$ on the [free DOFs](../appendix/glossary.qmd#dofs) $f$, with $u = \bar u + V a$:
+
+```python
+def reduced_operators(self, u_rom, param):
+    u_full = reconstruct_solution(u_rom, self.U, self.T_k)
+    uv = self.basis.interpolate(u_full)
+    J_mat = self.fom_operators(uv, param)
+    R_vec = self.fom_rhs(uv, param)
+    reduced_basis = self.U[self.free_dofs]
+    J_free = J_mat[self.free_dofs][:, self.free_dofs]
+    J_red = reduced_basis.T @ (J_free @ reduced_basis)
+    R_red = reduced_basis.T @ R_vec[self.free_dofs]
+    return J_red, R_red
+```
+
+```python
+rom = workflow.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=NLS_train_mean)
+rom.run_rom_simulation(parallel=True, max_workers=online_parallel_workers, serial_first=True)
+```
+
+The ROM still assembles over all 1250 elements. See [Galerkin projection](../concepts/galerkin.qmd).
+
+### ECSW hyper-reduction
+
+This subsection replaces full assembly with a weighted subset of elements (ECSW, energy-conserving sampling and weighting). Read [Farhat et al. 2014](../appendix/references.qmd#farhat2014) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
+
+ECSW finds non-negative element weights $\xi_e$, most of them zero, with $\sum_e \xi_e V^\top r_e \approx \sum_e V^\top r_e$ on training states. See [Hyper-reduction](../concepts/hyperreduction.qmd).
+
+1. Build the reduced residual form:
+
+```python
+Residual = LinearFormROM(R, rom_data.basis, V_sel, free_dofs=free_dofs)
+```
+
+2. Collect training states. The notebook scales the centred snapshots by 0.8 to 1.2 to sample states near the training solutions, not only on them:
+
+```python
+ecsw_state_scales = np.array([0.8, 0.9, 1.0, 1.1, 1.2])
+ecsw_states = np.concatenate([scale * NLS_train_ms for scale in ecsw_state_scales], axis=0)
+ecsw_params = np.tile(training_params, (len(ecsw_state_scales), 1))
+
+ecsw_training_matrix = collect_hyperreduction_snapshots(
+    "ecsw", ecsw_states, NLS_train_mean, V_sel,
+    reconstruct_solution, Residual, ecsw_params, prob.assemble_kwargs,
+)
+```
+
+3. Solve the [NNLS](../appendix/glossary.qmd#nnls) (non-negative least squares) problem:
+
+```python
+ecsw_data = train_hyperreduction(
+    "ecsw", ecsw_training_matrix,
+    svd=True, n_components=None, verbosity=1,
+    const_tol=1e-8, zero_tol=1e-8, plot=False,
+)
+```
+
+4. Run the hyper-ROM:
+
+```python
+rom.run_hyper_rom_simulation(ecsw_data, parallel=True, max_workers=online_parallel_workers, serial_first=True)
+```
+
+## Results
+
+This section reports one run of `problem_1_h.ipynb` (all cells, `generate_data = True`, 32 FOM solves with 4 workers). The serial notebook was not run.
+
+| | ROM (12 modes) | ECSW |
+|---|---|---|
+| Relative L2 error (global) | 1.00e-08 | 1.00e-08 |
+| Max relative L2 per test point | 2.99e-08 | 2.99e-08 |
+| Median online time | 1.766 s | 0.907 s |
+
+- ECSW training matrix: 960 × 1250, numerical row-space rank 261.
+- NNLS kept **261 of 1250 elements**, with training error 1.62e-11.
+- ECSW halves the online time (ratio 0.514) with no loss of accuracy.
+- A later run of the same notebook on this workstation (saved FOM data, fresh ROM and ECSW runs, 2 online workers) gave these [speed-ups](../appendix/glossary.qmd#speed-up) over the FOM on the 16 test points:
+  - ROM: median 50x, range 36x–103x, mean 52x.
+  - ECSW: median 115x, range 67x–308x, mean 124x.
+  - Median online time 2.415 s (ROM) and 1.094 s (ECSW), ratio 0.453. Errors and the 261 kept elements were the same.
+- Speed-ups vary from run to run. The figure is from the first run.
+
+![Singular values of the ECSW training matrix.](../assets/images/tutorials/hyperelasticity-3d/ecsw-singular-values.png){width=60% fig-alt="Singular values of the ECSW training matrix."}
+
+![ECSW element weights.](../assets/images/tutorials/hyperelasticity-3d/ecsw-weights.png){width=60% fig-alt="ECSW element weights."}
+
+![ECSW speed-up per test point.](../assets/images/tutorials/hyperelasticity-3d/ecsw-speedup.png){fig-alt="ECSW speed-up per test point."}
+
+Timings depend on your machine and on the number of workers.
+
+## Try it
+
+This section tells you how to run the example.
+
+1. Go to the example folder:
+
+   ```bash
+   cd examples/computational_mechanics/non_linear/problem_3d_hyperelasticity
+   jupyter lab problem_1_h.ipynb
+   ```
+
+2. Set `generate_data = True` on the first run. The FOM sweep took several minutes in our run; checkpoints go to `fos_checkpoints/` and results to `ROM_data/`.
+3. Set `fom_parallel_workers` and `online_parallel_workers` to suit your machine.
+4. Use `problem_1_h_serial.ipynb` for the same workflow without threads.
+5. Open `vtk_files/ecsw_sampled_elements.vtk` in ParaView to see the sampled elements.

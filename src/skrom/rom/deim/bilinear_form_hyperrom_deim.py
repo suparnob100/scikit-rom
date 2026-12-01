@@ -10,16 +10,18 @@ It uses selected element matrices and interpolation data to approximate the full
 """
 
 from typing import Optional
-from threading import Thread
 import numpy as np
 from numpy import ndarray
 from skfem.assembly.basis import Basis
-from skfem.assembly.form.form import FormExtraParams
 from skfem.assembly.form.bilinear_form import BilinearForm  
-from skfem.assembly.basis import AbstractBasis
 from numpy.typing import DTypeLike 
 from scipy.sparse import coo_matrix
-from scipy.sparse import lil_matrix
+
+from .._assembly import (
+    cache_basis_split_indices,
+    form_parameters,
+    reduced_dof_mapping,
+)
 
 
 class BilinearFormHYPERROM_deim(BilinearForm):
@@ -27,7 +29,8 @@ class BilinearFormHYPERROM_deim(BilinearForm):
     
     TL;DR
     -----
-    Dramatically accelerates bilinear form assembly by ~1000x through strategic element sampling and DEIM interpolation, essential for real-time nonlinear ROM applications.
+    Evaluate selected element matrices and accumulate only the sampled,
+    reduced Jacobian rows required by DEIM.
     
     Notes
     -----
@@ -39,8 +42,8 @@ class BilinearFormHYPERROM_deim(BilinearForm):
        which finite elements must be assembled, dramatically reducing the active 
        element count from thousands to tens.
     
-    2. **Sparse Assembly**: Assembles only the selected elements using efficient 
-       sparse matrix techniques, avoiding computation over the entire domain.
+    2. **Direct Sampled Assembly**: Accumulates only selected test rows and
+       projects their columns onto the reduced trial basis.
     
     3. **DEIM Reconstruction**: Reconstructs the full reduced-order operator using 
        the DEIM interpolation matrix, enabling accurate approximation from 
@@ -124,6 +127,8 @@ class BilinearFormHYPERROM_deim(BilinearForm):
         Flattened index arrays for efficient COO matrix construction.
     """
 
+    method = "deim"
+
     def __init__(self, form, elem_weight,
                  ubasis: Basis, lob, rob,
                  sampled_rows, deim_mat,
@@ -168,22 +173,70 @@ class BilinearFormHYPERROM_deim(BilinearForm):
         super().__init__(form)
 
         # ---------------- core variables ----------------
-        self.rob = rob                  # right/trial basis (N_free × r)
+        self.rob = np.asarray(rob)
+        if self.rob.ndim != 2:
+            raise ValueError("rob must be a two-dimensional array.")
+        self.free_dofs = (
+            None
+            if free_dofs is None
+            else np.asarray(free_dofs, dtype=np.intp).ravel()
+        )
+        trial_mapping = reduced_dof_mapping(
+            ubasis.N,
+            self.free_dofs,
+            (self.rob.shape[0],),
+        )
+        self.trial_mapping = trial_mapping
+        self.trial_dofs = np.flatnonzero(trial_mapping >= 0)
+        if self.rob.shape[0] == ubasis.N:
+            self.trial_dofs = np.arange(ubasis.N, dtype=np.intp)
 
         # ------------- sampled mesh --------
-        self.weight           = np.array(elem_weight)
+        self.weight = np.asarray(elem_weight)
+        if self.weight.ndim != 1 or self.weight.size != ubasis.nelems:
+            raise ValueError("elem_weight must contain one value per element.")
         self.nonzero_elements = np.nonzero(self.weight)[0]
-        self.ubasis_rom       = ubasis.with_elements(self.nonzero_elements)
+        self.weights          = self.weight
+        self.active_elements  = self.nonzero_elements
+        self.ubasis_rom       = cache_basis_split_indices(
+            ubasis.with_elements(self.nonzero_elements)
+        )
 
         # --------- DEIM info ----------
         self.sampled_rows      = np.asarray(sampled_rows, dtype=int)      # len = n_samp
         self.n_samp            = self.sampled_rows.size
-        self.deim_mat = deim_mat   # (r × n_samp)
+        self.deim_mat = np.asarray(deim_mat)
+        if self.deim_mat.ndim != 2:
+            raise ValueError("deim_mat must be a two-dimensional array.")
+        if self.deim_mat.shape[1] != self.n_samp:
+            raise ValueError("deim_mat columns must match sampled_rows.")
+        if lob is not None:
+            test_basis = np.asarray(lob)
+            if test_basis.ndim != 2:
+                raise ValueError("lob must be a two-dimensional array.")
+            if self.deim_mat.shape[0] != test_basis.shape[1]:
+                raise ValueError(
+                    "deim_mat rows must match the reduced test-basis dimension."
+                )
+        if self.sampled_rows.size and (
+            self.sampled_rows.min() < 0
+            or self.sampled_rows.max() >= ubasis.N
+        ):
+            raise ValueError("sampled_rows contains an invalid global DOF.")
+        active_dofs = np.unique(
+            ubasis.element_dofs[:, self.nonzero_elements]
+        )
+        if not np.all(np.isin(self.sampled_rows, active_dofs)):
+            raise ValueError(
+                "Every sampled row must belong to an active DEIM element."
+            )
+        self.sample_indices = self.sampled_rows
+        self.interpolation_matrix = self.deim_mat
 
         ### element‐DOF mapping: shape (n_elems, n_loc)
         self.edofs = self.ubasis_rom.element_dofs.T
         self.n_elems, self.n_loc = self.edofs.shape
-        self.n_dofs = int(self.ubasis_rom.nodal_dofs.max()) + 1
+        self.n_dofs = ubasis.N
 
         # Broadcast DOFs to the same shape as em for row/col indices
         # rows[i,a,b] = edofs[i,a], cols[i,a,b] = edofs[i,b]
@@ -194,23 +247,40 @@ class BilinearFormHYPERROM_deim(BilinearForm):
         self.row_flat  = self.rows.ravel()
         self.col_flat  = self.cols.ravel()
 
+        sample_mapping = np.full(self.n_dofs, -1, dtype=np.intp)
+        sample_mapping[self.sampled_rows] = np.arange(
+            self.n_samp,
+            dtype=np.intp,
+        )
+        local_samples = sample_mapping[self.edofs]
+        local_trials = self.trial_mapping[self.edofs]
+        sample_grid = np.broadcast_to(local_samples[:, :, None], em_shape)
+        trial_grid = np.broadcast_to(local_trials[:, None, :], em_shape)
+        direct_mask = (sample_grid >= 0) & (trial_grid >= 0)
+        self._direct_mask = direct_mask.ravel()
+        self._direct_sample_rows = sample_grid[direct_mask]
+        self._direct_trial_rows = trial_grid[direct_mask]
+
+    def assemble(self, **kwargs):
+        """Assemble the DEIM-reduced bilinear form."""
+        return self.assemble_deim(**kwargs)
+
     def assemble_deim(self, **kwargs):
         """Assemble the hyperreduced bilinear form using DEIM reconstruction.
         
         TL;DR
         -----
-        Main assembly method that combines sparse element assembly with DEIM interpolation to produce the reduced-order operator matrix.
+        Assemble sampled Jacobian rows directly and apply DEIM interpolation.
         
         Notes
         -----
         This method orchestrates the complete hyperreduction assembly process:
         
-        1. **Sparse Assembly**: Calls `deim_elem_assembly()` to build the sparse 
-           full-order matrix using only selected elements, dramatically reducing 
-           computational cost.
+        1. **Element Evaluation**: Integrates only elements touching sampled
+           degrees of freedom.
         
-        2. **DEIM Sampling**: Extracts values at DEIM-selected rows from the 
-           sparse matrix, providing the minimal information needed for reconstruction.
+        2. **Direct Sampling**: Accumulates selected rows and projects their
+           columns onto the reduced trial basis.
         
         3. **Operator Reconstruction**: Uses the DEIM interpolation matrix to 
            reconstruct the full reduced-order operator from the sampled values.
@@ -226,8 +296,7 @@ class BilinearFormHYPERROM_deim(BilinearForm):
         Parameters
         ----------
         **kwargs : dict
-            Keyword arguments passed through to `deim_elem_assembly` for 
-            element-level assembly control.
+            Keyword arguments passed to selected-element integration.
         
         Returns
         -------
@@ -236,10 +305,35 @@ class BilinearFormHYPERROM_deim(BilinearForm):
             This is the hyperreduced approximation of the full-order operator
             projected onto the reduced basis.
         """
-        Sampled_assembly = self.deim_elem_assembly(**kwargs)
-        Reduced_matrix = self.deim_mat @ Sampled_assembly[self.sampled_rows] @ self.rob
+        sampled_projected = self.sampled_projected_assembly(**kwargs)
+        return self.deim_mat @ sampled_projected
 
-        return Reduced_matrix
+    def sampled_projected_assembly(self, **kwargs):
+        """Assemble only sampled Jacobian rows already projected onto the ROM."""
+        element_matrices = self.extract_element_matrices_rom(
+            self.ubasis_rom,
+            self.ubasis_rom,
+            elem_indices=self.nonzero_elements,
+            **kwargs,
+        )
+        coefficients = element_matrices.ravel()[self._direct_mask]
+        contributions = (
+            coefficients[:, None] * self.rob[self._direct_trial_rows]
+        )
+        sampled_projected = np.zeros(
+            (self.n_samp, self.rob.shape[1]),
+            dtype=np.result_type(
+                element_matrices.dtype,
+                self.rob.dtype,
+                self.deim_mat.dtype,
+            ),
+        )
+        np.add.at(
+            sampled_projected,
+            self._direct_sample_rows,
+            contributions,
+        )
+        return sampled_projected
     
     def deim_elem_assembly(self, **kwargs):
         """Assemble sparse matrix over hyperreduced element set.
@@ -363,52 +457,9 @@ class BilinearFormHYPERROM_deim(BilinearForm):
             If trial and test bases have incompatible quadrature point counts,
             indicating a mismatch in integration rules.
         """
-        if vbasis is None:
-            vbasis = ubasis
-        elif ubasis.X.shape[-1] != vbasis.X.shape[-1]:
-            raise ValueError("Quadrature mismatch: trial and test functions should have the same number of integration points.")
-
-        # Now, all data (including dx, element_dofs, etc.) refer only to the restricted set.
-        nt = ubasis.nelems         # Number of (restricted) elements
-        dx = ubasis.dx             # Quadrature weights per element (already restricted)
-
-        # Combine default parameters with any additional keyword arguments.
-        wdict = FormExtraParams({
-            **ubasis.default_parameters(),
-            **self._normalize_asm_kwargs(kwargs, ubasis),
-        })
-
-        wdict['elem_indices'] = elem_indices
-
-        # Its shape will be (Nbfun, Nbfun, nt)
-        local_data = np.zeros((ubasis.Nbfun, vbasis.Nbfun, nt), dtype=self.dtype)
-        # Serial computation if no threading is requested.
-
-        if self.nthreads <= 0:
-            for j in range(ubasis.Nbfun):
-                for i in range(vbasis.Nbfun):
-                    local_data[j, i, :] = self._kernel(
-                        ubasis.basis[j],
-                        vbasis.basis[i],
-                        wdict,
-                        dx
-                    )
-        else:
-            # Prepare index pairs for threaded computation.
-            from itertools import product
-            indices = np.array([[i, j] for j, i in product(range(ubasis.Nbfun), range(vbasis.Nbfun))])
-            threads = [
-                Thread(
-                    target=self._threaded_kernel,
-                    args=(local_data, ix, ubasis.basis, vbasis.basis, wdict, dx)
-                )
-                for ix in np.array_split(indices, self.nthreads, axis=0)
-            ]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
-
-        # Rearrange data from shape (Nbfun, Nbfun, n_elements) to (n_elements, Nbfun, Nbfun)
-        element_matrices = local_data.transpose(2, 0, 1)
-        return element_matrices
+        test_basis = ubasis if vbasis is None else vbasis
+        return self.elemental(
+            ubasis,
+            test_basis,
+            **form_parameters(kwargs, element_indices=elem_indices),
+        ).tolocal().swapaxes(1, 2)

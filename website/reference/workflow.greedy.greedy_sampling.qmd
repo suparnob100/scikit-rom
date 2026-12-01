@@ -1,0 +1,30 @@
+# workflow.greedy.greedy_sampling { #skrom.workflow.greedy.greedy_sampling }
+
+```python
+workflow.greedy.greedy_sampling(
+    query,
+    candidates,
+    *,
+    indicator='hierarchical',
+    tol=0.01,
+    max_iter=20,
+    start=None,
+    modes_per_step=1,
+    monitor=None,
+    verbose=True,
+)
+```
+
+Build a basis by weak-greedy sampling over ``candidates``.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name           | Type                                             | Description                                                                                                                                                                                 | Default          |
+|----------------|--------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------|
+| query          | RomQuery                                         | Wraps the problem's FOM and ROM solvers. Its basis is replaced.                                                                                                                             | _required_       |
+| candidates     | (array_like, shape(n_candidates, n_params))      | Pool of parameter points; only the chosen ones get a full-order solve.                                                                                                                      | _required_       |
+| indicator      | \"hierarchical\" or callable(mu, u_rom) -> float | ``hierarchical`` compares the ROM on all current modes with the ROM on one mode fewer. A callable can wrap ``ResidualIndicator``, for example ``lambda mu, u: res(mu, u)["rel_residual"]``. | `'hierarchical'` |
+| tol            | float                                            | Stop when the worst indicator over the pool is at or below this.                                                                                                                            | `0.01`           |
+| start          | list of int                                      | Two or more candidate indices solved first; the first solution is the centering reference. Defaults to the most central point and the point farthest from it.                               | `None`           |
+| modes_per_step | int                                              | ``max_modes`` passed to ``update_basis``.                                                                                                                                                   | `1`              |
+| monitor        | tuple(params, truths)                            | Extra points with known full-order solutions; their true mean and max error are logged each iteration (for checking the indicator only).                                                    | `None`           |

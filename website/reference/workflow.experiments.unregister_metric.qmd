@@ -1,0 +1,6 @@
+# workflow.experiments.unregister_metric { #skrom.workflow.experiments.unregister_metric }
+
+```python
+workflow.experiments.unregister_metric(name)
+```
+

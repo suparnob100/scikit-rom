@@ -1,0 +1,26 @@
+# rom.ecm.helpers.dense_ecm_weights { #skrom.rom.ecm.helpers.dense_ecm_weights }
+
+```python
+rom.ecm.helpers.dense_ecm_weights(
+    weight_data,
+    n_elements,
+    n_gauss_points,
+    *,
+    dtype=np.float64,
+)
+```
+
+Build a dense ECM-weight array of shape ``(n_elements, n_gauss_points)``.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Build a dense ECM-weight array of shape ``(n_elements, n_gauss_points)``.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name           | Type                                           | Description                                                                                                                                                                                         | Default      |
+|----------------|------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|
+| weight_data    | Mapping\[int, Sequence\[float\]\] \| ArrayLike | Either: - a mapping ``element_id -> sequence_of_length_n_gauss_points``; or - a dense array of shape ``(n_elements, n_gauss_points)``; or - a flat array of length ``n_elements * n_gauss_points``. | _required_   |
+| n_elements     | int                                            | Number of elements in the full mesh.                                                                                                                                                                | _required_   |
+| n_gauss_points | int                                            | Number of Gauss points per element.                                                                                                                                                                 | _required_   |
+| dtype          | DTypeLike                                      | Numeric dtype of the returned array.                                                                                                                                                                | `np.float64` |

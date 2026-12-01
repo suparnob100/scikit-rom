@@ -1,0 +1,7 @@
+# workflow.experiments.register_metric { #skrom.workflow.experiments.register_metric }
+
+```python
+workflow.experiments.register_metric(name, func=None)
+```
+
+Register ``func(u, u_rom) -> float`` as a derived metric (decorator-friendly).

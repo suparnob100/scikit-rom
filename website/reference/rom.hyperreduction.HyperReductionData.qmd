@@ -1,0 +1,69 @@
+# rom.hyperreduction.HyperReductionData { #skrom.rom.hyperreduction.HyperReductionData }
+
+```python
+rom.hyperreduction.HyperReductionData(
+    method,
+    weights,
+    sample_indices=None,
+    interpolation_matrix=None,
+    singular_values=None,
+    status=None,
+    metadata=dict(),
+    residual_basis=None,
+    jacobian_basis=None,
+    jacobian_interpolation_matrix=None,
+    local_sample_indices=None,
+    free_dofs=None,
+)
+```
+
+Portable offline result consumed by the online hyper-ROM workflow.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Portable offline result consumed by the online hyper-ROM workflow.
+
+``weights`` stores sample-mesh masks for DEIM/GNAT, element weights for
+ECSW, and dense element-by-quadrature weights for ECM.  DEIM and GNAT also
+carry sampled rows and reconstruction operators.  GNAT uses one shared
+residual/Jacobian-action basis and gappy operator.  For compact GNAT bases,
+``local_sample_indices`` indexes the basis rows and ``free_dofs`` maps those
+rows to the global ``sample_indices`` used by finite-element assembly.
+
+## Attributes {.doc-section .doc-section-attributes}
+
+| Name            | Type       | Description                                                       |
+|-----------------|------------|-------------------------------------------------------------------|
+| active_elements | np.ndarray | Elements touched by the online hyper-reduced assembly (property). |
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [apply_to](#skrom.rom.hyperreduction.HyperReductionData.apply_to) | Attach canonical and legacy online attributes to a simulation object. |
+| [gnat_step](#skrom.rom.hyperreduction.HyperReductionData.gnat_step) | Return one GNAT Gauss--Newton step from sampled online data. |
+
+### apply_to { #skrom.rom.hyperreduction.HyperReductionData.apply_to }
+
+```python
+rom.hyperreduction.HyperReductionData.apply_to(target)
+```
+
+Attach canonical and legacy online attributes to a simulation object.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Attach canonical and legacy online attributes to a simulation object.
+
+### gnat_step { #skrom.rom.hyperreduction.HyperReductionData.gnat_step }
+
+```python
+rom.hyperreduction.HyperReductionData.gnat_step(
+    sampled_residual,
+    sampled_jacobian_action,
+    *,
+    rcond=None,
+)
+```
+
+Return one GNAT Gauss--Newton step from sampled online data.

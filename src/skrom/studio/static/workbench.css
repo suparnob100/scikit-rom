@@ -1,0 +1,55 @@
+body{margin:0;background:#f5f6f8}
+button,input,select{font:inherit;color:inherit}
+input[type=range]{width:100%;margin:0;accent-color:#1f5f8b}
+select,input[type=text]{width:100%;padding:5px 7px;border:1px solid #c4cbd3;border-radius:5px;background:#fff;box-sizing:border-box}
+a{color:#1f5f8b}a:hover{color:#174a6d}
+
+.stage-compute {
+  border: 1px solid #1f5f8b;
+  background: #1f5f8b;
+  color: #fff;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.stage-compute:disabled {
+  border-color: #d9dee4;
+  background: #eef1f4;
+  color: #5f6872;
+  cursor: default;
+}
+
+[aria-label="Ribbon"] button:disabled { opacity: 0.65; }
+
+.query-table { overflow-x: auto; }
+.query-table-row { display: grid; gap: 6px; align-items: center; width: 100%; padding: 4px 0; font-size: 12px; }
+.query-table-row > * { min-width: 0; overflow-wrap: anywhere; }
+.query-table-row input[type="text"] { min-width: 0; }
+.query-fom-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.query-fom-cell label { display: inline-flex; align-items: center; gap: 3px; }
+.query-fom-cell input { margin: 0; accent-color: #1f5f8b; }
+.query-fom-cell button { padding: 1px 4px; border: 1px solid #d9dee4; border-radius: 4px; background: #fff; color: #b3261e; }
+.query-fom-cell button:disabled { color: #8b949e; }
+.query-fom-saved { color: #1a7f37; }
+.query-row-select, .query-table-actions button, .query-table-actions label { border: 1px solid #b9c1ca; border-radius: 5px; background: #fff; padding: 4px 7px; }
+.query-row-select[aria-pressed="true"] { background: #1f5f8b; color: #fff; border-color: #1f5f8b; }
+.query-table-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; font-size: 12px; }
+.query-table-actions input[type="file"] { display: block; max-width: 185px; margin-top: 3px; }
+.query-table-notice { color: #5f6872; font-size: 12px; margin: 4px 0; }
+
+.petsc-options { display: flex; flex-wrap: wrap; gap: 5px; }
+.petsc-options button {
+  border: 1px solid #b9c1ca;
+  border-radius: 5px;
+  background: #fff;
+  color: #344351;
+  padding: 3px 10px;
+}
+.petsc-options button[aria-pressed="true"] {
+  border-color: #1f5f8b;
+  background: #e8f2f8;
+  color: #174968;
+  font-weight: 600;
+}

@@ -9,8 +9,48 @@ Notes
 These utilities support both standard ROM solves and hyper-reduction training paths.
 """
 
-from skrom.utils.imports import *
-from scipy.linalg.blas import dgemm, sgemm
+import importlib
+from pathlib import Path
+
+import numpy as np
+try:
+    from pyDOE import lhs
+except ImportError:  # pragma: no cover - package import casing varies
+    from pydoe import lhs
+from scipy.linalg import qr
+from scipy.sparse import csr_matrix, issparse
+from scipy.stats.qmc import LatinHypercube, Sobol
+from skrom.utils.newton import (
+    handle_newton_nonconvergence,
+    solve_newton_linear_system,
+    validate_newton_options,
+)
+
+
+def cache_rom_result(problem, name, solutions, errors=None, speedups=None):
+    """Store one completed ROM result without retaining mutable aliases.
+
+    TL;DR
+    -----
+    Preserve named ROM and hyper-ROM outputs so later runs do not overwrite
+    data needed by comparison and visualization utilities.
+    """
+    registry = getattr(problem, "rom_results", None)
+    if registry is None:
+        registry = {}
+        problem.rom_results = registry
+    registry[str(name)] = {
+        "solutions": np.asarray(solutions).copy(),
+        "relative_errors": (
+            None if errors is None else np.asarray(errors, dtype=float).copy()
+        ),
+        "speedups": (
+            None
+            if speedups is None
+            else np.asarray(speedups, dtype=float).copy()
+        ),
+    }
+    return registry[str(name)]
 
 
 def train_test_split(N_snap, N_sel=None, train_percentage=0.8):
@@ -126,7 +166,14 @@ def sobol_train_test_split(N_snap, train_percentage=0.8):
     return train_mask, test_mask
 
 
-def generate_sobol(dimensions, num_points, bounds):
+def generate_sobol(
+    dimensions,
+    num_points,
+    bounds,
+    *,
+    seed: int | None = None,
+    scramble: bool = True,
+):
     """Generate Sobol samples and scale them to bounds.
     
     TL;DR
@@ -147,18 +194,28 @@ def generate_sobol(dimensions, num_points, bounds):
     scaled_samples : ndarray, shape (num_points, dimensions)
         Samples in parameter space.
     """
-    sobol = Sobol(d=dimensions)
-    samples = sobol.random_base2(m=int(np.log2(num_points)))
-    scaled_samples = np.empty_like(samples)
+    if not isinstance(dimensions, (int, np.integer)) or dimensions <= 0:
+        raise ValueError("dimensions must be a positive integer.")
+    if not isinstance(num_points, (int, np.integer)) or num_points <= 0:
+        raise ValueError("num_points must be a positive integer.")
 
-    for i in range(dimensions):
-        lower, upper = bounds[i]
-        scaled_samples[:, i] = samples[:, i] * (upper - lower) + lower
+    limits = np.asarray(bounds, dtype=float)
+    if limits.shape != (dimensions, 2):
+        raise ValueError(
+            f"bounds must have shape ({dimensions}, 2), got {limits.shape}."
+        )
+    if np.any(limits[:, 1] < limits[:, 0]):
+        raise ValueError(
+            "Each upper bound must be greater than or equal to its lower bound."
+        )
 
-    return scaled_samples
+    sobol = Sobol(d=dimensions, scramble=scramble, seed=seed)
+    exponent = int(np.ceil(np.log2(num_points)))
+    samples = sobol.random_base2(m=exponent)[:num_points]
+    return samples * (limits[:, 1] - limits[:, 0]) + limits[:, 0]
 
 
-def generate_lhs(dimensions, num_points, bounds):
+def generate_lhs(dimensions, num_points, bounds, seed=None):
     """Generate Latin hypercube samples and scale them to bounds.
     
     TL;DR
@@ -173,24 +230,25 @@ def generate_lhs(dimensions, num_points, bounds):
         Count of samples.
     bounds : list[tuple[float, float]]
         (lower, upper) for each parameter.
+    seed : int, optional
+        Seed of the generator: the same seed gives the same samples, so stored full-model runs are found
+        again. None draws fresh samples each call.
     
     Returns
     -------
     scaled_samples : ndarray, shape (num_points, dimensions)
         Samples in parameter space.
     """
-    lhs_dist = LatinHypercube(d=dimensions)
+    try:
+        lhs_dist = LatinHypercube(d=dimensions, rng=seed)
+    except TypeError:                       # SciPy < 1.15 names it seed
+        lhs_dist = LatinHypercube(d=dimensions, seed=seed)
     samples = lhs_dist.random(n=num_points)
-    scaled_samples = np.empty_like(samples)
-
-    for i in range(dimensions):
-        lower, upper = bounds[i]
-        scaled_samples[:, i] = samples[:, i] * (upper - lower) + lower
-
-    return scaled_samples
+    limits = np.asarray(bounds, dtype=samples.dtype)
+    return samples * (limits[:, 1] - limits[:, 0]) + limits[:, 0]
 
 
-def generate_gaussian_samples(dimensions, num_points, bounds):
+def generate_gaussian_samples(dimensions, num_points, bounds, seed=None):
     """Generate samples from normal draws based on bounds.
     
     TL;DR
@@ -210,6 +268,9 @@ def generate_gaussian_samples(dimensions, num_points, bounds):
         Count of samples.
     bounds : list[tuple[float, float]]
         (lower, upper) for each parameter.
+    seed : int, optional
+        Seed of the generator (numpy.random.default_rng): the same seed gives the same samples. None keeps
+        the previous behaviour and draws from NumPy's global random state.
     
     Returns
     -------
@@ -226,8 +287,9 @@ def generate_gaussian_samples(dimensions, num_points, bounds):
         means.append(mean)
         std_devs.append(std_dev)
 
+    rng = np.random if seed is None else np.random.default_rng(seed)
     for i in range(dimensions):
-        samples[:, i] = np.random.normal(loc=means[i], scale=std_devs[i], size=num_points)
+        samples[:, i] = rng.normal(loc=means[i], scale=std_devs[i], size=num_points)
 
     return samples
 
@@ -275,11 +337,11 @@ def update_basis(V, W_mu, max_modes=5):
 
 
 def reconstruct_solution(u_reduced, V_sel, mean):
-    """Map reduced coordinates to full coordinates and add the mean.
+    """Map reduced coordinates to full coordinates and add a reference field.
     
     TL;DR
     -----
-    Map reduced coordinates to full coordinates and add the mean.
+    Map reduced coordinates to full coordinates and add the reference.
     
     Parameters
     ----------
@@ -287,13 +349,13 @@ def reconstruct_solution(u_reduced, V_sel, mean):
         Reduced coordinates. Shape can be (r,) or (n, r) depending on usage.
     V_sel : ndarray, shape (N_h, r)
         Basis matrix used for reconstruction.
-    mean : ndarray, shape (N_h,)
-        Mean field used in centering.
+    mean : ndarray, shape (N_h,) or compatible
+        Reference field used in centering.
     
     Returns
     -------
     u_complete : ndarray
-        Reconstructed field with mean added.
+        Reconstructed field with the reference added.
     """
     u_full = V_sel @ u_reduced if V_sel.shape[1] == u_reduced.shape[0] else V_sel @ u_reduced.T
 
@@ -339,11 +401,11 @@ def rom_data_gen(save_kw, problem_path):
 
     fos_path = rom_dir / "fos_solutions.npy"
     np.save(fos_path, np.array(sol, copy=False))
-    print(f"Saved full-order solution → {fos_path.name}")
+    print(f"Saved full-order solution -> {fos_path.name}")
 
     npz_path = rom_dir / "ROM_simulation_data.npz"
     np.savez_compressed(npz_path, **save_kw)
-    print(f"Saved ROM data             → {npz_path.name}")
+    print(f"Saved ROM data             -> {npz_path.name}")
 
 
 def load_rom_data(self, rom_data_dir: str | Path | None = None):
@@ -384,7 +446,7 @@ def load_rom_data(self, rom_data_dir: str | Path | None = None):
         fos_solutions = np.load(rom_dir / "fos_solutions.npy", allow_pickle=True)
         data = np.load(rom_dir / "ROM_simulation_data.npz", allow_pickle=True)
         sim_data = {name: val for name, val in data.items()}
-        print(f"[load_rom_data] loaded from {rom_dir}")
+        print(f"[load_rom_data] loaded from {_display_path(rom_dir)}")
         return fos_solutions, sim_data
     else:
         if rom_data_dir is None:
@@ -401,7 +463,16 @@ def load_rom_data(self, rom_data_dir: str | Path | None = None):
         data = np.load(rom_dir / "ROM_simulation_data.npz", allow_pickle=True)
         for name, val in data.items():
             setattr(self, name, val)
-        print(f"[load_rom_data] loaded from {rom_dir}")
+        print(f"[load_rom_data] loaded from {_display_path(rom_dir)}")
+
+
+def _display_path(path: str | Path) -> Path:
+    """Prefer a portable path relative to the current working directory."""
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(Path.cwd().resolve())
+    except ValueError:
+        return resolved
 
 
 def _ensure_csr(mat):
@@ -427,227 +498,19 @@ def _ensure_csr(mat):
 
 
 def newton_hyper_rom_solver(assemble_func, u, tol=3e-2, maxit=200, param=None):
-    """Newton solve for a reduced system defined by assemble_func.
-    
+    """Compatibility wrapper around :func:`solve_rom_newton`.
+
     TL;DR
     -----
-    Newton solve for a reduced system defined by assemble_func.
-    
-    Notes
-    -----
-    assemble_func(u, param) must return (A, y) such that:
-        A * delta = -y
-    
-    Parameters
-    ----------
-    assemble_func : callable
-        Function with signature (A, y) = assemble_func(u, param).
-    u : ndarray
-        Initial iterate. Updated in place.
-    tol : float
-        Stop threshold on ||delta||.
-    maxit : int
-        Iteration cap.
-    param : any
-        Input passed to assemble_func.
-    
-    Returns
-    -------
-    u : ndarray
-        Final iterate.
+    Route legacy hyper-ROM Newton calls through the shared ROM solver.
     """
-    alpha = 1.0
-    damp_freq = 40
-
-    for itr in range(maxit):
-        A, y = assemble_func(u, param)
-
-        if (itr > 0 and itr % damp_freq == 0) or (itr > 3 and step_norm > 1e4):
-            alpha *= 0.5
-            print(f"[ROM Newton] iter {itr}: reducing α → {alpha:.2e}")
-
-        delta = np.linalg.solve(A, -y)
-
-        step_norm = np.linalg.norm(delta)
-
-        u += alpha * delta
-
-        print(f"[Newton] Iter {itr:2d}, step norm = {step_norm:.3e}")
-
-        if step_norm < tol:
-            return u
-        elif itr == maxit - 1:
-            print(f"[Newton] Iter {itr:2d}, step norm = {step_norm:.3e} (not converged)")
-            return u
-
-
-# def newton_hyper_rom_solver2(
-#     J_rom_fn,
-#     rhs_rom_fn,
-#     u0: np.ndarray,
-#     *assemble_args,
-#     tol: float = 1e-2,
-#     maxit: int = 50,
-#     alpha: float = 1.0,
-#     rhs_args: tuple = (),
-# ):
-#     """
-#     Newton solve for a reduced system given separate Jacobian and residual calls.
-
-#     The iteration solves:
-#         J(u) * delta = -R(u)
-
-#     Parameters
-#     ----------
-#     J_rom_fn : callable
-#         Function that returns J(u).
-#     rhs_rom_fn : callable
-#         Function that returns R(u).
-#     u0 : ndarray
-#         Initial iterate.
-#     *assemble_args : tuple
-#         Positional inputs forwarded to J_rom_fn.
-#     tol : float
-#         Stop threshold on ||u - u_prev||.
-#     maxit : int
-#         Iteration cap.
-#     alpha : float
-#         Step scaling.
-#     rhs_args : tuple
-#         Positional inputs forwarded to rhs_rom_fn.
-
-#     Returns
-#     -------
-#     u : ndarray
-#         Final iterate.
-#     """
-#     u = u0.copy()
-#     damp_int = 40
-
-#     for itr in range(maxit):
-#         J_rom = J_rom_fn(u, *assemble_args)
-#         RHS_rom = rhs_rom_fn(u, *rhs_args)
-#         u_prev = u.copy()
-
-#         if itr > 0 and itr % damp_int == 0:
-#             alpha *= 0.5
-#             print(f"[ROM Newton] iter {itr}: reducing α → {alpha:.2e}")
-
-#         delta = np.linalg.solve(J_rom, -RHS_rom)
-#         u += alpha * delta
-
-#         if np.linalg.norm(u - u_prev) < tol:
-#             return u
-#         elif itr == maxit - 1:
-#             print(f"[Newton] Iter {itr:2d} (not converged)")
-#             return u
-
-
-# def newton_solver_rom(
-#     assemble_func,
-#     u_rom,
-#     *args,
-#     alpha: float = 1.0,
-#     tol: float = 1e-3,
-#     maxit: int = 100,
-#     use_lu: bool = False,
-#     jac_tol: float = 1e-1,
-#     **kwargs,
-# ):
-#     """
-#     Newton solve for a reduced system with two modes.
-
-#     Mode A (use_lu=True)
-#     --------------------
-#     - Assemble J and R in reduced coordinates
-#     - Reuse LU factors until ||J - J_prev||/||J_prev|| exceeds jac_tol
-#     - Stop when ||delta|| < tol
-#     - Raise RuntimeError on non-convergence
-
-#     Mode B (use_lu=False)
-#     ---------------------
-#     - Assemble (A, y) and solve A * delta = -y each step
-#     - Apply step scaling alpha, with alpha halving every 40 steps
-#     - Return on ||delta|| < tol, else return last iterate at maxit
-
-#     Parameters
-#     ----------
-#     assemble_func : callable
-#         If use_lu=True: (J_rom, RHS_rom) = assemble_func(u_rom, *args, **kwargs)
-#         If use_lu=False: (A, y) = assemble_func(u_rom, *args, **kwargs)
-#     u_rom : array_like
-#         Initial iterate in reduced coordinates.
-#     *args : tuple
-#         Inputs forwarded to assemble_func.
-#     alpha : float
-#         Step scaling for mode B.
-#     tol : float
-#         Stop threshold on ||delta|| (mode A) or ||delta|| (mode B via step_norm).
-#     maxit : int
-#         Iteration cap.
-#     use_lu : bool
-#         Select mode A when True, else mode B.
-#     jac_tol : float
-#         Threshold for Jacobian refactor in mode A.
-#     **kwargs : dict
-#         Keyword inputs forwarded to assemble_func.
-
-#     Returns
-#     -------
-#     u_rom : array_like
-#         Final iterate.
-#     """
-#     if use_lu:
-#         prev_J = None
-#         lu_factors = None
-
-#         for itr in range(maxit):
-#             J_rom, RHS_rom = assemble_func(u_rom, *args, **kwargs)
-
-#             if prev_J is None:
-#                 lu_factors = lu_factor(J_rom)
-#                 prev_J = J_rom.copy()
-#             else:
-#                 rel_change = (
-#                     np.linalg.norm(J_rom - prev_J, ord="fro")
-#                     / np.linalg.norm(prev_J, ord="fro")
-#                 )
-#                 if rel_change > jac_tol:
-#                     lu_factors = lu_factor(J_rom)
-#                     prev_J = J_rom.copy()
-
-#             delta = lu_solve(lu_factors, -RHS_rom)
-#             u_rom += delta
-
-#             if np.linalg.norm(delta) < tol:
-#                 return u_rom
-
-#         raise RuntimeError(f"Newton (LU) did not converge in {maxit} iterations")
-
-#     else:
-#         damp_freq = 40
-
-#         for itr in range(maxit):
-#             A, y = assemble_func(u_rom, *args, **kwargs)
-
-#             if itr > 0 and itr % damp_freq == 0:
-#                 alpha *= 0.5
-#                 print(f"[ROM Newton] iter {itr}: reducing α → {alpha:.2e}")
-
-#             delta = np.linalg.solve(A, -y)
-#             step_norm = np.linalg.norm(delta)
-
-#             u_rom += alpha * delta
-
-#             print(f"[Newton] Iter {itr:2d}, step norm = {step_norm:.3e}")
-
-#             if step_norm < tol:
-#                 return u_rom
-#             elif itr == maxit - 1:
-#                 print(f"[Newton] Iter {itr:2d}, step norm = {step_norm:.3e} (not converged)")
-#                 return u_rom
-
-
+    return solve_rom_newton(
+        assemble_func,
+        u,
+        param,
+        tol=tol,
+        maxit=maxit,
+    )
 
 
 def _petsc_available() -> bool:
@@ -657,10 +520,6 @@ def _petsc_available() -> bool:
     -----
     Check whether the optional PETSc solver stack is available.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
     Notes
     -----
@@ -706,14 +565,7 @@ def _iter_solve_scipy(
     M : object
         Value supplied as `M` for this helper.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
     from scipy.sparse.linalg import cg, gmres, minres
 
@@ -768,14 +620,7 @@ def _iter_solve_petsc(
     petsc_options : object
         Value supplied as `petsc_options` for this helper.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
     if not _petsc_available():
         raise RuntimeError("PETSc not available")
@@ -829,7 +674,7 @@ def solve_linear(
     A,
     b,
     *,
-    backend: str = "numpy",      # "numpy" | "scipy_iter" | "petsc"
+    backend: str = "auto",       # "auto" | "petsc" | "scipy"
     method: str = "cg",          # for iterative backends
     rtol: float = 1e-8,
     atol: float = 0.0,
@@ -854,7 +699,26 @@ def solve_linear(
     b = np.asarray(b, dtype=np.float64)
 
     backend = backend.lower()
-    if backend == "numpy":
+    if backend == "auto":
+        if A.shape[0] <= 256:
+            return np.linalg.solve(A, b)
+        if _petsc_available():
+            try:
+                return _iter_solve_petsc(
+                    A,
+                    b,
+                    ksp_type=method,
+                    pc_type=petsc_pc,
+                    rtol=rtol,
+                    atol=atol,
+                    maxit=maxit,
+                    petsc_options=petsc_options,
+                )
+            except RuntimeError:
+                pass
+        return np.linalg.solve(A, b)
+
+    if backend in {"numpy", "scipy"}:
         return np.linalg.solve(A, b)
 
     if backend == "scipy_iter":
@@ -869,10 +733,13 @@ def solve_linear(
             petsc_options=petsc_options,
         )
 
-    raise ValueError('backend must be "numpy", "scipy_iter", or "petsc"')
+    raise ValueError(
+        'backend must be "auto", "petsc", "scipy", '
+        '"numpy", or "scipy_iter"'
+    )
 
 
-def newton_solver_rom(
+def solve_rom_newton(
     assemble_func,
     u0,
     *args,
@@ -880,67 +747,154 @@ def newton_solver_rom(
     maxit: int = 100,
     alpha: float = 1.0,
     damp_freq: int = 40,
-    linear_backend: str = "numpy",    # "numpy" | "scipy_iter" | "petsc"
-    linear_method: str = "cg",        # cg/gmres/minres (SciPy) or cg/gmres/minres (PETSc)
+    linear_backend: str = "auto",     # "auto" | "petsc" | "scipy"
+    linear_method: str = "gmres",
     linear_rtol: float = 1e-8,
     linear_atol: float = 0.0,
     linear_maxit: int = 500,
     petsc_pc: str = "jacobi",
     petsc_options: dict | None = None,
-    verbose: bool = True,
+    line_search: bool = True,
+    residual_fn=None,
+    backtrack_factor: float = 0.5,
+    max_backtracks: int = 12,
+    verbose: bool = False,
+    raise_on_nonconvergence: bool = True,
     **kwargs,
 ):
-    """Single-mode ROM Newton: always solve (A * delta = -y) each iteration
-    using the selected linear backend (dense direct or iterative).
+    """Solve a reduced or hyper-reduced nonlinear system with Newton's method.
     
     TL;DR
     -----
-    Single-mode ROM Newton: always solve (A * delta = -y) each iteration.
+    Solve ``A delta = -r`` in reduced coordinates using the selected backend.
+
+    ``residual_fn`` may be supplied to evaluate line-search trials without
+    assembling a Jacobian.  When omitted, ``assemble_func`` is used for
+    backward compatibility.
     """
+    validate_newton_options(
+        tol=tol,
+        maxit=maxit,
+        alpha=alpha,
+        damp_freq=damp_freq,
+    )
+    if not 0.0 < backtrack_factor < 1.0:
+        raise ValueError("backtrack_factor must be between zero and one.")
+    if not isinstance(max_backtracks, (int, np.integer)) or max_backtracks < 0:
+        raise ValueError("max_backtracks must be a non-negative integer.")
+
     u = np.array(u0, dtype=np.float64, copy=True)
     cur_alpha = float(alpha)
+    if verbose:
+        print(
+            "[ROM Newton] "
+            f"linear backend = {linear_backend.upper()}, "
+            f"KSP = {linear_method}, PC = {petsc_pc}"
+        )
 
     for itr in range(maxit):
         A, y = assemble_func(u, *args, **kwargs)
-        A = np.asarray(A)
-        y = np.asarray(y)
+        A = np.asarray(A, dtype=np.float64)
+        y = np.asarray(y, dtype=np.float64)
+        if A.ndim != 2 or A.shape[0] != A.shape[1]:
+            raise ValueError(f"Newton Jacobian must be square, got {A.shape}.")
+        if y.shape != (A.shape[0],):
+            raise ValueError(
+                f"Newton residual must have shape ({A.shape[0]},), got {y.shape}."
+            )
+        if u.shape != y.shape:
+            raise ValueError(
+                f"Newton state has shape {u.shape}, but residual has shape {y.shape}."
+            )
+        if not np.all(np.isfinite(A)) or not np.all(np.isfinite(y)):
+            raise RuntimeError(
+                f"ROM Newton iteration {itr + 1} assembled non-finite values."
+            )
 
         if itr > 0 and damp_freq and (itr % damp_freq == 0):
             cur_alpha *= 0.5
             if verbose:
-                print(f"[ROM Newton] iter {itr}: reducing α → {cur_alpha:.2e}")
+                print(
+                    f"[ROM Newton] iter {itr}: "
+                    f"reducing alpha -> {cur_alpha:.2e}"
+                )
 
-        delta = solve_linear(
+        delta = solve_newton_linear_system(
             A, -y,
-            backend=linear_backend,
-            method=linear_method,
-            rtol=linear_rtol,
-            atol=linear_atol,
-            maxit=linear_maxit,
+            linear_backend=linear_backend,
+            linear_method=linear_method,
+            linear_rtol=linear_rtol,
+            linear_atol=linear_atol,
+            linear_maxit=linear_maxit,
             petsc_pc=petsc_pc,
             petsc_options=petsc_options,
         )
+        if not np.all(np.isfinite(delta)):
+            raise RuntimeError(
+                f"ROM Newton iteration {itr + 1} produced a non-finite correction."
+            )
 
-        step = np.linalg.norm(delta)
-        u += cur_alpha * delta
+        scale = cur_alpha
+        if line_search:
+            merit = float(np.linalg.norm(y))
+            accepted = False
+            for _ in range(max_backtracks + 1):
+                trial = u + scale * delta
+                if residual_fn is None:
+                    _, trial_residual = assemble_func(trial, *args, **kwargs)
+                else:
+                    trial_residual = residual_fn(trial, *args, **kwargs)
+                trial_residual = np.asarray(trial_residual, dtype=np.float64)
+                if trial_residual.shape != y.shape:
+                    raise ValueError(
+                        "Trial Newton residual has shape "
+                        f"{trial_residual.shape}; expected {y.shape}."
+                    )
+                trial_merit = float(np.linalg.norm(trial_residual))
+                if np.isfinite(trial_merit) and trial_merit < merit:
+                    accepted = True
+                    break
+                scale *= backtrack_factor
+
+            if not accepted:
+                if np.linalg.norm(cur_alpha * delta) < tol:
+                    scale = cur_alpha
+                else:
+                    raise RuntimeError(
+                        "ROM Newton line search failed after "
+                        f"{max_backtracks} backtracks."
+                    )
+
+        applied_delta = scale * delta
+        step = float(np.linalg.norm(applied_delta))
+        u += applied_delta
 
         if verbose and (itr % 10 == 0 or step < tol):
-            print(f"[ROM Newton] Iter {itr:2d}, step norm = {step:.3e}")
+            print(
+                f"[ROM Newton] Iter {itr:2d}, step norm = {step:.3e}, "
+                f"alpha = {scale:.3e}"
+            )
 
         if step < tol:
             return u
 
-    if verbose:
-        print(f"[ROM Newton] reached maxit={maxit} (not converged)")
-    return u
+    return handle_newton_nonconvergence(
+        u,
+        solver_name="ROM Newton",
+        maxit=maxit,
+        raise_on_nonconvergence=raise_on_nonconvergence,
+        verbose=verbose,
+    )
+
+
+# Compatibility alias.  New code should import solve_rom_newton from
+# skrom.utils.newton.
+newton_solver_rom = solve_rom_newton
 
 
 ################
 # Hyperreduction
 ################
-
-import numpy as np
-
 
 def newton_hyper_rom_solver2(
     J_rom_fn,
@@ -952,15 +906,16 @@ def newton_hyper_rom_solver2(
     alpha: float = 1.0,
     damp_freq: int = 40,
     rhs_args: tuple = (),
-    # linear solve controls (same as newton_solver_rom)
-    linear_backend: str = "numpy",   # "numpy" | "scipy_iter" | "petsc"
+    # Linear solve controls shared with solve_rom_newton.
+    linear_backend: str = "auto",    # "auto" | "petsc" | "scipy"
     linear_method: str = "cg",       # "cg" (SPD) | "gmres" | "minres"
     linear_rtol: float = 1e-8,
     linear_atol: float = 0.0,
     linear_maxit: int = 500,
-    petsc_pc: str = "ilu",
+    petsc_pc: str = "jacobi",
     petsc_options: dict | None = None,
-    verbose: bool = True,
+    verbose: bool = False,
+    raise_on_nonconvergence: bool = True,
 ):
     """Hyper-ROM Newton wrapper:
       J_rom_fn(u, *J_args) -> J(u)   (dense reduced Jacobian)
@@ -988,20 +943,13 @@ def newton_hyper_rom_solver2(
         **__ : object
             Value supplied as `__` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         J = J_rom_fn(u, *J_args)
         R = rhs_rom_fn(u, *rhs_args)
         return J, R
 
-    return newton_solver_rom(
+    return solve_rom_newton(
         assemble_func,
         u0,
         tol=tol,
@@ -1016,6 +964,7 @@ def newton_hyper_rom_solver2(
         petsc_pc=petsc_pc,
         petsc_options=petsc_options,
         verbose=verbose,
+        raise_on_nonconvergence=raise_on_nonconvergence,
     )
 
 
@@ -1048,9 +997,9 @@ def collect_residuals(
     Parameters
     ----------
     NLS_train_ms : ndarray
-        Mean-shifted snapshots.
+        Reference-shifted snapshots.
     NLS_train_mean : ndarray
-        Mean field.
+        Reference field.
     V_sel : ndarray
         Basis used for projection and reconstruction.
     reconstruct_solution : callable
@@ -1071,8 +1020,7 @@ def collect_residuals(
     q_mus : ndarray
         Stacked residual samples.
     """
-    q_mus = None
-    step = 1
+    residual_blocks = []
 
     for i, u_arr_ms in enumerate(NLS_train_ms):
         u_red = V_sel.T @ u_arr_ms
@@ -1088,12 +1036,9 @@ def collect_residuals(
 
         q = Residual.hyperreduction(**kw).T.copy()
 
-        if q_mus is None:
-            q_mus = q
-        else:
-            q_mus = np.concatenate((q_mus, q), axis=0)
+        residual_blocks.append(q)
 
-    return q_mus
+    return np.concatenate(residual_blocks, axis=0) if residual_blocks else None
 
 
 
@@ -1128,7 +1073,7 @@ def collect_residuals_ecm(
     q_mus_ecm : ndarray, shape (n_snapshots * r, n_elements * n_q)
         Snapshot matrix used by ECM training.
     """
-    q_mus_ecm = None
+    residual_blocks = []
 
     for i, u_arr_ms in enumerate(NLS_train_ms):
         u_red = V_sel.T @ u_arr_ms
@@ -1144,12 +1089,9 @@ def collect_residuals_ecm(
 
         q = Residual.hyperreduction_ecm(**kw).T.copy()
 
-        if q_mus_ecm is None:
-            q_mus_ecm = q
-        else:
-            q_mus_ecm = np.concatenate((q_mus_ecm, q), axis=0)
+        residual_blocks.append(q)
 
-    return q_mus_ecm
+    return np.concatenate(residual_blocks, axis=0) if residual_blocks else None
 
 
 def collect_residuals_t(
@@ -1180,7 +1122,7 @@ def collect_residuals_t(
     NLS_train_ms : sequence
         Collection of snapshot groups.
     NLS_train_mean : sequence
-        Collection of mean fields aligned with snapshot groups.
+        Collection of reference fields aligned with snapshot groups.
     V_sel : ndarray
         Basis used for projection and reconstruction.
     reconstruct_solution : callable
@@ -1203,7 +1145,7 @@ def collect_residuals_t(
     q_mus : ndarray
         Stacked residual samples.
     """
-    q_mus = None
+    residual_blocks = []
 
     for k, NLS_train_ms_p in enumerate(NLS_train_ms):
         for i, u_arr_ms in enumerate(NLS_train_ms_p):
@@ -1223,12 +1165,9 @@ def collect_residuals_t(
 
                 q = Residual.hyperreduction(**kw).T.copy()
 
-                if q_mus is None:
-                    q_mus = q
-                else:
-                    q_mus = np.concatenate((q_mus, q), axis=0)
+                residual_blocks.append(q)
 
-    return q_mus
+    return np.concatenate(residual_blocks, axis=0) if residual_blocks else None
 
 
 def select_elements_and_gauss_weights(n_gauss_points, element_indices, weights):

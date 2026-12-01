@@ -2,7 +2,8 @@
 
 TL;DR
 -----
-This module runs the same FOM, ROM, and hyper-ROM workflows as the static master class with threaded parameter sweeps.
+This module runs the same FOM, ROM, and hyper-ROM workflows as the main
+master class with threaded parameter sweeps.
 
 Notes
 -----
@@ -29,12 +30,25 @@ import traceback
 import numpy as np
 
 from skrom.fom.fem_utils import unwrap_attr
-from skrom.rom.rom_utils import rom_data_gen, load_rom_data, reconstruct_solution
+from skrom.workflow import hooks as _hooks
+from skrom.workflow._progress import progress_line, sample_detail, sample_subset
+from skrom.rom.hyperreduction import (
+    HyperReductionData,
+    HyperReductionMethod,
+    _apply_legacy_hyperreduction_data,
+    require_hyperreduction_data,
+)
+from skrom.rom.rom_utils import (
+    cache_rom_result,
+    load_rom_data,
+    reconstruct_solution,
+    rom_data_gen,
+)
 
 
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 # WINDOWS-SAFE FILE HELPERS
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 def _win_long_path(path):
     """Return a Windows extended-length path when running on Windows.
     
@@ -58,16 +72,15 @@ def _win_long_path(path):
     return "\\\\?\\" + path_str
 
 
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 # BASIC LOGGER (optional)
-# ─────────────────────────────────────────────────────────────
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+# -------------------------------------------------------------
 LOGGER = logging.getLogger(__name__)
 
 
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 # PROBLEM DETECTION
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 cwd = Path.cwd()
 
 PROBLEM = os.environ.get("SKROM_PROBLEM", "").strip()
@@ -75,10 +88,7 @@ if not PROBLEM:
     if cwd.name.startswith("problem_"):
         PROBLEM = cwd.name
     else:
-        raise ValueError(
-            "Current directory must be named 'problem_X' where X can be a number/string, "
-            "or set env var SKROM_PROBLEM=problem_X."
-        )
+        PROBLEM = None
 
 
 def _detect_problem_dir(problem_name: str) -> Path:
@@ -114,12 +124,22 @@ def _detect_problem_dir(problem_name: str) -> Path:
     return cwd
 
 
-PROBLEM_DIR = _detect_problem_dir(PROBLEM)
+PROBLEM_DIR = _detect_problem_dir(PROBLEM) if PROBLEM else None
 
 
-# ─────────────────────────────────────────────────────────────
+def _require_problem_context() -> tuple[str, Path]:
+    """Return the active problem context or raise when a workflow needs it."""
+    if PROBLEM is None or PROBLEM_DIR is None:
+        raise ValueError(
+            "Run from a directory named 'problem_X' or set "
+            "SKROM_PROBLEM and SKROM_PROBLEM_DIR."
+        )
+    return PROBLEM, PROBLEM_DIR
+
+
+# -------------------------------------------------------------
 # PROBLEM REGISTRY AND INTERFACE
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 class Problem(ABC):
     """Define the abstract problem interface for this workflow.
     
@@ -139,14 +159,7 @@ class Problem(ABC):
         -----
         Return the domain data required by the problem workflow.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         ...
     @abstractmethod
@@ -157,14 +170,7 @@ class Problem(ABC):
         -----
         Return the bilinear forms used by the problem workflow.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         ...
     @abstractmethod
@@ -175,14 +181,7 @@ class Problem(ABC):
         -----
         Return the linear forms used by the problem workflow.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         ...
     @abstractmethod
@@ -193,124 +192,90 @@ class Problem(ABC):
         -----
         Return property values used by the problem workflow.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         ...
     @abstractmethod
-    def parameters(self):
+    def parameters(self, n_samples):
         """Return parameter samples used by the problem workflow.
         
         TL;DR
         -----
         Return parameter samples used by the problem workflow.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         ...
     @abstractmethod
-    def fom_solver(self):
+    def fom_solver(self, cls, param):
         """Run the full-order solver for one parameter value.
         
         TL;DR
         -----
         Run the full-order solver for one parameter value.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         ...
     @abstractmethod
-    def rom_solver(self):
+    def rom_solver(self, cls, param):
         """Run the reduced-order solver for one parameter value.
         
         TL;DR
         -----
         Run the reduced-order solver for one parameter value.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         ...
-    @abstractmethod
-    def hyper_rom_solver_deim(self):
+    def hyper_rom_solver_deim(self, cls, param):
         """Run the DEIM hyper-reduced solver for one parameter value.
         
         TL;DR
         -----
         Run the DEIM hyper-reduced solver for one parameter value.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
-        
         Notes
         -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
+        Optional: a problem that does not use DEIM need not define it.
         """
-        ...
-    @abstractmethod
-    def hyper_rom_solver_ecsw(self):
+        raise NotImplementedError(
+            "This problem does not define hyper_rom_solver_deim(...)."
+        )
+    def hyper_rom_solver_ecsw(self, cls, param):
         """Run the ECSW hyper-reduced solver for one parameter value.
         
         TL;DR
         -----
         Run the ECSW hyper-reduced solver for one parameter value.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
-        
         Notes
         -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
+        Optional: a problem that does not use ECSW need not define it.
         """
-        ...
-    @abstractmethod
-    def hyper_rom_solver_ecm(self):
+        raise NotImplementedError(
+            "This problem does not define hyper_rom_solver_ecsw(...)."
+        )
+    def hyper_rom_solver_ecm(self, cls, param):
         """Run the ECM hyper-reduced solver for one parameter value.
         
         TL;DR
         -----
         Run the ECM hyper-reduced solver for one parameter value.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
-        
         Notes
         -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
+        Optional: a problem that does not use ECM need not define it.
         """
-        ...
+        raise NotImplementedError(
+            "This problem does not define hyper_rom_solver_ecm(...)."
+        )
+
+    def hyper_rom_solver_gnat(self, cls, param):
+        """Optionally solve a GNAT minimum-residual hyper-ROM."""
+        raise NotImplementedError(
+            "This problem does not define hyper_rom_solver_gnat(...)."
+        )
 
 
 PROBLEM_REGISTRY: Dict[str, Type[Problem]] = {}
@@ -333,8 +298,6 @@ def _module_aliases() -> Tuple[str, ...]:
         "masterclass_parallel",
         "skrom.problem_classes.masterclass",
         "masterclass",
-        "skrom.problem_classes.static.master_class",
-        "skrom.problem_classes.static.masterclass",
     )
 
 
@@ -345,14 +308,7 @@ def _unify_masterclass_module_aliases() -> None:
     -----
     Keep master-class module aliases pointed at the same module object.
     
-    Returns
-    -------
-    None
-        This function updates state or performs work in place.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
     current_module = sys.modules[__name__]
     for alias in _module_aliases():
@@ -374,10 +330,6 @@ def register_problem(name: str):
         -----
         Register the decorated problem class.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
         Notes
         -----
@@ -400,14 +352,7 @@ def _add_sys_path(p: Path) -> None:
     p : object
         Value supplied as `p` for this helper.
     
-    Returns
-    -------
-    None
-        This function updates state or performs work in place.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
     sp = str(p)
     if sp and sp not in sys.path:
@@ -426,14 +371,7 @@ def _merge_registry_from_module_name(modname: str) -> None:
     modname : object
         Value supplied as `modname` for this helper.
     
-    Returns
-    -------
-    None
-        This function updates state or performs work in place.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
     mod = sys.modules.get(modname)
     if mod is None:
@@ -450,14 +388,7 @@ def _merge_known_registries() -> None:
     -----
     Merge known problem registries into the active registry.
     
-    Returns
-    -------
-    None
-        This function updates state or performs work in place.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
     for modname in _module_aliases():
         _merge_registry_from_module_name(modname)
@@ -567,8 +498,13 @@ def ensure_problem_registered(problem_name: str) -> None:
     This handles the common case where the problem class lives in the local
     ``problem_def.py`` file and has not been imported yet.
     """
+    if problem_name is None:
+        problem_name, _ = _require_problem_context()
+
     if problem_name in PROBLEM_REGISTRY:
         return
+
+    _require_problem_context()
 
     attempted: List[str] = []
     errors: List[str] = []
@@ -598,14 +534,7 @@ def ensure_problem_registered(problem_name: str) -> None:
         modname : object
             Value supplied as `modname` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         attempted.append(modname)
         try:
@@ -615,12 +544,11 @@ def ensure_problem_registered(problem_name: str) -> None:
         except Exception as exc:
             errors.append(f"{modname}: {type(exc).__name__}: {exc}")
 
-    # Compatibility attempts for older examples.
+    # Compatibility attempts for local examples.
     for modname in (
         "problem_def",
         problem_name,
         f"{problem_name}.problem_def",
-        f"skrom.problem_classes.static.{problem_name}",
     ):
         if problem_name in PROBLEM_REGISTRY:
             return
@@ -652,15 +580,10 @@ def get_problem(name: str) -> Problem:
     name : object
         Value supplied as `name` for this helper.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
+    if name is None:
+        name, _ = _require_problem_context()
     ensure_problem_registered(name)
     try:
         return PROBLEM_REGISTRY[name]()
@@ -680,14 +603,7 @@ def assign_properties(prob: Problem) -> Tuple:
     prob : object
         Value supplied as `prob` for this helper.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
     parameters        = prob.parameters
     a                 = prob.bilinear_forms()
@@ -705,9 +621,17 @@ def assign_properties(prob: Problem) -> Tuple:
     )
 
 
-# ─────────────────────────────────────────────────────────────
+def _training_reference_from_snapshots(snapshots, train_mask):
+    """Return the default centering reference for saved FOM snapshots."""
+    train_snapshots = np.asarray(snapshots)[train_mask]
+    if train_snapshots.ndim >= 3:
+        return np.array(train_snapshots[0, 0], copy=True)
+    return np.mean(train_snapshots, axis=0)
+
+
+# -------------------------------------------------------------
 # PARALLEL SWEEP CORE (THREADS ONLY)
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 class _ThreadedSweepMixin:
     """Provide shared helpers for threaded parameter sweeps.
     
@@ -731,14 +655,7 @@ class _ThreadedSweepMixin:
         logger : object
             Value supplied as `logger` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         self._cur_itr_var = contextvars.ContextVar("cur_itr", default=None)
         self._print_lock = threading.Lock()
@@ -752,14 +669,7 @@ class _ThreadedSweepMixin:
         -----
         Return the current iteration index.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         return self._cur_itr_var.get()
 
@@ -776,14 +686,7 @@ class _ThreadedSweepMixin:
         v : object
             Value supplied as `v` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         self._cur_itr_var.set(v)
 
@@ -805,9 +708,6 @@ class _ThreadedSweepMixin:
         object
             Values produced by the iterator.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         token = self._cur_itr_var.set(v)
         try:
@@ -828,14 +728,7 @@ class _ThreadedSweepMixin:
         sol : object
             Value supplied as `sol` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         if isinstance(sol, tuple):
             return tuple(np.copy(x) if isinstance(x, np.ndarray) else x for x in sol)
@@ -859,14 +752,7 @@ class _ThreadedSweepMixin:
         verbose : object
             Value supplied as `verbose` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         if not verbose:
             return
@@ -920,10 +806,6 @@ class _ThreadedSweepMixin:
         fail_fast : object
             Value supplied as `fail_fast` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
         Notes
         -----
@@ -952,18 +834,10 @@ class _ThreadedSweepMixin:
             i_local : object
                 Value supplied as `i_local` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             i_global = int(global_indices[i_local])
             param = params[i_local]
-            print(f"Running {param=}")
 
             last_exc = None
             for attempt in range(max_retries):
@@ -1182,16 +1056,13 @@ class _ThreadedSweepMixin:
             i_global_rest : object
                 Value supplied as `i_global_rest` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
             Notes
             -----
             This function is local to the threaded sweep helper that defines it.
             """
-            return worker(param, i_local_rest + 1, i_global_rest)
+            with self._set_cur_itr(i_local_rest + 1):
+                return worker(param, i_local_rest + 1, i_global_rest)
 
         outs_rest, times_rest = self._threaded_sweep(
             params[1:],
@@ -1211,9 +1082,9 @@ class _ThreadedSweepMixin:
 
         return outs, times
 
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 # OFFLINE SNAPSHOT GENERATION
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 import os
 import re
 import json
@@ -1250,14 +1121,7 @@ class fom_simulation(_ThreadedSweepMixin):
         logger : object
             Value supplied as `logger` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         super().__init__(logger=logger)
 
@@ -1272,11 +1136,15 @@ class fom_simulation(_ThreadedSweepMixin):
             *_,
         ) = assign_properties(prob)
 
+        self.checkpoint_version = getattr(prob, "checkpoint_version", None)
         self._baseline_attrs = set(vars(self))
 
         data = self.domain()
         self.mesh = data["mesh"]
         self.basis = data["basis"]
+
+        if _hooks.has("after_mesh"):
+            _hooks.run("after_mesh", mesh=self.mesh, basis=self.basis, problem=self)
 
         self.num_snapshots = num_snapshots
         (
@@ -1299,6 +1167,7 @@ class fom_simulation(_ThreadedSweepMixin):
         retry_delay: float = 0.5,
         fail_fast: bool = True,
         serial_first: bool = False,
+        force: bool = False,
     ) -> None:
         """Run the full-order simulation workflow.
         
@@ -1323,14 +1192,7 @@ class fom_simulation(_ThreadedSweepMixin):
         serial_first : object
             Value supplied as `serial_first` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         cur_dir = Path(os.getcwd())
         ckpt_dir = cur_dir / "fos_checkpoints"
@@ -1343,14 +1205,7 @@ class fom_simulation(_ThreadedSweepMixin):
             -----
             Build a stable text tag for a problem instance.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             return (
                 getattr(self, "PROBLEM_NAME", None)
@@ -1371,14 +1226,7 @@ class fom_simulation(_ThreadedSweepMixin):
             param : object
                 Value supplied as `param` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             try:
                 arr = np.asarray(param, dtype=float).ravel()
@@ -1400,14 +1248,7 @@ class fom_simulation(_ThreadedSweepMixin):
             param : object
                 Value supplied as `param` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             try:
                 return np.asarray(param, dtype=float).ravel()
@@ -1427,16 +1268,13 @@ class fom_simulation(_ThreadedSweepMixin):
             param : object
                 Value supplied as `param` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
-            return hashlib.sha1(_param_bytes(param)).hexdigest()[:16]
+            payload = _param_bytes(param)
+            checkpoint_version = getattr(self, "checkpoint_version", None)
+            if checkpoint_version is not None:
+                payload += b"\0" + str(checkpoint_version).encode("utf-8")
+            return hashlib.sha1(payload).hexdigest()[:16]
 
         def _ckpt_path(param) -> Path:
             """Build the checkpoint path for a parameter sample.
@@ -1450,14 +1288,7 @@ class fom_simulation(_ThreadedSweepMixin):
             param : object
                 Value supplied as `param` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             h = _param_hash(param)
             # short filename to avoid Windows path issues
@@ -1479,10 +1310,6 @@ class fom_simulation(_ThreadedSweepMixin):
             payload : object
                 Value supplied as `payload` for this helper.
             
-            Returns
-            -------
-            None
-                This function updates state or performs work in place.
             
             Notes
             -----
@@ -1517,7 +1344,7 @@ class fom_simulation(_ThreadedSweepMixin):
                     except OSError:
                         pass
 
-        def _save_solution(path: Path, sol, param, elapsed: float, snap_index: int):
+        def _save_solution(path: Path, sol, param, elapsed: float, snap_index: int, side=None):
             """Save a computed solution to the checkpoint store.
             
             TL;DR
@@ -1537,14 +1364,7 @@ class fom_simulation(_ThreadedSweepMixin):
             snap_index : object
                 Value supplied as `snap_index` for this helper.
             
-            Returns
-            -------
-            None
-                This function updates state or performs work in place.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             payload = {
                 "snap_index": np.array([snap_index], dtype=np.int64),
@@ -1559,6 +1379,9 @@ class fom_simulation(_ThreadedSweepMixin):
             else:
                 payload["nsol"] = np.array([1], dtype=np.int32)
                 payload["sol0"] = np.asarray(sol)
+            payload["ckpt_format"] = np.array([2], dtype=np.int32)   # 2: holds the sample's side results
+            for name, rows in (side or {}).items():
+                payload[f"side_{name}"] = np.asarray(rows, dtype=float)
 
             _atomic_save_npz(path, payload)
 
@@ -1574,14 +1397,7 @@ class fom_simulation(_ThreadedSweepMixin):
             path : object
                 Value supplied as `path` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             with np.load(path, allow_pickle=False) as data:
                 nsol = int(data["nsol"][0]) if "nsol" in data.files else 1
@@ -1590,7 +1406,72 @@ class fom_simulation(_ThreadedSweepMixin):
                     sol = data["sol0"]
                 else:
                     sol = tuple(data[f"sol{j}"] for j in range(nsol))
-            return sol, t
+                side = {k[5:]: np.array(data[k]) for k in data.files if k.startswith("side_")}
+                side["__format__"] = int(data["ckpt_format"][0]) if "ckpt_format" in data.files else 1
+            return sol, t, side
+
+        # Solvers that append per-sample results to ``cls`` (eigenvalues, GNAT residuals) cannot share one object
+        # across threads: the results would land in completion order. Run those samples one at a time, keep each
+        # sample's side results in its checkpoint, and restore them in sample order on resume.
+        SIDE = ("eigenvalues_fom", "gnat_residual_snapshots")
+        TRAIN_ONLY = ("gnat_residual_snapshots",)
+        try:
+            import inspect
+            _src = inspect.getsource(self.fom_solver)
+        except (OSError, TypeError):
+            _src = ""
+        side_producer = any(a in _src for a in SIDE)
+        if side_producer and parallel:
+            self._log("FOM: this solver records per-sample results (eigenvalues or GNAT residuals); running the samples "
+                      "one at a time so they stay attached to the right sample (use skrom.studio.parallel for parallel runs)",
+                      logging.WARNING, verbose)
+            parallel = False
+        primed = {"done": False}
+
+        def _restore(side, i):
+            train = np.asarray(getattr(self, "train_mask", []), bool)
+            for a, rows in side.items():
+                if a in TRAIN_ONLY and not (i < train.size and train[i]):
+                    continue
+                lst = getattr(self, a, None)
+                if lst is None:
+                    lst = []
+                    setattr(self, a, lst)
+                lst.extend(np.asarray(r) if np.ndim(r) else float(r) for r in rows)
+
+        def _solve_capturing(param):
+            before = {a: (id(getattr(self, a, None)), len(getattr(self, a, None) or [])) for a in SIDE}
+            t0 = time.perf_counter()
+            sol = self.fom_solver(cls=self, param=param)
+            elapsed = time.perf_counter() - t0
+            side = {}
+            for a, (ident, n0) in before.items():
+                cur = getattr(self, a, None)
+                if cur is None:
+                    continue
+                start = n0 if (id(cur) == ident and len(cur) >= n0) else 0
+                if len(cur) > start:
+                    side[a] = list(cur[start:])
+            return sol, elapsed, side
+
+        total = len(self.param_list)
+        completed = 0
+        progress_lock = threading.Lock()
+
+        def report_progress(message):
+            if self.logger is LOGGER:
+                print(message, flush=True)
+            else:
+                self._log(message)
+
+        def finished(index, param, loaded, elapsed):
+            nonlocal completed
+            if verbose:
+                with progress_lock:
+                    completed += 1
+                    subset = sample_subset(self.train_mask, self.test_mask, index)
+                    detail = sample_detail(index, param, loaded, elapsed, subset)
+                    report_progress(progress_line("FOM", completed, total, detail))
 
         def worker(param, i_local, i_global):
             """Run one worker task for the surrounding simulation loop.
@@ -1608,10 +1489,6 @@ class fom_simulation(_ThreadedSweepMixin):
             i_global : object
                 Value supplied as `i_global` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
             Notes
             -----
@@ -1619,18 +1496,34 @@ class fom_simulation(_ThreadedSweepMixin):
             """
             path = _ckpt_path(param)
 
-            # resume
-            if path.exists():
-                sol, t_saved = _load_solution(path)
-                return sol, t_saved
+            # resume (not for Recompute all); a checkpoint without the side results this solver produces is solved again
+            if path.exists() and not force:
+                try:
+                    sol, t_saved, side = _load_solution(path)
+                except Exception:
+                    # corrupt/partial file -> delete and recompute (as the serial runner does)
+                    path.unlink(missing_ok=True)
+                    side = None
+                fmt = side.pop("__format__", 1) if side is not None else 1
+                if side is not None and not (side_producer and fmt < 2):
+                    if side_producer and not (int(i_global) == 0 and primed["done"]):   # sample 0: the priming solve added it
+                        _restore(side, int(i_global))
+                    finished(i_global, param, True, t_saved)
+                    return sol, t_saved
 
-            # compute + checkpoint
-            t0 = time.perf_counter()
-            sol = self.fom_solver(cls=self, param=param)
-            elapsed = time.perf_counter() - t0
-
-            _save_solution(path, sol, param, elapsed, snap_index=int(i_global))
+            # compute + checkpoint, with this sample's side results
+            sol, elapsed, side = _solve_capturing(param)
+            _save_solution(path, sol, param, elapsed, snap_index=int(i_global), side=side if side_producer else None)
+            finished(i_global, param, False, elapsed)
             return sol, elapsed
+
+        if verbose and total:
+            report_progress(progress_line("FOM", 0, total))
+        if len(self.param_list) and _ckpt_path(self.param_list[0]).exists() and not force:
+            self.cur_itr = 0
+            # Rebuild problem metadata omitted from per-solution checkpoints (also adds sample 0's side results).
+            self.fom_solver(cls=self, param=self.param_list[0])
+            primed["done"] = True
 
         results, _times_measured = self._threaded_sweep_serial_first(
             self.param_list,
@@ -1653,6 +1546,12 @@ class fom_simulation(_ThreadedSweepMixin):
         sols = [r[0] for r in results]
         self.fos_time = [float(r[1]) for r in results]
 
+        # Hooks run here, in sample order on the calling thread, not in workers.
+        if _hooks.has("after_snapshot"):
+            for i, (param, sol) in enumerate(zip(self.param_list, sols)):
+                _hooks.run("after_snapshot", index=i, param=param, solution=sol,
+                           seconds=self.fos_time[i], problem=self)
+
         if len(sols) == 0:
             return
 
@@ -1665,19 +1564,22 @@ class fom_simulation(_ThreadedSweepMixin):
             train_ref = []
             for j in range(ncomp):
                 stack_j = np.stack([self.fos_solutions[k][j] for k in train_ids], axis=0)
-                train_ref.append(np.mean(stack_j, axis=0))
+                train_ref.append(_training_reference_from_snapshots(stack_j, np.ones(len(train_ids), dtype=bool)))
             self.train_ref = tuple(train_ref)
         else:
             self.fos_solutions = np.asarray(sols)
-            self.train_ref = np.mean(self.fos_solutions[self.train_mask], axis=0)
+            self.train_ref = _training_reference_from_snapshots(
+                self.fos_solutions,
+                self.train_mask,
+            )
 
         new = set(vars(self)) - self._baseline_attrs
         save_dict = {k: getattr(self, k) for k in new if not k.startswith("_")}
         rom_data_gen(save_dict, str(cur_dir))
 
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 # ONLINE ROM EVALUATION
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 class rom_simulation(_ThreadedSweepMixin):
     """Run reduced and hyper-reduced simulations over parameter samples.
     
@@ -1723,14 +1625,7 @@ class rom_simulation(_ThreadedSweepMixin):
         logger : object
             Value supplied as `logger` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         super().__init__(logger=logger)
 
@@ -1747,6 +1642,12 @@ class rom_simulation(_ThreadedSweepMixin):
             self.hyper_rom_solver_ecsw,
             self.hyper_rom_solver_ecm,
         ) = assign_properties(prob)
+        # GNAT is optional so existing problem definitions remain compatible.
+        self.hyper_rom_solver_gnat = getattr(
+            prob,
+            "hyper_rom_solver_gnat",
+            None,
+        )
 
         cur_dir = os.getcwd()
         rom_dir = os.path.join(cur_dir, "ROM_data")
@@ -1756,6 +1657,8 @@ class rom_simulation(_ThreadedSweepMixin):
             self.train_ref = train_ref
         if test_ref is not None:
             self.test_ref = test_ref
+        else:
+            self.test_ref = self.train_ref
         if fos_solutions is not None:
             self.fos_solutions = fos_solutions
         if train_mask is not None:
@@ -1793,14 +1696,7 @@ class rom_simulation(_ThreadedSweepMixin):
         i_global_param : object
             Value supplied as `i_global_param` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         if hasattr(self.test_ref, "ndim") and self.test_ref.ndim == 3:
             if self.test_ref.shape[0] == len(self.param_list):
@@ -1825,10 +1721,6 @@ class rom_simulation(_ThreadedSweepMixin):
         sol_ref : object
             Value supplied as `sol_ref` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
         Notes
         -----
@@ -1879,14 +1771,7 @@ class rom_simulation(_ThreadedSweepMixin):
         verbose : object
             Value supplied as `verbose` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         last_exc = None
         for attempt in range(max_retries + 1):
@@ -1968,10 +1853,6 @@ class rom_simulation(_ThreadedSweepMixin):
         fail_fast : object
             Value supplied as `fail_fast` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
         Notes
         -----
@@ -2031,16 +1912,13 @@ class rom_simulation(_ThreadedSweepMixin):
             i_global_rest : object
                 Value supplied as `i_global_rest` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
             Notes
             -----
             This function is local to the threaded sweep helper that defines it.
             """
-            return worker(param, i_local_rest + 1, i_global_rest)
+            with self._set_cur_itr(i_local_rest + 1):
+                return worker(param, i_local_rest + 1, i_global_rest)
 
         outs_rest, times_rest = self._threaded_sweep(
             params[1:],
@@ -2099,14 +1977,7 @@ class rom_simulation(_ThreadedSweepMixin):
         serial_first : object
             Value supplied as `serial_first` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         self.speed_up      = []
         self.rom_error     = []
@@ -2136,10 +2007,6 @@ class rom_simulation(_ThreadedSweepMixin):
                 i_global : object
                     Value supplied as `i_global` for this helper.
                 
-                Returns
-                -------
-                object
-                    Value produced by the helper.
                 
                 Notes
                 -----
@@ -2212,10 +2079,6 @@ class rom_simulation(_ThreadedSweepMixin):
             i_global : object
                 Value supplied as `i_global` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
             Notes
             -----
@@ -2256,6 +2119,119 @@ class rom_simulation(_ThreadedSweepMixin):
 
         self.rom_solutions = rom_solutions
         return self.rom_solutions
+
+    def run_hyper_rom_simulation(
+        self,
+        data: HyperReductionData,
+        full_order: bool = True,
+        new_params=None,
+        parallel: bool = True,
+        max_workers: Optional[int] = None,
+        verbose: bool = True,
+        max_retries: int = 1,
+        retry_delay: float = 0.5,
+        fail_fast: bool = True,
+        serial_first: bool = False,
+    ):
+        """Run any supported threaded hyper-ROM from a common offline artifact."""
+        data = require_hyperreduction_data(data)
+        data.apply_to(self)
+        options = dict(
+            full_order=full_order,
+            new_params=new_params,
+            parallel=parallel,
+            max_workers=max_workers,
+            verbose=verbose,
+            max_retries=max_retries,
+            retry_delay=retry_delay,
+            fail_fast=fail_fast,
+            serial_first=serial_first,
+        )
+
+        if data.method is HyperReductionMethod.GNAT:
+            result = self.run_hyper_rom_simulation_gnat(data, **options)
+        elif data.method is HyperReductionMethod.DEIM:
+            result = self.run_hyper_rom_simulation_deim(
+                data.weights,
+                data.interpolation_matrix,
+                data.sample_indices,
+                **options,
+            )
+        elif data.method is HyperReductionMethod.ECSW:
+            result = self.run_hyper_rom_simulation_ecsw(
+                data.weights,
+                **options,
+            )
+        else:
+            result = self.run_hyper_rom_simulation_ecm(
+                data.weights,
+                **options,
+            )
+
+        if (
+            new_params is None
+            and hasattr(self, "hyper_rom_solutions")
+        ):
+            label = data.method.value.upper()
+            if (
+                data.method is HyperReductionMethod.DEIM
+                and data.metadata.get("selection") == "sopt"
+            ):
+                label = "S-OPT"
+            cache_rom_result(
+                self,
+                label,
+                self.hyper_rom_solutions,
+                self.hyper_rom_error,
+                self.hyper_speed_up,
+            )
+        return result
+
+    def run_hyper_rom_simulation_gnat(
+        self,
+        data: HyperReductionData,
+        full_order: bool = True,
+        new_params=None,
+        parallel: bool = True,
+        max_workers: Optional[int] = None,
+        verbose: bool = True,
+        max_retries: int = 1,
+        retry_delay: float = 0.5,
+        fail_fast: bool = True,
+        serial_first: bool = False,
+    ):
+        """Run an optional problem-provided GNAT solver over the threaded loop."""
+        data = require_hyperreduction_data(data)
+        if data.method is not HyperReductionMethod.GNAT:
+            raise ValueError("run_hyper_rom_simulation_gnat requires GNAT data.")
+        data.apply_to(self)
+        solver = getattr(self, "hyper_rom_solver_gnat", None)
+        if not callable(solver):
+            raise NotImplementedError(
+                "This problem does not define hyper_rom_solver_gnat. Use the "
+                "GNAT form factories/data.gnat_step, or add that optional "
+                "problem method."
+            )
+        # Reuse only the threaded sampled-row sweep; ``_solver`` and the
+        # pre-applied artifact keep GNAT independent from the DEIM algorithm.
+        result = self.run_hyper_rom_simulation_deim(
+            data.weights,
+            data.interpolation_matrix,
+            data.sample_indices,
+            full_order=full_order,
+            new_params=new_params,
+            parallel=parallel,
+            max_workers=max_workers,
+            verbose=verbose,
+            max_retries=max_retries,
+            retry_delay=retry_delay,
+            fail_fast=fail_fast,
+            serial_first=serial_first,
+            _solver=solver,
+            _label="GNAT",
+        )
+        data.apply_to(self)
+        return result
 
     def run_hyper_rom_simulation_ecsw(
         self,
@@ -2299,19 +2275,15 @@ class rom_simulation(_ThreadedSweepMixin):
         serial_first : object
             Value supplied as `serial_first` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         self.hyper_speed_up      = []
         self.hyper_rom_error     = []
         self.hyper_rom_solutions = []
-        self.z = z
+        _apply_legacy_hyperreduction_data(
+            self,
+            HyperReductionData.ecsw(z),
+        )
 
         if new_params is None:
             if self.test_ref is None:
@@ -2337,10 +2309,6 @@ class rom_simulation(_ThreadedSweepMixin):
                 i_global : object
                     Value supplied as `i_global` for this helper.
                 
-                Returns
-                -------
-                object
-                    Value produced by the helper.
                 
                 Notes
                 -----
@@ -2413,10 +2381,6 @@ class rom_simulation(_ThreadedSweepMixin):
             i_global : object
                 Value supplied as `i_global` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
             Notes
             -----
@@ -2500,19 +2464,15 @@ class rom_simulation(_ThreadedSweepMixin):
         serial_first : object
             Value supplied as `serial_first` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         self.hyper_speed_up      = []
         self.hyper_rom_error     = []
         self.hyper_rom_solutions = []
-        self.z = z
+        _apply_legacy_hyperreduction_data(
+            self,
+            HyperReductionData.ecm(z),
+        )
 
         if new_params is None:
             if self.test_ref is None:
@@ -2538,10 +2498,6 @@ class rom_simulation(_ThreadedSweepMixin):
                 i_global : object
                     Value supplied as `i_global` for this helper.
                 
-                Returns
-                -------
-                object
-                    Value produced by the helper.
                 
                 Notes
                 -----
@@ -2614,10 +2570,6 @@ class rom_simulation(_ThreadedSweepMixin):
             i_global : object
                 Value supplied as `i_global` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
             Notes
             -----
@@ -2673,6 +2625,8 @@ class rom_simulation(_ThreadedSweepMixin):
         retry_delay: float = 0.5,
         fail_fast: bool = True,
         serial_first: bool = False,
+        _solver=None,
+        _label: str = "DEIM",
     ):
         """Run the DEIM hyper-reduced simulation workflow.
         
@@ -2707,21 +2661,20 @@ class rom_simulation(_ThreadedSweepMixin):
         serial_first : object
             Value supplied as `serial_first` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         self.hyper_speed_up      = []
         self.hyper_rom_error     = []
         self.hyper_rom_solutions = []
-        self.z = z
-        self.deim_mat = deim_mat
-        self.sampled_rows = sampled_rows
+        solver = self.hyper_rom_solver_deim if _solver is None else _solver
+        _apply_legacy_hyperreduction_data(
+            self,
+            HyperReductionData.deim(
+                z,
+                sampled_rows,
+                deim_mat,
+            ),
+        )
 
         if new_params is None:
             if self.test_ref is None:
@@ -2747,17 +2700,13 @@ class rom_simulation(_ThreadedSweepMixin):
                 i_global : object
                     Value supplied as `i_global` for this helper.
                 
-                Returns
-                -------
-                object
-                    Value produced by the helper.
                 
                 Notes
                 -----
                 This function is local to the simulation method that defines it.
                 """
                 self.cur_itr = i_local
-                sol_red_ = self.hyper_rom_solver_deim(cls=self, param=param)
+                sol_red_ = solver(cls=self, param=param)
                 sol_hyp = reconstruct_solution(sol_red_, self.V_sel, self._ref_for(i_local, i_global))
 
                 sol_fos = self.fos_test_data[i_local]
@@ -2777,7 +2726,7 @@ class rom_simulation(_ThreadedSweepMixin):
                 serial_first=serial_first,
                 max_workers=max_workers,
                 verbose=verbose,
-                label="DEIM",
+                label=_label,
                 max_retries=max_retries,
                 retry_delay=retry_delay,
                 fail_fast=fail_fast,
@@ -2823,17 +2772,13 @@ class rom_simulation(_ThreadedSweepMixin):
             i_global : object
                 Value supplied as `i_global` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
             Notes
             -----
             This function is local to the simulation method that defines it.
             """
             self.cur_itr = i_local
-            sol_red_ = self.hyper_rom_solver_deim(cls=self, param=param)
+            sol_red_ = solver(cls=self, param=param)
 
             if full_order:
                 if hasattr(self.test_ref, "ndim") and self.test_ref.ndim == 3:
@@ -2853,7 +2798,7 @@ class rom_simulation(_ThreadedSweepMixin):
             serial_first=serial_first,
             max_workers=max_workers,
             verbose=verbose,
-            label="DEIM",
+            label=_label,
             max_retries=max_retries,
             retry_delay=retry_delay,
             fail_fast=fail_fast,

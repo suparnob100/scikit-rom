@@ -1,0 +1,9 @@
+{
+ "domain.py": "375524fe316db6df74037e213dd87c718ab06a1a89ee715ec12512e84d72d016",
+ "params.py": "f8b9d306f7642b0164fed0f3785e4ec032d362917ab739ebcc467a2227ca0583",
+ "properties.py": "3304b2ad6466fbbbe6b0e6466fe409c04627b392b29e3cfc7e5d13ed3d1e2ad9",
+ "bilinear_forms.py": "5dd7612feb0b0bbb40cb39fea3bcfb6212e693a2491f8814bc927e4b8932dc3e",
+ "linear_forms.py": "27ccbe07a20f5284290b74be30600eecd46b51b8fbdaaf9baaa424452f8b47c3",
+ "problem_def.py": "f2a9858bc8c01c86fb14818e4d8264c9305863169d9c252d05651ef35f3c323a",
+ "__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+}

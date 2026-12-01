@@ -1,0 +1,11 @@
+# rom.hyperreduction.normalize_hyperreduction_method { #skrom.rom.hyperreduction.normalize_hyperreduction_method }
+
+```python
+rom.hyperreduction.normalize_hyperreduction_method(method)
+```
+
+Return a canonical hyper-reduction method identifier.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Return a canonical hyper-reduction method identifier.

@@ -2,11 +2,11 @@
 
 TL;DR
 -----
-This module selects a sparse set of cubature points and positive weights for hyper-reduced models.
+This module selects sparse cubature points and positive weights.
 
 Notes
 -----
-It implements setup, candidate selection, weight updates, and convergence tracking for ECM training.
+It handles candidate selection, weight updates, and convergence checks for ECM.
 """
 
 ###
@@ -25,12 +25,11 @@ except ImportError as e:
 
 
 class EmpiricalCubatureMethod():
-    """This class selects a subset of elements and corresponding positive weights necessary for the construction of a hyper-reduced order model
-    Reference: Local-ECM: An empirical cubature hyper-reduction method adapted to local reduced order models." arXiv preprint arXiv:2310.15769 (2023)"
-    
+    """Select ECM points and weights for a hyper-reduced model.
+
     TL;DR
     -----
-    This class selects a subset of elements and corresponding positive weights necessary for the construction of a hyper-reduced order model.
+    Use this class to train the sparse ECM integration rule.
     """
 
 
@@ -40,22 +39,21 @@ class EmpiricalCubatureMethod():
         ECM_tolerance = 0,
         Filter_tolerance = 0,
         Plotting = False,
-        MaximumNumberUnsuccesfulIterations = 100
+        MaximumNumberUnsuccesfulIterations = 100,
+        verbose = True,
     ):
-        """Constructor setting up the parameters for the Element Selection Strategy
-            ECM_tolerance: approximation tolerance for the element selection algorithm
-            Filter_tolerance: parameter limiting the number of candidate points (elements) to those above this tolerance
-            Plotting: whether to plot the error evolution of the element selection algorithm
-        
+        """Store tolerances and display options for ECM training.
+
         TL;DR
         -----
-        Constructor setting up the parameters for the Element Selection Strategy.
+        This initializes the element-selection settings.
         """
         self.ECM_tolerance = ECM_tolerance
         self.Filter_tolerance = Filter_tolerance
         self.Name = "EmpiricalCubature"
         self.Plotting = Plotting
         self.MaximumNumberUnsuccesfulIterations = MaximumNumberUnsuccesfulIterations
+        self.verbose = verbose
 
     def SetUp(
         self,
@@ -65,12 +63,11 @@ class EmpiricalCubatureMethod():
         InitialCandidatesSet = None,
         use_L2_weighting = False
     ):
-        """Method for setting up the element selection
-        input:  ResidualsBasis: numpy array containing a basis to the residuals projected
-        
+        """Attach the training matrix, weights, and candidate set.
+
         TL;DR
         -----
-        Method for setting up the element selection.
+        This prepares the data used by the ECM iteration.
         """
         self.W = Weights
         self.G = G
@@ -95,11 +92,11 @@ class EmpiricalCubatureMethod():
 
 
     def Initialize(self):
-        """Method performing calculations required before launching the Calculate method
-        
+        """Build the initial candidate and residual state.
+
         TL;DR
         -----
-        Method performing calculations required before launching the Calculate method.
+        This prepares ECM before the main selection loop runs.
         """
         self.Gnorm = np.linalg.norm(self.G[:self.add_constrain_count,:], axis = 0)
         M = np.shape(self.G)[1]
@@ -131,11 +128,11 @@ class EmpiricalCubatureMethod():
 
 
     def Run(self):
-        """Method launching the element selection algorithm to find a set of elements: self.z, and weights: self.w
-        
+        """Run ECM and store the selected points and weights.
+
         TL;DR
         -----
-        Method launching the element selection algorithm to find a set of elements: self.z, and weights: self.w.
+        This fills ``self.z`` and ``self.w``.
         """
         self.Initialize()
         self.Calculate()
@@ -147,27 +144,21 @@ class EmpiricalCubatureMethod():
         -----
         Expand ECM candidate indices with their complement when requested.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         self.y = np.r_[self.y,self.y_complement]
-        print('expanding set to include the complement...')
+        if self.verbose:
+            print('expanding set to include the complement...')
         ExpandedSetFlag = True
         return ExpandedSetFlag
 
 
     def Calculate(self):
-        """Method calculating the elements and weights, after the Initialize method was performed
-        
+        """Run the ECM selection loop.
+
         TL;DR
         -----
-        Method calculating the elements and weights, after the Initialize method was performed.
+        This updates selected points until the tolerance is met.
         """
         MaximumLengthZ = 0
         ExpandedSetFlag = False
@@ -188,7 +179,7 @@ class EmpiricalCubatureMethod():
                 indSORT = np.argmax(ObjFun)
                 i = self.y[indSORT]
             if k==1:
-                alpha = np.linalg.lstsq(self.G[:, [i]], self.b)[0]
+                alpha = np.linalg.lstsq(self.G[:, [i]], self.b, rcond=None)[0]
                 H = 1/(self.G[:,i] @ self.G[:,i].T)
             else:
                 H, alpha = self._UpdateWeightsInverse(self.G[:,self.z],H,self.G[:,i],alpha)
@@ -207,7 +198,8 @@ class EmpiricalCubatureMethod():
 
             # Step 4. Find possible negative weights
             if any(alpha < 0):
-                print("WARNING: NEGATIVE weight found")
+                if self.verbose:
+                    print("WARNING: NEGATIVE weight found")
                 indexes_neg_weight = np.where(alpha <= 0.)[0]
                 self.y = np.append(self.y, (self.z[indexes_neg_weight]).T)
                 self.z = np.delete(self.z, indexes_neg_weight)
@@ -234,7 +226,8 @@ class EmpiricalCubatureMethod():
 
             # STEP 7
             self.mPOS = np.size(self.z)
-            print(f'k = {k}, m = {np.size(self.z)}, error n(res)/n(b) (%) = {self.nerror*100},  Actual error % = {self.nerrorACTUAL*100} ')
+            if self.verbose:
+                print(f'k = {k}, m = {np.size(self.z)}, error n(res)/n(b) (%) = {self.nerror*100},  Actual error % = {self.nerrorACTUAL*100} ')
 
             if k == 1:
                 ERROR_GLO = np.array([self.nerrorACTUAL])
@@ -259,7 +252,8 @@ class EmpiricalCubatureMethod():
         else:
             self.w = alpha
 
-        print(f'Total number of iterations = {k}')
+        if self.verbose:
+            print(f'Total number of iterations = {k}')
 
 
         if missing_matplotlib == False and self.Plotting == True:
@@ -271,11 +265,11 @@ class EmpiricalCubatureMethod():
 
 
     def _UpdateWeightsInverse(self, A,Aast,a,xold):
-        """Method for the cheap update of weights (self.w), whenever a negative weight is found
-        
+        """Update the inverse system after adding one candidate.
+
         TL;DR
         -----
-        Method for the cheap update of weights (self.w), whenever a negative weight is found.
+        This avoids recomputing the least-squares inverse from scratch.
         """
         c = np.dot(A.T, a)
         d = np.dot(Aast, c).reshape(-1, 1)
@@ -293,11 +287,11 @@ class EmpiricalCubatureMethod():
 
 
     def _MultiUpdateInverseHermitian(self, invH, neg_indexes):
-        """Method for the cheap update of weights (self.w), whenever a negative weight is found
-        
+        """Remove several negative-weight candidates from the inverse system.
+
         TL;DR
         -----
-        Method for the cheap update of weights (self.w), whenever a negative weight is found.
+        This applies the inverse update for each rejected candidate.
         """
         neg_indexes = np.sort(neg_indexes)
         for i in range(np.size(neg_indexes)):
@@ -307,11 +301,11 @@ class EmpiricalCubatureMethod():
 
 
     def _UpdateInverseHermitian(self, invH, neg_index):
-        """Method for the cheap update of weights (self.w), whenever a negative weight is found
-        
+        """Remove one negative-weight candidate from the inverse system.
+
         TL;DR
         -----
-        Method for the cheap update of weights (self.w), whenever a negative weight is found.
+        This keeps the inverse matrix consistent after pruning.
         """
         if neg_index == np.shape(invH)[1]:
             aux = (invH[0:-1, -1] * invH[-1, 0:-1]) / invH(-1, -1)
@@ -321,9 +315,6 @@ class EmpiricalCubatureMethod():
             aux2 = np.vstack([aux1[0:neg_index, :], aux1[neg_index + 1:, :], aux1[neg_index, :]])
             invH_new = aux2[0:-1, 0:-1] - np.outer(aux2[0:-1, -1], aux2[-1, 0:-1]) / aux2[-1, -1]
         return invH_new
-
-
-
 
 
 

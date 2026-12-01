@@ -1,0 +1,25 @@
+# rom.rom_utils.latin_hypercube_train_test_split { #skrom.rom.rom_utils.latin_hypercube_train_test_split }
+
+```python
+rom.rom_utils.latin_hypercube_train_test_split(N_snap, train_percentage=0.8)
+```
+
+Create train/test masks by ordering indices from a Latin hypercube draw.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Create train/test masks by ordering indices from a Latin hypercube draw.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name             | Type   | Description                         | Default    |
+|------------------|--------|-------------------------------------|------------|
+| N_snap           | int    | Count of snapshots.                 | _required_ |
+| train_percentage | float  | Fraction assigned to the train set. | `0.8`      |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name       | Type                             | Description             |
+|------------|----------------------------------|-------------------------|
+| train_mask | (ndarray\[bool\], shape(N_snap)) | Mask for train indices. |
+| test_mask  | (ndarray\[bool\], shape(N_snap)) | Mask for test indices.  |

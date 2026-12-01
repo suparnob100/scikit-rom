@@ -1,0 +1,122 @@
+{
+ "title": "3D cantilever, two materials",
+ "category": "solid",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshHex",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0, 10, 81), np.linspace(0, 1, 9), np.linspace(0, 1, 9)"
+ },
+ "boundaries": [
+  {
+   "name": "left",
+   "expr": "np.isclose(x[0], 0)"
+  },
+  {
+   "name": "right",
+   "expr": "np.isclose(x[0], 10)"
+  }
+ ],
+ "domains": [
+  {
+   "name": "region_1",
+   "rule": "all_nodes",
+   "expr": "x[0] <= 5"
+  },
+  {
+   "name": "region_2",
+   "rule": "complement",
+   "expr": "region_1"
+  }
+ ],
+ "element": {
+  "name": "ElementHex1",
+  "vector": true
+ },
+ "parameters": [
+  {
+   "name": "E",
+   "low": 2,
+   "high": 10
+  },
+  {
+   "name": "nu",
+   "low": 0.2,
+   "high": 0.4
+  }
+ ],
+ "definitions": "from skfem.models.elasticity import lame_parameters",
+ "equation": {
+  "type": "linear",
+  "terms": [
+   {
+    "id": "Klam_1",
+    "form": "bilinear",
+    "integrand": "trace(sym_grad(u)) * trace(sym_grad(v))",
+    "on": "domain:region_1",
+    "coef": "50 * lame_parameters(E, nu)[0]"
+   },
+   {
+    "id": "Kmu_1",
+    "form": "bilinear",
+    "integrand": "2.0 * ddot(sym_grad(u), sym_grad(v))",
+    "on": "domain:region_1",
+    "coef": "50 * lame_parameters(E, nu)[1]"
+   },
+   {
+    "id": "Klam_2",
+    "form": "bilinear",
+    "integrand": "trace(sym_grad(u)) * trace(sym_grad(v))",
+    "on": "domain:region_2",
+    "coef": "lame_parameters(E, nu)[0]"
+   },
+   {
+    "id": "Kmu_2",
+    "form": "bilinear",
+    "integrand": "2.0 * ddot(sym_grad(u), sym_grad(v))",
+    "on": "domain:region_2",
+    "coef": "lame_parameters(E, nu)[1]"
+   },
+   {
+    "id": "traction",
+    "form": "linear",
+    "integrand": "-1e-2 * v[1]",
+    "on": "boundary:right",
+    "coef": "1.0"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "left",
+    "value": "0.0"
+   }
+  ]
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 0.0001
+ },
+ "run": {
+  "n_snapshots": 32
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 32
+  },
+  "basis": {
+   "tolerance": 0.0001
+  }
+ },
+ "name": "elasticity_3d",
+ "_uploads": [],
+ "_expected": {
+  "modes": 4,
+  "rom.relative_L2_error": 8.5077e-07,
+  "rom.L2_error": 3.2436e-05,
+  "source": "notebook"
+ },
+ "_slow": true,
+ "sampling": {
+  "design": "separate"
+ }
+}

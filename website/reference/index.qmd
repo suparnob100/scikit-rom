@@ -1,0 +1,188 @@
+# API reference {.doc .doc-index}
+
+## Reduced bases
+
+POD and SVD mode selection (`skrom.utils.reduced_basis`).
+
+| | |
+| --- | --- |
+| [utils.reduced_basis.svd.svd_mode_selector](utils.reduced_basis.svd.svd_mode_selector.qmd#skrom.utils.reduced_basis.svd.svd_mode_selector) | Select modes using a relative reconstruction-error tolerance. |
+| [utils.reduced_basis.svd.svd_mode_selector_var](utils.reduced_basis.svd.svd_mode_selector_var.qmd#skrom.utils.reduced_basis.svd.svd_mode_selector_var) | Select modes using an uncaptured-variance tolerance. |
+| [utils.reduced_basis.svd.svd_tolerance_explorer](utils.reduced_basis.svd.svd_tolerance_explorer.qmd#skrom.utils.reduced_basis.svd.svd_tolerance_explorer) | Interactively explore POD rank versus reconstruction tolerance. |
+| [utils.reduced_basis.pod.pod](utils.reduced_basis.pod.pod.qmd#skrom.utils.reduced_basis.pod.pod) | Dispatch to a POD variant by name; returns ``(n_modes, U, singular_values)``. |
+| [utils.reduced_basis.pod.weighted_pod](utils.reduced_basis.pod.weighted_pod.qmd#skrom.utils.reduced_basis.pod.weighted_pod) | POD in the inner product ``<u, v> = u^T M v``. |
+| [utils.reduced_basis.pod.fem_inner_product](utils.reduced_basis.pod.fem_inner_product.qmd#skrom.utils.reduced_basis.pod.fem_inner_product) | Gram matrix of a finite-element space, assembled with scikit-fem. |
+| [utils.reduced_basis.pod.randomized_pod](utils.reduced_basis.pod.randomized_pod.qmd#skrom.utils.reduced_basis.pod.randomized_pod) | Randomized SVD of the snapshot matrix (Halko, Martinsson and Tropp). |
+| [utils.reduced_basis.pod.incremental_pod](utils.reduced_basis.pod.incremental_pod.qmd#skrom.utils.reduced_basis.pod.incremental_pod) | Run ``IncrementalPOD`` over the rows of ``data``. |
+| [utils.reduced_basis.pod.IncrementalPOD](utils.reduced_basis.pod.IncrementalPOD.qmd#skrom.utils.reduced_basis.pod.IncrementalPOD) | Brand's incremental SVD, one snapshot at a time. |
+| [utils.reduced_basis.pod.hierarchical_pod](utils.reduced_basis.pod.hierarchical_pod.qmd#skrom.utils.reduced_basis.pod.hierarchical_pod) | Two-level POD for transient snapshots ``(n_params, n_times, n_dofs)``. |
+
+## Reduced forms and solvers
+
+Galerkin projection of scikit-fem forms and ROM solvers (`skrom.rom`).
+
+| | |
+| --- | --- |
+| [rom.bilinear_form_rom.BilinearFormROM](rom.bilinear_form_rom.BilinearFormROM.qmd#skrom.rom.bilinear_form_rom.BilinearFormROM) | Project element bilinear-form contributions onto reduced bases. |
+| [rom.linear_form_rom.LinearFormROM](rom.linear_form_rom.LinearFormROM.qmd#skrom.rom.linear_form_rom.LinearFormROM) | Project element linear-form contributions onto a reduced basis. |
+| [rom.nonlinear_form_rom.NonlinearFormROM](rom.nonlinear_form_rom.NonlinearFormROM.qmd#skrom.rom.nonlinear_form_rom.NonlinearFormROM) | Extract quadrature-resolved reduced residual contributions. |
+| [rom.linear_part.split_forms](rom.linear_part.split_forms.qmd#skrom.rom.linear_part.split_forms) | Return ``(R_nonlinear, J_nonlinear, R_rest, J_rest)``; all None when no nonlinear part is given. |
+| [rom.linear_part.linear_rest_operator](rom.linear_part.linear_rest_operator.qmd#skrom.rom.linear_part.linear_rest_operator) | Operator ``K`` of a rest residual that is affine in the state, the same in every case. |
+| [rom.linear_part.linear_rest_columns](rom.linear_part.linear_rest_columns.qmd#skrom.rom.linear_part.linear_rest_columns) | Projected columns of the affine map ``x -> fn(base + x, *case) - fn(base, *case)``. |
+| [rom.linear_part.stack_row_compressed](rom.linear_part.stack_row_compressed.qmd#skrom.rom.linear_part.stack_row_compressed) | Stack training blocks (rows: snapshot x reduced mode) with lossless row compression. |
+| [rom.rom_utils.reconstruct_solution](rom.rom_utils.reconstruct_solution.qmd#skrom.rom.rom_utils.reconstruct_solution) | Map reduced coordinates to full coordinates and add a reference field. |
+| [rom.rom_utils.update_basis](rom.rom_utils.update_basis.qmd#skrom.rom.rom_utils.update_basis) | Update a basis by deflating snapshots and appending modes from an SVD. |
+| [rom.rom_utils.solve_rom_newton](rom.rom_utils.solve_rom_newton.qmd#skrom.rom.rom_utils.solve_rom_newton) | Solve a reduced or hyper-reduced nonlinear system with Newton's method. |
+| [rom.rom_utils.solve_linear](rom.rom_utils.solve_linear.qmd#skrom.rom.rom_utils.solve_linear) | Solve A x = b with a chosen backend. |
+| [rom.rom_utils.collect_residuals](rom.rom_utils.collect_residuals.qmd#skrom.rom.rom_utils.collect_residuals) | Evaluate and store residual samples used in hyperreduction training. |
+| [rom.rom_utils.collect_residuals_ecm](rom.rom_utils.collect_residuals_ecm.qmd#skrom.rom.rom_utils.collect_residuals_ecm) | Evaluate and store ECM residual samples at the element–Gauss-point level. |
+| [rom.rom_utils.collect_residuals_t](rom.rom_utils.collect_residuals_t.qmd#skrom.rom.rom_utils.collect_residuals_t) | Evaluate residual samples for a set of snapshot groups. |
+| [rom.rom_utils.train_test_split](rom.rom_utils.train_test_split.qmd#skrom.rom.rom_utils.train_test_split) | Create boolean masks that split snapshot indices into train and test sets. |
+| [rom.rom_utils.latin_hypercube_train_test_split](rom.rom_utils.latin_hypercube_train_test_split.qmd#skrom.rom.rom_utils.latin_hypercube_train_test_split) | Create train/test masks by ordering indices from a Latin hypercube draw. |
+| [rom.rom_utils.sobol_train_test_split](rom.rom_utils.sobol_train_test_split.qmd#skrom.rom.rom_utils.sobol_train_test_split) | Create train/test masks by ordering indices from a Sobol draw. |
+| [rom.rom_utils.generate_sobol](rom.rom_utils.generate_sobol.qmd#skrom.rom.rom_utils.generate_sobol) | Generate Sobol samples and scale them to bounds. |
+| [rom.rom_utils.generate_lhs](rom.rom_utils.generate_lhs.qmd#skrom.rom.rom_utils.generate_lhs) | Generate Latin hypercube samples and scale them to bounds. |
+| [rom.rom_utils.generate_gaussian_samples](rom.rom_utils.generate_gaussian_samples.qmd#skrom.rom.rom_utils.generate_gaussian_samples) | Generate samples from normal draws based on bounds. |
+| [rom.rom_utils.cache_rom_result](rom.rom_utils.cache_rom_result.qmd#skrom.rom.rom_utils.cache_rom_result) | Store one completed ROM result without retaining mutable aliases. |
+
+## Problem classes
+
+The `Problem` base class, simulation drivers and ROM mixins.
+
+| | |
+| --- | --- |
+| [problem_classes.masterclass.Problem](problem_classes.masterclass.Problem.qmd#skrom.problem_classes.masterclass.Problem) | Interface for parameterized problems used by the ROM workflow. |
+| [problem_classes.masterclass.register_problem](problem_classes.masterclass.register_problem.qmd#skrom.problem_classes.masterclass.register_problem) | Register a problem class under a string key. |
+| [problem_classes.masterclass.get_problem](problem_classes.masterclass.get_problem.qmd#skrom.problem_classes.masterclass.get_problem) | Instantiate a registered problem class. |
+| [problem_classes.masterclass.fom_simulation](problem_classes.masterclass.fom_simulation.qmd#skrom.problem_classes.masterclass.fom_simulation) | Offline snapshot generation workflow. |
+| [problem_classes.masterclass.rom_simulation](problem_classes.masterclass.rom_simulation.qmd#skrom.problem_classes.masterclass.rom_simulation) | Online ROM evaluation workflow. |
+| [rom.problem_mixins.dirichlet_split](rom.problem_mixins.dirichlet_split.qmd#skrom.rom.problem_mixins.dirichlet_split) | Reduced coordinates seen from the Dirichlet dofs. |
+| [rom.problem_mixins.LiftedGalerkinROM](rom.problem_mixins.LiftedGalerkinROM.qmd#skrom.rom.problem_mixins.LiftedGalerkinROM) | Stationary nonlinear Galerkin ROM with Dirichlet lifting (see the module docstring for the hooks). |
+| [rom.problem_mixins.SampledResidualHyperROM](rom.problem_mixins.SampledResidualHyperROM.qmd#skrom.rom.problem_mixins.SampledResidualHyperROM) | Stationary ECSW / ECM on the (nonlinear part of the) residual, DEIM on a separate term (see the module |
+| [rom.problem_mixins.EnergyECMHyperROM](rom.problem_mixins.EnergyECMHyperROM.qmd#skrom.rom.problem_mixins.EnergyECMHyperROM) | Stationary ECM on an energy form (see the module docstring for the hooks). |
+| [rom.problem_mixins.StepResidualHyperROM](rom.problem_mixins.StepResidualHyperROM.qmd#skrom.rom.problem_mixins.StepResidualHyperROM) | First-order time stepping: ECSW / ECM on the step residual R(u_n; u_(n-1), mu, t_n), or on its nonlinear |
+| [rom.problem_mixins.SecondOrderHyperROM](rom.problem_mixins.SecondOrderHyperROM.qmd#skrom.rom.problem_mixins.SecondOrderHyperROM) | Second-order dynamics (generalized-alpha): ECSW / ECM on the static residual r, or on its nonlinear part with |
+
+## Hyper-reduction
+
+Common interface for DEIM, GNAT, ECSW and ECM.
+
+| | |
+| --- | --- |
+| [rom.hyperreduction.train_hyperreduction](rom.hyperreduction.train_hyperreduction.qmd#skrom.rom.hyperreduction.train_hyperreduction) | Train DEIM/S-OPT, GNAT, ECSW, or ECM and return one artifact. |
+| [rom.hyperreduction.HyperReductionData](rom.hyperreduction.HyperReductionData.qmd#skrom.rom.hyperreduction.HyperReductionData) | Portable offline result consumed by the online hyper-ROM workflow. |
+| [rom.hyperreduction.HyperReductionMethod](rom.hyperreduction.HyperReductionMethod.qmd#skrom.rom.hyperreduction.HyperReductionMethod) | Supported hyper-reduction algorithms. |
+| [rom.hyperreduction.collect_hyperreduction_snapshots](rom.hyperreduction.collect_hyperreduction_snapshots.qmd#skrom.rom.hyperreduction.collect_hyperreduction_snapshots) | Collect element or quadrature snapshots at the granularity a method uses. |
+| [rom.hyperreduction.create_hyperreduced_linear_form](rom.hyperreduction.create_hyperreduced_linear_form.qmd#skrom.rom.hyperreduction.create_hyperreduced_linear_form) | Construct a linear hyper-reduced form from a common artifact. |
+| [rom.hyperreduction.create_hyperreduced_bilinear_form](rom.hyperreduction.create_hyperreduced_bilinear_form.qmd#skrom.rom.hyperreduction.create_hyperreduced_bilinear_form) | Construct a bilinear hyper-reduced form from a common artifact. |
+| [rom.hyperreduction.create_hyperreduced_nonlinear_form](rom.hyperreduction.create_hyperreduced_nonlinear_form.qmd#skrom.rom.hyperreduction.create_hyperreduced_nonlinear_form) | Construct an ECM-weighted reduced ``NonlinearForm``. |
+| [rom.hyperreduction.normalize_hyperreduction_method](rom.hyperreduction.normalize_hyperreduction_method.qmd#skrom.rom.hyperreduction.normalize_hyperreduction_method) | Return a canonical hyper-reduction method identifier. |
+| [rom.hyperreduction.require_hyperreduction_data](rom.hyperreduction.require_hyperreduction_data.qmd#skrom.rom.hyperreduction.require_hyperreduction_data) | Validate the common artifact at public API boundaries. |
+
+## DEIM / S-OPT
+
+| | |
+| --- | --- |
+| [rom.deim.deim.deim](rom.deim.deim.deim.qmd#skrom.rom.deim.deim.deim) | Train a DEIM/gappy-POD operator from nonlinear snapshots. |
+| [rom.deim.bilinear_form_hyperrom_deim.BilinearFormHYPERROM_deim](rom.deim.bilinear_form_hyperrom_deim.BilinearFormHYPERROM_deim.qmd#skrom.rom.deim.bilinear_form_hyperrom_deim.BilinearFormHYPERROM_deim) | DEIM-based hyperreduced bilinear form for efficient ROM assembly. |
+| [rom.deim.linear_form_hyperrom_deim.LinearFormHYPERROM_deim](rom.deim.linear_form_hyperrom_deim.LinearFormHYPERROM_deim.qmd#skrom.rom.deim.linear_form_hyperrom_deim.LinearFormHYPERROM_deim) | DEIM-based hyperreduced linear form for efficient ROM load vector assembly. |
+
+## GNAT
+
+| | |
+| --- | --- |
+| [rom.gnat.gnat.GNAT](rom.gnat.gnat.GNAT.qmd#skrom.rom.gnat.gnat.GNAT) | Train the gappy-POD operators used by GNAT. |
+| [rom.gnat.gnat.solve_gnat_step](rom.gnat.gnat.solve_gnat_step.qmd#skrom.rom.gnat.gnat.solve_gnat_step) | Solve the sampled least-squares problem for one GNAT update. |
+| [rom.gnat.gnat.collect_gnat_snapshots](rom.gnat.gnat.collect_gnat_snapshots.qmd#skrom.rom.gnat.gnat.collect_gnat_snapshots) | Validate and stack residual vectors from nonlinear iterations. |
+| [rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat](rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat.qmd#skrom.rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat) | Assemble sampled Jacobian rows and map them to GNAT coordinates. |
+| [rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat](rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat.qmd#skrom.rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat) | Assemble sampled residual rows and map them to GNAT coordinates. |
+
+## ECSW
+
+| | |
+| --- | --- |
+| [rom.ecsw.hyperreduce.hyperreduce](rom.ecsw.hyperreduce.hyperreduce.qmd#skrom.rom.ecsw.hyperreduce.hyperreduce) | Perform hyper-reduction via randomized SVD followed by a bounded NNLS solve. |
+| [rom.ecsw.custom_nnls.NNLSSolver](rom.ecsw.custom_nnls.NNLSSolver.qmd#skrom.rom.ecsw.custom_nnls.NNLSSolver) | Sequential bounded NNLS (non-negative least squares) solver. |
+| [rom.ecsw.bilinear_form_hyperrom_ecsw.BilinearFormHYPERROM_ecsw](rom.ecsw.bilinear_form_hyperrom_ecsw.BilinearFormHYPERROM_ecsw.qmd#skrom.rom.ecsw.bilinear_form_hyperrom_ecsw.BilinearFormHYPERROM_ecsw) | ECSW-based hyperreduced bilinear form with element clustering for efficient assembly. |
+| [rom.ecsw.linear_form_hyperrom_ecsw.LinearFormHYPERROM_ecsw](rom.ecsw.linear_form_hyperrom_ecsw.LinearFormHYPERROM_ecsw.qmd#skrom.rom.ecsw.linear_form_hyperrom_ecsw.LinearFormHYPERROM_ecsw) | Reduced-order linear form for hyper-reduction of load vectors. |
+
+## ECM
+
+| | |
+| --- | --- |
+| [rom.ecm.train_ecm.ECM](rom.ecm.train_ecm.ECM.qmd#skrom.rom.ecm.train_ecm.ECM) | ECM adapted to scikit-rom. |
+| [rom.ecm.train_ecm.ECM_from_skrom](rom.ecm.train_ecm.ECM_from_skrom.qmd#skrom.rom.ecm.train_ecm.ECM_from_skrom) | End-to-end ECM wrapper for the scikit-rom notebook structure. |
+| [rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod](rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.qmd#skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod) | Select ECM points and weights for a hyper-reduced model. |
+| [rom.ecm.helpers.dense_ecm_weights](rom.ecm.helpers.dense_ecm_weights.qmd#skrom.rom.ecm.helpers.dense_ecm_weights) | Build a dense ECM-weight array of shape ``(n_elements, n_gauss_points)``. |
+| [rom.ecm.helpers.flat_to_element_gauss_weights](rom.ecm.helpers.flat_to_element_gauss_weights.qmd#skrom.rom.ecm.helpers.flat_to_element_gauss_weights) | Convert flat ECM-selected Gauss-point data to a dense element/Gauss array. |
+| [rom.ecm.helpers.active_ecm_elements](rom.ecm.helpers.active_ecm_elements.qmd#skrom.rom.ecm.helpers.active_ecm_elements) | Return element indices whose ECM weight row has at least one active Gauss point. |
+| [rom.ecm.bilinear_form_hyperrom_ecm.BilinearFormHYPERROM_ecm](rom.ecm.bilinear_form_hyperrom_ecm.BilinearFormHYPERROM_ecm.qmd#skrom.rom.ecm.bilinear_form_hyperrom_ecm.BilinearFormHYPERROM_ecm) | Hyperreduced bilinear form assembled from ECM-selected Gauss points. |
+| [rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm](rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm.qmd#skrom.rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm) | Hyperreduced linear form assembled from ECM-selected Gauss points. |
+| [rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm](rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm.qmd#skrom.rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm) | ECM-weighted nonlinear residual and consistent tangent assembly. |
+| [workflow.boundary_cubature.BoundaryCubature](workflow.boundary_cubature.BoundaryCubature.qmd#skrom.workflow.boundary_cubature.BoundaryCubature) | Sample a scalar nonlinear boundary law and project all other terms exactly. |
+| [workflow.boundary_cubature.facet_probes](workflow.boundary_cubature.facet_probes.qmd#skrom.workflow.boundary_cubature.facet_probes) | Sparse evaluation at the quadrature points of a scalar facet basis, in dx order. |
+
+## Error metrics
+
+Accuracy metrics and reports.
+
+| | |
+| --- | --- |
+| [rom.rom_error_est.compute_rom_error_metrics_flat](rom.rom_error_est.compute_rom_error_metrics_flat.qmd#skrom.rom.rom_error_est.compute_rom_error_metrics_flat) | Accuracy metrics of ROM predictions against the full model, one row (or block) per sample. |
+| [rom.rom_error_est.generate_rom_error_report](rom.rom_error_est.generate_rom_error_report.qmd#skrom.rom.rom_error_est.generate_rom_error_report) | Print a concise ROM accuracy report. |
+| [rom.rom_error_est.plot_rom_error_diagnostics_flat](rom.rom_error_est.plot_rom_error_diagnostics_flat.qmd#skrom.rom.rom_error_est.plot_rom_error_diagnostics_flat) | Create flat ROM diagnostic figures and return them by name. |
+| [rom.rom_error_est_t.compute_rom_error_metrics_flat](rom.rom_error_est_t.compute_rom_error_metrics_flat.qmd#skrom.rom.rom_error_est_t.compute_rom_error_metrics_flat) | Compute various error metrics between full-order and ROM reconstructions. |
+| [rom.rom_error_est_t.generate_rom_error_report](rom.rom_error_est_t.generate_rom_error_report.qmd#skrom.rom.rom_error_est_t.generate_rom_error_report) | Print a structured summary of ROM error metrics. |
+| [rom.rom_error_est_t.plot_rom_param_diagnostics_t](rom.rom_error_est_t.plot_rom_param_diagnostics_t.qmd#skrom.rom.rom_error_est_t.plot_rom_param_diagnostics_t) | u, u_rom: (p, t, dof) |
+
+## Workflow: sampling and selection
+
+Splits, basis-size selection, greedy sampling and energy closure (`skrom.workflow`).
+
+| | |
+| --- | --- |
+| [workflow.splits.train_val_test_split](workflow.splits.train_val_test_split.qmd#skrom.workflow.splits.train_val_test_split) | Split parameter samples into train, validation and test masks. |
+| [workflow.splits.Split](workflow.splits.Split.qmd#skrom.workflow.splits.Split) | Three disjoint boolean masks over the same parameter list. |
+| [workflow.splits.split_from_masks](workflow.splits.split_from_masks.qmd#skrom.workflow.splits.split_from_masks) | Carve a validation set out of an existing two-way split. |
+| [workflow.splits.kfold_masks](workflow.splits.kfold_masks.qmd#skrom.workflow.splits.kfold_masks) | Yield ``(train, val)`` mask pairs for k-fold cross-validation. |
+| [workflow.selection.projection_errors](workflow.selection.projection_errors.qmd#skrom.workflow.selection.projection_errors) | Relative projection error (percent) of each sample onto ``span(V)``. |
+| [workflow.selection.mode_convergence](workflow.selection.mode_convergence.qmd#skrom.workflow.selection.mode_convergence) | Projection error against basis size, on training and validation samples. |
+| [workflow.selection.rom_validation_curve](workflow.selection.rom_validation_curve.qmd#skrom.workflow.selection.rom_validation_curve) | Run the problem's own ROM on the validation set for each basis size. |
+| [workflow.selection.select_modes](workflow.selection.select_modes.qmd#skrom.workflow.selection.select_modes) | Pick a basis size from a ``ModeCurve``. |
+| [workflow.selection.learning_curve](workflow.selection.learning_curve.qmd#skrom.workflow.selection.learning_curve) | Validation projection error as the training set grows. |
+| [workflow.selection.ModeCurve](workflow.selection.ModeCurve.qmd#skrom.workflow.selection.ModeCurve) | Error against basis size for training and validation samples. |
+| [workflow.residual_greedy.residual_greedy](workflow.residual_greedy.residual_greedy.qmd#skrom.workflow.residual_greedy.residual_greedy) | Build a reduced basis by residual-based (POD-)greedy sampling. |
+| [workflow.residual_greedy.ResidualGreedyResult](workflow.residual_greedy.ResidualGreedyResult.qmd#skrom.workflow.residual_greedy.ResidualGreedyResult) |  |
+| [workflow.greedy.greedy_sampling](workflow.greedy.greedy_sampling.qmd#skrom.workflow.greedy.greedy_sampling) | Build a basis by weak-greedy sampling over ``candidates``. |
+| [workflow.greedy.GreedyResult](workflow.greedy.GreedyResult.qmd#skrom.workflow.greedy.GreedyResult) |  |
+| [workflow.energy_closure.energy_closure](workflow.energy_closure.energy_closure.qmd#skrom.workflow.energy_closure.energy_closure) | Energy dissipated and work input on the first ``P`` POD modes, for ``P = 1 .. p_max``. |
+| [workflow.energy_closure.EnergyClosure](workflow.energy_closure.EnergyClosure.qmd#skrom.workflow.energy_closure.EnergyClosure) | Budget terms on the first ``P`` modes (entry ``P - 1``). |
+| [workflow.energy_closure.velocity_from_displacement](workflow.energy_closure.velocity_from_displacement.qmd#skrom.workflow.energy_closure.velocity_from_displacement) | Velocity histories from displacement histories by second-order finite differences in time. |
+
+## Workflow: online use
+
+| | |
+| --- | --- |
+| [workflow.online.RomQuery](workflow.online.RomQuery.qmd#skrom.workflow.online.RomQuery) | Run the problem's ``rom_solver`` and ``fom_solver`` at arbitrary points. |
+| [workflow.online.ParameterDomain](workflow.online.ParameterDomain.qmd#skrom.workflow.online.ParameterDomain) | The sampled parameter box, from ``param_range`` saved in ``ROM_data``. |
+| [workflow.online.ResidualIndicator](workflow.online.ResidualIndicator.qmd#skrom.workflow.online.ResidualIndicator) | Residual of the full-order linear system at a ROM solution. |
+| [workflow.online.stability_constant](workflow.online.stability_constant.qmd#skrom.workflow.online.stability_constant) | Smallest singular value of ``K`` (restricted to ``free_dofs``). |
+| [workflow.online.hierarchical_indicator](workflow.online.hierarchical_indicator.qmd#skrom.workflow.online.hierarchical_indicator) | Relative difference (percent) between ROM solutions on nested bases. |
+
+## Workflow: experiments, hooks, export
+
+| | |
+| --- | --- |
+| [workflow.experiments.ExperimentLog](workflow.experiments.ExperimentLog.qmd#skrom.workflow.experiments.ExperimentLog) | Append-only run log, one JSON object per line. |
+| [workflow.experiments.RomSearch](workflow.experiments.RomSearch.qmd#skrom.workflow.experiments.RomSearch) | Grid search over ROM settings, scored on validation data. |
+| [workflow.experiments.compare_results](workflow.experiments.compare_results.qmd#skrom.workflow.experiments.compare_results) | Rank results stored by ``cache_rom_result``. |
+| [workflow.experiments.evaluate_metrics](workflow.experiments.evaluate_metrics.qmd#skrom.workflow.experiments.evaluate_metrics) | Return ``base`` (for example ``compute_rom_error_metrics_flat``) plus registered metrics. |
+| [workflow.experiments.export_report](workflow.experiments.export_report.qmd#skrom.workflow.experiments.export_report) | Write metrics to ``.html``, ``.csv``, ``.json`` or ``.md`` (by suffix). |
+| [workflow.experiments.flatten_metrics](workflow.experiments.flatten_metrics.qmd#skrom.workflow.experiments.flatten_metrics) | Scalar rows ``(name, value)`` from a metrics dict. |
+| [workflow.experiments.format_table](workflow.experiments.format_table.qmd#skrom.workflow.experiments.format_table) | Plain-text table for printing in a notebook or terminal. |
+| [workflow.experiments.register_metric](workflow.experiments.register_metric.qmd#skrom.workflow.experiments.register_metric) | Register ``func(u, u_rom) -> float`` as a derived metric (decorator-friendly). |
+| [workflow.experiments.unregister_metric](workflow.experiments.unregister_metric.qmd#skrom.workflow.experiments.unregister_metric) |  |
+| [workflow.hooks.HookRegistry](workflow.hooks.HookRegistry.qmd#skrom.workflow.hooks.HookRegistry) | Ordered hooks per stage. |
+| [workflow.hooks.Hook](workflow.hooks.Hook.qmd#skrom.workflow.hooks.Hook) |  |
+| [workflow.notebook_export.rom_workflow_cells](workflow.notebook_export.rom_workflow_cells.qmd#skrom.workflow.notebook_export.rom_workflow_cells) | Cells for: load or generate snapshots, split, POD, choose modes on |
+| [workflow.notebook_export.write_notebook](workflow.notebook_export.write_notebook.qmd#skrom.workflow.notebook_export.write_notebook) |  |

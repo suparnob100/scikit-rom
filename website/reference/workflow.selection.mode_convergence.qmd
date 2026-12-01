@@ -1,0 +1,25 @@
+# workflow.selection.mode_convergence { #skrom.workflow.selection.mode_convergence }
+
+```python
+workflow.selection.mode_convergence(
+    U,
+    train_samples,
+    val_samples,
+    ref=None,
+    candidates=None,
+    weight=None,
+)
+```
+
+Projection error against basis size, on training and validation samples.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name          | Type                      | Description                                                                    | Default    |
+|---------------|---------------------------|--------------------------------------------------------------------------------|------------|
+| U             | (ndarray, shape(ndof, r)) | POD modes, for example from ``svd_mode_selector``.                             | _required_ |
+| train_samples | array_like                | Snapshots, flat ``(n, ndof)`` or transient ``(n, nt, ndof)``.                  | _required_ |
+| val_samples   | array_like                | Snapshots, flat ``(n, ndof)`` or transient ``(n, nt, ndof)``.                  | _required_ |
+| ref           | ndarray                   | Centering reference (``train_ref``).                                           | `None`     |
+| candidates    | iterable of int           | Mode counts to test. Defaults to about 20 log-spaced values.                   | `None`     |
+| weight        | sparse matrix             | Inner-product matrix the modes are orthonormal in (see ``projection_errors``). | `None`     |

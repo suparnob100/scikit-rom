@@ -1,0 +1,44 @@
+# rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm { #skrom.rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm }
+
+```python
+rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm(
+    form,
+    gauss_weight,
+    basis,
+    reduced_basis,
+    *,
+    free_dofs=None,
+    dtype=np.float64,
+)
+```
+
+ECM-weighted nonlinear residual and consistent tangent assembly.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [assemble](#skrom.rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm.assemble) | Return the ECM-reduced tangent and residual. |
+| [residual](#skrom.rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm.residual) | Return only the ECM-reduced residual. |
+
+### assemble { #skrom.rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm.assemble }
+
+```python
+rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm.assemble(
+    x,
+    **kwargs,
+)
+```
+
+Return the ECM-reduced tangent and residual.
+
+### residual { #skrom.rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm.residual }
+
+```python
+rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm.residual(
+    x,
+    **kwargs,
+)
+```
+
+Return only the ECM-reduced residual.

@@ -1,0 +1,81 @@
+# rom.gnat.gnat.GNAT { #skrom.rom.gnat.gnat.GNAT }
+
+```python
+rom.gnat.gnat.GNAT(
+    sampling_space,
+    residual_snapshots,
+    *,
+    tol=1e-06,
+    n_modes=None,
+    n_samples=None,
+    oversampling=0,
+    free_dofs=None,
+    normalize_snapshots=False,
+    verbose=False,
+)
+```
+
+Train the gappy-POD operators used by GNAT.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name                | Type                                  | Description                                                                                                                                                                       | Default    |
+|---------------------|---------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| sampling_space      | skfem Basis or mesh-like object       | Space used to map sampled DOFs to finite elements.                                                                                                                                | _required_ |
+| residual_snapshots  | (ndarray, shape(n_snapshots, n_dofs)) | Residuals collected at nonlinear iterations.                                                                                                                                      | _required_ |
+| tol                 | float                                 | Relative POD reconstruction-error tolerance.                                                                                                                                      | `1e-6`     |
+| n_modes             | int                                   | Explicit residual-basis size.  Overrides ``tol`` when supplied.                                                                                                                   | `None`     |
+| n_samples           | int                                   | Number of sampled residual rows.  It must be at least the largest residual/Jacobian basis dimension.  By default it is the number of working basis vectors plus ``oversampling``. | `None`     |
+| oversampling        | int                                   | Extra sampled rows used when ``n_samples`` is omitted.                                                                                                                            | `0`        |
+| free_dofs           | ndarray                               | Global indices represented by snapshot columns for compact free-DOF storage.                                                                                                      | `None`     |
+| normalize_snapshots | bool                                  | Normalize every numerically nonzero snapshot before computing its POD basis.                                                                                                      | `False`    |
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [approximate_jacobian_action](#skrom.rom.gnat.gnat.GNAT.approximate_jacobian_action) | Map sampled Jacobian actions into residual-basis coordinates. |
+| [approximate_residual](#skrom.rom.gnat.gnat.GNAT.approximate_residual) | Return residual POD coefficients from sampled residual entries. |
+| [fit](#skrom.rom.gnat.gnat.GNAT.fit) | Compute POD bases, sample rows, sample mesh, and gappy operators. |
+| [gauss_newton_step](#skrom.rom.gnat.gnat.GNAT.gauss_newton_step) | Compute one GNAT Gauss--Newton update from sampled quantities. |
+
+### approximate_jacobian_action { #skrom.rom.gnat.gnat.GNAT.approximate_jacobian_action }
+
+```python
+rom.gnat.gnat.GNAT.approximate_jacobian_action(sampled_jacobian_action)
+```
+
+Map sampled Jacobian actions into residual-basis coordinates.
+
+### approximate_residual { #skrom.rom.gnat.gnat.GNAT.approximate_residual }
+
+```python
+rom.gnat.gnat.GNAT.approximate_residual(sampled_residual)
+```
+
+Return residual POD coefficients from sampled residual entries.
+
+### fit { #skrom.rom.gnat.gnat.GNAT.fit }
+
+```python
+rom.gnat.gnat.GNAT.fit()
+```
+
+Compute POD bases, sample rows, sample mesh, and gappy operators.
+
+### gauss_newton_step { #skrom.rom.gnat.gnat.GNAT.gauss_newton_step }
+
+```python
+rom.gnat.gnat.GNAT.gauss_newton_step(
+    sampled_residual,
+    sampled_jacobian_action,
+    *,
+    rcond=None,
+)
+```
+
+Compute one GNAT Gauss--Newton update from sampled quantities.
+
+The residual and the Jacobian action share one gappy operator
+(``jacobian_gappy_operator`` is ``residual_gappy_operator``).
+``rcond`` is passed to the least-squares solve.

@@ -1,0 +1,11 @@
+# rom.hyperreduction.HyperReductionMethod { #skrom.rom.hyperreduction.HyperReductionMethod }
+
+```python
+rom.hyperreduction.HyperReductionMethod()
+```
+
+Supported hyper-reduction algorithms.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Supported hyper-reduction algorithms.

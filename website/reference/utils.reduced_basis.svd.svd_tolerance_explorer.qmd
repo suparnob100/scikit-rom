@@ -1,0 +1,17 @@
+# utils.reduced_basis.svd.svd_tolerance_explorer { #skrom.utils.reduced_basis.svd.svd_tolerance_explorer }
+
+```python
+utils.reduced_basis.svd.svd_tolerance_explorer(
+    singular_values,
+    tolerance=0.001,
+    *,
+    display_widget=False,
+)
+```
+
+Interactively explore POD rank versus reconstruction tolerance.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Move a logarithmic tolerance slider to update the error threshold and
+selected POD rank without recomputing the SVD.

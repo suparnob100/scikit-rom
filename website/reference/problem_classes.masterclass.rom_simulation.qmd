@@ -1,0 +1,241 @@
+# problem_classes.masterclass.rom_simulation { #skrom.problem_classes.masterclass.rom_simulation }
+
+```python
+problem_classes.masterclass.rom_simulation(
+    train_ref=None,
+    test_ref=None,
+    fos_solutions=None,
+    train_mask=None,
+    test_mask=None,
+    V_sel=None,
+    n_sel=None,
+    N_rom_snap=None,
+)
+```
+
+Online ROM evaluation workflow.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Online ROM evaluation workflow.
+
+## Notes {.doc-section .doc-section-notes}
+
+The workflow:
+- loads ROM_data outputs from disk
+- selects test parameters and reference full-order solutions
+- runs ROM solvers and reconstructs full fields
+- computes relative error and time ratio metrics
+- supports hyper-reduced solvers based on DEIM/S-OPT, GNAT, ECSW, and ECM
+
+## Attributes {.doc-section .doc-section-attributes}
+
+| Name            | Type          | Description                                             |
+|-----------------|---------------|---------------------------------------------------------|
+| V_sel           | ndarray       | Basis matrix used for reconstruction.                   |
+| n_sel           | int           | Mode count used by the ROM.                             |
+| param_list_test | array_like    | Test parameter samples.                                 |
+| rom_error       | list of float | Relative error values in percent for each test case.    |
+| speed_up        | list of float | Time ratios computed as (full-order time) / (ROM time). |
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [run_hyper_rom_simulation](#skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation) | Run any supported hyper-ROM from a common offline artifact. |
+| [run_hyper_rom_simulation_deim](#skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_deim) | Run DEIM hyper-ROM evaluation. |
+| [run_hyper_rom_simulation_ecm](#skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_ecm) | Run ECM hyper-ROM evaluation. |
+| [run_hyper_rom_simulation_ecsw](#skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_ecsw) | Run ECSW hyper-ROM evaluation. |
+| [run_hyper_rom_simulation_gnat](#skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_gnat) | Run a problem-provided GNAT solver through the sampled-row loop. |
+| [run_rom_simulation](#skrom.problem_classes.masterclass.rom_simulation.run_rom_simulation) | Run ROM evaluation. |
+
+### run_hyper_rom_simulation { #skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation }
+
+```python
+problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation(
+    data,
+    full_order=True,
+    new_params=None,
+)
+```
+
+Run any supported hyper-ROM from a common offline artifact.
+
+### run_hyper_rom_simulation_deim { #skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_deim }
+
+```python
+problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_deim(
+    z,
+    deim_mat,
+    sampled_rows,
+    full_order=True,
+    new_params=None,
+    _solver=None,
+)
+```
+
+Run DEIM hyper-ROM evaluation.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Run DEIM hyper-ROM evaluation.
+
+#### Notes {.doc-section .doc-section-notes}
+
+The method:
+- runs the DEIM hyper-reduced solver for each parameter
+- reconstructs a full field from reduced coordinates when requested
+- computes relative error in percent on the test set when ``new_params`` is ``None``
+- computes time ratio (full-order time) / (hyper-ROM time) when ``new_params`` is ``None``
+
+#### Parameters {.doc-section .doc-section-parameters}
+
+| Name         | Type              | Description                                                                                                                                           | Default    |
+|--------------|-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| z            | array_like        | Weight vector stored on the instance.                                                                                                                 | _required_ |
+| deim_mat     | ndarray           | Interpolation matrix used by the DEIM workflow.                                                                                                       | _required_ |
+| sampled_rows | array_like of int | Indices of sampled degrees of freedom.                                                                                                                | _required_ |
+| full_order   | bool              | If ``True``, store reconstructed full-order fields. Otherwise, store reduced coordinates.                                                             | `True`     |
+| new_params   | sequence          | Parameter values for out-of-sample evaluation. When provided, the method returns only the computed solutions and skips error and speed-up evaluation. | `None`     |
+
+#### Returns {.doc-section .doc-section-returns}
+
+| Name                | Type            | Description                                                                                                                       |
+|---------------------|-----------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| hyper_rom_error     | list of float   | Relative error values in percent. Returned only when ``new_params`` is ``None``.                                                  |
+| hyper_speed_up      | list of float   | Time ratios for each test case. Returned only when ``new_params`` is ``None``.                                                    |
+| hyper_rom_solutions | list of ndarray | Reconstructed full-order solutions or reduced coordinates, depending on ``full_order``. Returned when ``new_params`` is provided. |
+
+### run_hyper_rom_simulation_ecm { #skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_ecm }
+
+```python
+problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_ecm(
+    z,
+    full_order=True,
+    new_params=None,
+)
+```
+
+Run ECM hyper-ROM evaluation.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Run ECM hyper-ROM evaluation.
+
+#### Notes {.doc-section .doc-section-notes}
+
+The method:
+- runs the ECM hyper-reduced solver for each parameter
+- reconstructs a full field from reduced coordinates when requested
+- computes relative error in percent on the test set when ``new_params`` is ``None``
+- computes time ratio (full-order time) / (hyper-ROM time) when ``new_params`` is ``None``
+
+#### Parameters {.doc-section .doc-section-parameters}
+
+| Name       | Type       | Description                                                                                                                                           | Default    |
+|------------|------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| z          | array_like | Dense ECM Gauss-point weights with shape ``(n_elements, n_q)``.                                                                                       | _required_ |
+| full_order | bool       | If ``True``, store reconstructed full-order fields. Otherwise, store reduced coordinates.                                                             | `True`     |
+| new_params | sequence   | Parameter values for out-of-sample evaluation. When provided, the method returns only the computed solutions and skips error and speed-up evaluation. | `None`     |
+
+#### Returns {.doc-section .doc-section-returns}
+
+| Name                | Type            | Description                                                                                                                       |
+|---------------------|-----------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| hyper_rom_error     | list of float   | Relative error values in percent. Returned only when ``new_params`` is ``None``.                                                  |
+| hyper_speed_up      | list of float   | Time ratios for each test case. Returned only when ``new_params`` is ``None``.                                                    |
+| hyper_rom_solutions | list of ndarray | Reconstructed full-order solutions or reduced coordinates, depending on ``full_order``. Returned when ``new_params`` is provided. |
+
+### run_hyper_rom_simulation_ecsw { #skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_ecsw }
+
+```python
+problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_ecsw(
+    z,
+    full_order=True,
+    new_params=None,
+)
+```
+
+Run ECSW hyper-ROM evaluation.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Run ECSW hyper-ROM evaluation.
+
+#### Notes {.doc-section .doc-section-notes}
+
+The method:
+- runs the ECSW hyper-reduced solver for each parameter
+- reconstructs a full field from reduced coordinates when requested
+- computes relative error in percent on the test set when ``new_params`` is ``None``
+- computes time ratio (full-order time) / (hyper-ROM time) when ``new_params`` is ``None``
+
+#### Parameters {.doc-section .doc-section-parameters}
+
+| Name       | Type       | Description                                                                                                                                           | Default    |
+|------------|------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| z          | array_like | Element weight vector used by the ECSW solver.                                                                                                        | _required_ |
+| full_order | bool       | If ``True``, store reconstructed full-order fields. Otherwise, store reduced coordinates.                                                             | `True`     |
+| new_params | sequence   | Parameter values for out-of-sample evaluation. When provided, the method returns only the computed solutions and skips error and speed-up evaluation. | `None`     |
+
+#### Returns {.doc-section .doc-section-returns}
+
+| Name                | Type            | Description                                                                                                                       |
+|---------------------|-----------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| hyper_rom_error     | list of float   | Relative error values in percent. Returned only when ``new_params`` is ``None``.                                                  |
+| hyper_speed_up      | list of float   | Time ratios for each test case. Returned only when ``new_params`` is ``None``.                                                    |
+| hyper_rom_solutions | list of ndarray | Reconstructed full-order solutions or reduced coordinates, depending on ``full_order``. Returned when ``new_params`` is provided. |
+
+### run_hyper_rom_simulation_gnat { #skrom.problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_gnat }
+
+```python
+problem_classes.masterclass.rom_simulation.run_hyper_rom_simulation_gnat(
+    data,
+    full_order=True,
+    new_params=None,
+)
+```
+
+Run a problem-provided GNAT solver through the sampled-row loop.
+
+Existing problem definitions are unaffected.  A GNAT-enabled problem
+may define ``hyper_rom_solver_gnat(cls, param)`` and use
+``cls.hyperreduction_data.gnat_step(...)`` inside its nonlinear solve.
+
+### run_rom_simulation { #skrom.problem_classes.masterclass.rom_simulation.run_rom_simulation }
+
+```python
+problem_classes.masterclass.rom_simulation.run_rom_simulation(
+    full_order=True,
+    new_params=None,
+)
+```
+
+Run ROM evaluation.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Run ROM evaluation.
+
+#### Notes {.doc-section .doc-section-notes}
+
+The method:
+- runs the reduced solver for each parameter
+- reconstructs a full field from reduced coordinates when requested
+- computes relative error in percent on the test set when ``new_params`` is ``None``
+- computes time ratio (full-order time) / (ROM time) when ``new_params`` is ``None``
+
+#### Parameters {.doc-section .doc-section-parameters}
+
+| Name       | Type     | Description                                                                                                                                           | Default   |
+|------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
+| full_order | bool     | If ``True``, store reconstructed full-order fields. Otherwise, store reduced coordinates.                                                             | `True`    |
+| new_params | sequence | Parameter values for out-of-sample evaluation. When provided, the method returns only the computed solutions and skips error and speed-up evaluation. | `None`    |
+
+#### Returns {.doc-section .doc-section-returns}
+
+| Name          | Type            | Description                                                                                                                       |
+|---------------|-----------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| rom_error     | list of float   | Relative error values in percent. Returned only when ``new_params`` is ``None``.                                                  |
+| speed_up      | list of float   | Time ratios for each test case. Returned only when ``new_params`` is ``None``.                                                    |
+| rom_solutions | list of ndarray | Reconstructed full-order solutions or reduced coordinates, depending on ``full_order``. Returned when ``new_params`` is provided. |

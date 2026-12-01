@@ -1,0 +1,11 @@
+# rom.rom_error_est.generate_rom_error_report { #skrom.rom.rom_error_est.generate_rom_error_report }
+
+```python
+rom.rom_error_est.generate_rom_error_report(metrics, name='ROM Accuracy Report')
+```
+
+Print a concise ROM accuracy report.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Print a concise ROM accuracy report.

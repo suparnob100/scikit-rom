@@ -1,0 +1,104 @@
+{
+ "title": "Nonlinear axial bar (power-law material)",
+ "category": "solid",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshLine1",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0.0, 420.0, 2**14 + 1)"
+ },
+ "element": {
+  "name": "ElementLineP1",
+  "intorder": 4
+ },
+ "parameters": [
+  {
+   "name": "mu",
+   "low": -1000,
+   "high": 1000
+  },
+  {
+   "name": "rho_param",
+   "low": 0,
+   "high": 0.5
+  }
+ ],
+ "definitions": "A = 10.0\nn_exp = 0.26\nL = 420.0\n\n\ndef E(mu):\n    return 77e3 + mu\n\n\ndef rho(rho_param):\n    return 0.28907 + rho_param",
+ "equation": {
+  "type": "nonlinear",
+  "residual": "dot(E(mu) * A * np.abs(grad(u)) ** (n_exp - 1) * grad(u), grad(v)) - (1000 + rho(rho_param) * A * (L - x[0])) * v",
+  "jacobian": "dot(E(mu) * A * n_exp * np.maximum(np.abs(np.clip(grad(u), -1e8, 1e8)), 1e-8) ** (n_exp - 1) * grad(du), grad(v))",
+  "dirichlet": [
+   {
+    "on": "lambda x: np.isclose(x[0], 0.0)",
+    "value": "0.0"
+   }
+  ],
+  "initial_guess": "30.06 * x[0] / 420.0",
+  "newton": {
+   "tol": 0.01,
+   "maxit": 500,
+   "alpha": 0.5,
+   "ksp_type": "cg"
+  }
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 1e-05,
+  "start": "nearest",
+  "newton": {
+   "tol": 0.01,
+   "maxit": 500,
+   "alpha": 1.0,
+   "line_search": true,
+   "max_backtracks": 24
+  }
+ },
+ "run": {
+  "n_snapshots": 32
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 32
+  },
+  "basis": {
+   "tolerance": 1e-05
+  },
+  "hyper:ecsw": {
+   "method": "ecsw",
+   "train": {
+    "svd": true,
+    "n_components": null,
+    "verbosity": 2,
+    "const_tol": 1e-08,
+    "zero_tol": 1e-08,
+    "plot": false
+   }
+  }
+ },
+ "name": "axial_bar",
+ "hyper": {
+  "ecsw": {
+   "train": {
+    "svd": true,
+    "n_components": null,
+    "verbosity": 2,
+    "const_tol": 1e-08,
+    "zero_tol": 1e-08,
+    "plot": false
+   }
+  }
+ },
+ "_uploads": [],
+ "_expected": {
+  "modes": 4,
+  "rom.relative_L2_error": 5.5579e-07,
+  "hyper:ecsw.relative_L2_error": 5.5659e-07,
+  "rtol": 0.05,
+  "source": "studio (notebook ROM_data from older scikit-rom)"
+ },
+ "_slow": false,
+ "sampling": {
+  "design": "separate"
+ }
+}

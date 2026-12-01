@@ -1,0 +1,38 @@
+# rom.rom_error_est_t.compute_rom_error_metrics_flat { #skrom.rom.rom_error_est_t.compute_rom_error_metrics_flat }
+
+```python
+rom.rom_error_est_t.compute_rom_error_metrics_flat(
+    u,
+    u_rom,
+    K=None,
+    *,
+    snapshot_axis=0,
+    time_axis=None,
+    space_axis=-1,
+    eps=1e-30,
+)
+```
+
+Compute various error metrics between full-order and ROM reconstructions.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Compute various error metrics between full-order and ROM reconstructions.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name          | Type       | Description                                                                                                                                            | Default    |
+|---------------|------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| u             |            | Full-order and ROM fields. Supported shapes:   - (n_snapshots, n_space)   - (n_snapshots, n_time, n_space)                                             | _required_ |
+| u_rom         |            | Full-order and ROM fields. Supported shapes:   - (n_snapshots, n_space)   - (n_snapshots, n_time, n_space)                                             | _required_ |
+| K             | array_like | Stiffness matrix for energy-norm metrics. Must be (n_space, n_space). If provided and u is 3D, the energy terms are accumulated over (snapshot, time). | `None`     |
+| snapshot_axis | int        | Axis indices used if u has a different ordering. For 2D arrays, keep time_axis=None.                                                                   | `0`        |
+| time_axis     | int        | Axis indices used if u has a different ordering. For 2D arrays, keep time_axis=None.                                                                   | `0`        |
+| space_axis    | int        | Axis indices used if u has a different ordering. For 2D arrays, keep time_axis=None.                                                                   | `0`        |
+| eps           | float      | Small number to avoid division-by-zero.                                                                                                                | `1e-30`    |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name    | Type   | Description                                                                                                        |
+|---------|--------|--------------------------------------------------------------------------------------------------------------------|
+| metrics | dict   | Contains time-dependent and global metrics. For 3D inputs, time-dependent arrays have shape (n_snapshots, n_time). |

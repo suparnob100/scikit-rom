@@ -1,0 +1,25 @@
+# rom.rom_utils.reconstruct_solution { #skrom.rom.rom_utils.reconstruct_solution }
+
+```python
+rom.rom_utils.reconstruct_solution(u_reduced, V_sel, mean)
+```
+
+Map reduced coordinates to full coordinates and add a reference field.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Map reduced coordinates to full coordinates and add the reference.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name      | Type                                | Description                                                          | Default    |
+|-----------|-------------------------------------|----------------------------------------------------------------------|------------|
+| u_reduced | ndarray                             | Reduced coordinates. Shape can be (r,) or (n, r) depending on usage. | _required_ |
+| V_sel     | (ndarray, shape(N_h, r))            | Basis matrix used for reconstruction.                                | _required_ |
+| mean      | (ndarray, shape(N_h) or compatible) | Reference field used in centering.                                   | _required_ |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name       | Type    | Description                                   |
+|------------|---------|-----------------------------------------------|
+| u_complete | ndarray | Reconstructed field with the reference added. |

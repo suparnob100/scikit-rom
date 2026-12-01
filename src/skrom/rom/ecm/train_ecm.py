@@ -22,12 +22,13 @@ def ECM(
     q_mus_ecm,
     n_elements,
     n_gauss_points,
-    tol=1e-5,
+    tol=None,
     n_components=None,
     plot=False,
     constrain_sum_of_weights=False,
     dtype=np.float64,
-    svd_rank=None
+    svd_rank=None,
+    verbose=True,
 ):
     """ECM adapted to scikit-rom.
     
@@ -45,7 +46,8 @@ def ECM(
     n_gauss_points : int
         Number of Gauss points per element.
     tol : float, optional
-        Singular-value cutoff used to choose the ECM basis size.
+        Singular-value cutoff relative to the largest singular value: the ECM basis keeps the modes with
+        S >= tol * S[0]. None (default) keeps the numerical rank, S >= eps * max(shape) * S[0], as ECSW does.
     n_components : int, optional
         If given, overrides tol and uses exactly this many left singular vectors.
     plot : bool, optional
@@ -54,6 +56,8 @@ def ECM(
         Passed to EmpiricalCubatureMethod.SetUp(...).
     dtype : dtype, optional
         Floating-point dtype.
+    verbose : bool, optional
+        If True, report each greedy point-selection iteration.
     
     Returns
     -------
@@ -83,7 +87,7 @@ def ECM(
     # collect_residuals_ecm returns its transpose.
     R_FE = q_mus_ecm.T.copy()
 
-        # SVD of the ECM training matrix
+    # SVD of the ECM training matrix
     if svd_rank is None:
         U_FE, S, _ = np.linalg.svd(R_FE, full_matrices=False)
     else:
@@ -105,7 +109,10 @@ def ECM(
         plt.show()
 
     if n_components is None:
-        cutoff = 1e-5 if tol is None else tol
+        if S.size == 0 or S[0] == 0:
+            raise ValueError("ECM training matrix has no nonzero singular values.")
+        rel = np.finfo(S.dtype).eps * max(R_FE.shape) if tol is None else float(tol)
+        cutoff = rel * S[0]
         below = np.flatnonzero(S < cutoff)
         if below.size > 0:
             n_components = max(1, int(below[0]))
@@ -123,7 +130,7 @@ def ECM(
     # on the pre-weighted quadrature contributions.
     row_weights = np.ones(n_rows_expected, dtype=dtype)
 
-    ecm_solver = EmpiricalCubatureMethod()
+    ecm_solver = EmpiricalCubatureMethod(verbose=verbose)
     ecm_solver.SetUp(
         U_FE[:, :n_components].T,
         Weights=row_weights,
@@ -158,12 +165,13 @@ def ECM_from_skrom(
     *,
     extra_kwargs=None,
     hyper_basis=None,
-    tol=1e-5,
+    tol=None,
     n_components=None,
     plot=False,
     constrain_sum_of_weights=False,
     dtype=np.float64,
-    svd_rank=None
+    svd_rank=None,
+    verbose=True,
 ):
     """End-to-end ECM wrapper for the scikit-rom notebook structure.
     
@@ -205,7 +213,8 @@ def ECM_from_skrom(
         plot=plot,
         constrain_sum_of_weights=constrain_sum_of_weights,
         dtype=dtype,
-        svd_rank=svd_rank
+        svd_rank=svd_rank,
+        verbose=verbose,
     )
 
     return {

@@ -1,0 +1,133 @@
+---
+title: "2D advection–reaction–diffusion (GNAT)"
+description: "Transient 2D advection–reaction–diffusion with a cubic reaction and the transverse velocity as parameter: POD-Galerkin ROM and GNAT hyper-reduction."
+categories: ["Reaction, diffusion and transport"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/reaction_diffusion/problem_2d_advection_reaction_diffusion_gnat/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/reaction_diffusion/problem_2d_advection_reaction_diffusion_gnat/)
+· notebook `problem_2d_advection_reaction_diffusion_gnat.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin](../concepts/galerkin.qmd), [GNAT hyper-reduction](../concepts/hyperreduction.qmd)
+:::
+
+## The problem
+
+This section gives you the PDE, the discretization and the parameter.
+
+$$
+u_t + \mathbf a \cdot \nabla u - D\,\Delta u + \kappa\, u^3 = 0 \quad \text{on } (0,1)^2, \qquad u = 0 \text{ on the boundary},
+$$
+
+with a Gaussian initial field $u_0 = 0.8\, e^{-85\left((x-0.28)^2 + (y-0.5)^2\right)}$.
+
+- Coefficients (`properties.py`): $D = 0.005$, $\kappa = 1.5$, $\mathbf a = (0.8,\, a_y)$.
+- Parameter: transverse velocity $a_y \in [-0.25, 0.30]$.
+- Mesh: P1 triangles on a $64 \times 64$ grid (4,225 [dofs](../appendix/glossary.qmd#dofs), 8,192 elements).
+- Time: backward Euler, $\Delta t = 0.01$, $t \in [0, 0.6]$, so 61 stored states per run.
+
+## Problem folder
+
+This section tells you what each file holds.
+
+- `domain.py`: mesh, basis, boundary and free dofs, time grid.
+- `params.py`: Sobol samples of $a_y$, `seed=0` for training and `seed=1` for testing.
+- `properties.py`: the coefficients and the initial field.
+- `linear_forms.py`, `bilinear_forms.py`: the step residual and its Jacobian.
+- `problem_def.py`: [FOM](../appendix/glossary.qmd#fom) (full-order model), POD-ROM and GNAT solvers, with the same structure as the [1D Burgers GNAT example](burgers-1d-gnat.qmd).
+
+The step residual is
+
+$$
+R(u) = \int (u - u^{n})\,v + \Delta t \left( D\, \nabla u \cdot \nabla v + (\mathbf a \cdot \nabla u)\, v + \kappa\, u^3 v \right) dx ,
+$$
+
+```python
+@LinearForm
+def residual(v, w):
+    state = w["state"]
+    previous = w["previous"]
+    dt = w["dt"]
+    advection = w["velocity_x"] * grad(state)[0]
+    advection += w["velocity_y"] * grad(state)[1]
+    return (
+        (state - previous) * v
+        + dt * w["diffusion"] * dot(grad(state), grad(v))
+        + dt * advection * v
+        + dt * w["reaction"] * state**3 * v
+    )
+```
+
+## Full-order snapshots
+
+This section runs the FOM and records the [residuals](../appendix/glossary.qmd#residual) of its Newton iterations. GNAT trains on them later.
+
+Set `generate_data = True` on the first run. Training runs store the residual at every non-converged Newton iterate.
+
+```python
+if generate_data:
+    sim = master.fom_simulation(num_snapshots=8*2)
+    sim.run_simulation(force=True)
+
+rom_data = master.rom_simulation()
+```
+
+The run stored 32 trajectories (16 training, 16 test) of shape `(61, 4225)` and 1,920 residual snapshots of length 3,969, one entry per free dof.
+
+## Reduced basis
+
+This section centers the training states on the initial field and selects [POD](../appendix/glossary.qmd#pod) modes.
+
+```python
+u_ref = np.asarray(training_solutions[0, 0], dtype=float).copy()
+centered_training = training_solutions - u_ref
+X = centered_training.reshape(-1, centered_training.shape[-1])
+
+n_sel, U = svd_mode_selector(X, tolerance=state_tolerance, modes=True)
+V_sel = U[:, :n_sel]
+```
+
+With `state_tolerance = 1.0e-4` the run kept 41 modes.
+
+## Reduced model
+
+This section runs the [Galerkin](../appendix/glossary.qmd#galerkin) ROM, then [GNAT](../appendix/glossary.qmd#gnat) with 64 residual modes and 128 sampled rows. GNAT evaluates the residual only at the sampled rows and uses the residual modes to stand in for the rest. Read [Carlberg et al. 2013](../appendix/references.qmd#carlberg2013) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=u_ref, test_ref=u_ref)
+rom_error, rom_time_ratio = rom.run_rom_simulation()
+
+gnat_training_matrix = collect_hyperreduction_snapshots("gnat", rom_data.gnat_residual_snapshots)
+gnat_data = train_hyperreduction(
+    "gnat", gnat_training_matrix,
+    basis=basis, free_dofs=free_dofs,
+    n_modes=gnat_residual_modes,      # 64
+    n_samples=gnat_sample_rows,       # 128
+    normalize_snapshots=True,
+)
+gnat_error, gnat_time_ratio = rom.run_hyper_rom_simulation(gnat_data)
+```
+
+Each Gauss–Newton step minimizes the [gappy-POD](../appendix/glossary.qmd#gappy-pod) residual, $\Delta q = \arg\min \lVert D\,(R_{\mathcal S} + (JV)_{\mathcal S}\, \Delta q) \rVert_2$. Here $D$ is the trained gappy-POD operator, not the diffusion coefficient, and $\mathcal S$ is the set of sampled rows. The solver calls `gnat_data.gnat_step(sampled_residual, sampled_jacobian)`.
+
+`save_hyperreduction_vtk(basis, gnat_data, "vtk_files/gnat_ard_sample_mesh.vtk")` writes the sample mesh, the elements GNAT assembles on, for ParaView.
+
+## Results
+
+This section reports one execution of the notebook with `generate_data = True` (16 training, 16 test velocities), on the author's workstation.
+
+| Quantity | POD-Galerkin | GNAT |
+|---|---|---|
+| Modes / samples | 41 state modes | 64 residual modes, 128 of 3,969 rows, 740 of 8,192 elements |
+| Mean held-out error | $1.3 \times 10^{-2}$ % | $3.0 \times 10^{-2}$ % |
+| Mean FOM / online wall-time ratio | 2.02× | 10.75× |
+
+Timings are single-run and hardware-dependent, and exclude offline training. The whole notebook ran in about 3 minutes.
+
+![GNAT relative error per time step, for each of the 16 test velocities (from the notebook's `plot_transient_rom_diagnostics`).](../assets/images/tutorials/ard-2d-gnat/gnat_error_by_param.png){fig-alt="GNAT relative error per time step, for each of the 16 test velocities (from the notebook's plot_transient_rom_diagnostics)."}
+
+## Try it
+
+This section tells you how to run the notebook.
+
+1. `cd examples/reaction_diffusion/problem_2d_advection_reaction_diffusion_gnat`
+2. Open the notebook with `jupyter lab` and set `generate_data = True` for the first run.
+3. Change `state_tolerance`, `gnat_residual_modes` and `gnat_sample_rows` in the controls cell.

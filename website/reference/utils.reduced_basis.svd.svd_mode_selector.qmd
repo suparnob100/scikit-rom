@@ -1,0 +1,20 @@
+# utils.reduced_basis.svd.svd_mode_selector { #skrom.utils.reduced_basis.svd.svd_mode_selector }
+
+```python
+utils.reduced_basis.svd.svd_mode_selector(
+    data,
+    tolerance=0.001,
+    modes=False,
+    *,
+    plot=False,
+    show=False,
+    return_singular_values=False,
+    **plot_kwargs,
+)
+```
+
+Select modes using a relative reconstruction-error tolerance.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Select modes using a relative reconstruction-error tolerance.

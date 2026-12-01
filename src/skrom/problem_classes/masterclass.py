@@ -1,4 +1,4 @@
-"""Static reduced-order modeling workflow.
+"""Reduced-order modeling workflow.
 
 TL;DR
 -----
@@ -10,21 +10,38 @@ It provides the base problem interface, problem lookup helpers, checkpoint handl
 """
 
 from pathlib import Path
-import os,re,json,time,hashlib,tempfile
-import sys
+import hashlib
 import inspect
 import importlib.util
+import json
 import numpy as np
+import os
+import re
+import sys
+import tempfile
 import time
 from abc import ABC, abstractmethod
 from typing import Tuple, Dict, Type
 from skrom.fom.fem_utils import unwrap_attr
-from skrom.rom.rom_utils import rom_data_gen, load_rom_data, reconstruct_solution
+from skrom.workflow import hooks as _hooks
+from skrom.workflow._progress import progress_line, sample_detail, sample_subset
+from skrom.rom.hyperreduction import (
+    HyperReductionData,
+    HyperReductionMethod,
+    _apply_legacy_hyperreduction_data,
+    require_hyperreduction_data,
+)
+from skrom.rom.rom_utils import (
+    cache_rom_result,
+    load_rom_data,
+    reconstruct_solution,
+    rom_data_gen,
+)
 
 
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 # WINDOWS-SAFE FILE HELPERS
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 def _win_long_path(path):
     """Return a Windows extended-length path when running on Windows.
     
@@ -48,22 +65,31 @@ def _win_long_path(path):
     return "\\\\?\\" + path_str
 
 
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 # PROBLEM DETECTION
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 cwd = Path.cwd()
-# If running inside a folder named "problem_X", use that; else raise an error
 if cwd.name.startswith("problem_"):
     PROBLEM = cwd.name
     PROBLEM_DIR = cwd
 else:
-    raise ValueError(
-        "Current directory must be named 'problem_X' where X can be a number/string.")
+    PROBLEM = None
+    PROBLEM_DIR = None
 
 
-# ─────────────────────────────────────────────────────────────
+def _require_problem_context() -> tuple[str, Path]:
+    """Return the active problem context or raise when a workflow needs it."""
+    if PROBLEM is None or PROBLEM_DIR is None:
+        raise ValueError(
+            "Run the workflow from a directory named 'problem_X', where X can "
+            "be a number or string."
+        )
+    return PROBLEM, PROBLEM_DIR
+
+
+# -------------------------------------------------------------
 # PROBLEM REGISTRY AND INTERFACE
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 class Problem(ABC):
     """Interface for parameterized problems used by the ROM workflow.
     
@@ -79,7 +105,7 @@ class Problem(ABC):
     - parameter-dependent coefficient evaluation
     - sampling of the parameter space
     - full-order and reduced-order solvers
-    - hyper-reduced solvers based on DEIM, ECSW, and ECM
+    - hyper-reduced solvers based on DEIM/S-OPT, GNAT, ECSW, and ECM
     """
     @abstractmethod
     def domain(self):
@@ -122,27 +148,37 @@ class Problem(ABC):
         pass
 
     @abstractmethod
-    def parameters(self):
+    def parameters(self, n_samples):
         """Generate sampling of parameter space.
         
         TL;DR
         -----
         Generate sampling of parameter space.
+
+        Notes
+        -----
+        Called as ``parameters(n)``. Returns
+        ``(param_list, param_ranges, train_mask, test_mask)``.
         """
         pass
 
     @abstractmethod
-    def fom_solver(self):
+    def fom_solver(self, cls, param):
         """Solve full-order FEM system for given parameters.
         
         TL;DR
         -----
         Solve full-order FEM system for given parameters.
+
+        Notes
+        -----
+        Called as ``fom_solver(cls=..., param=...)``; ``cls`` is the workflow
+        instance and ``param`` one parameter vector.
         """
         pass
 
     @abstractmethod
-    def rom_solver(self):
+    def rom_solver(self, cls, param):
         """Solve reduced-order model for given parameters.
         
         TL;DR
@@ -151,35 +187,60 @@ class Problem(ABC):
         """
         pass
 
-    @abstractmethod
-    def hyper_rom_solver_deim(self):
+    def hyper_rom_solver_deim(self, cls, param):
         """Solve DEIM-based hyper-reduced system for given parameters.
         
         TL;DR
         -----
         Solve DEIM-based hyper-reduced system for given parameters.
-        """
-        pass
 
-    @abstractmethod
-    def hyper_rom_solver_ecsw(self):
+        Notes
+        -----
+        Optional: a problem that does not use DEIM need not define it.
+        """
+        raise NotImplementedError(
+            "This problem does not define hyper_rom_solver_deim(...)."
+        )
+
+    def hyper_rom_solver_ecsw(self, cls, param):
         """Solve ECSW-based hyper-reduced system for given parameters.
         
         TL;DR
         -----
         Solve ECSW-based hyper-reduced system for given parameters.
-        """
-        pass
 
-    @abstractmethod
-    def hyper_rom_solver_ecm(self):
+        Notes
+        -----
+        Optional: a problem that does not use ECSW need not define it.
+        """
+        raise NotImplementedError(
+            "This problem does not define hyper_rom_solver_ecsw(...)."
+        )
+
+    def hyper_rom_solver_ecm(self, cls, param):
         """Solve ECM-based hyper-reduced system for given parameters.
         
         TL;DR
         -----
         Solve ECM-based hyper-reduced system for given parameters.
+
+        Notes
+        -----
+        Optional: a problem that does not use ECM need not define it.
         """
-        pass
+        raise NotImplementedError(
+            "This problem does not define hyper_rom_solver_ecm(...)."
+        )
+
+    def hyper_rom_solver_gnat(self, cls, param):
+        """Optionally solve a GNAT minimum-residual hyper-ROM.
+
+        GNAT remains optional so existing registered problem classes do not
+        become abstract when the algorithm is added to scikit-rom.
+        """
+        raise NotImplementedError(
+            "This problem does not define hyper_rom_solver_gnat(...)."
+        )
 
 
 # Decorator to register problem classes by name
@@ -233,10 +294,6 @@ def register_problem(name: str):
         -----
         Register the decorated problem class.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
         Notes
         -----
@@ -311,16 +368,17 @@ def _load_local_problem_module() -> None:
     """
     _unify_masterclass_module_aliases()
 
-    problem_file = PROBLEM_DIR / "problem_def.py"
+    problem_name, problem_dir_path = _require_problem_context()
+    problem_file = problem_dir_path / "problem_def.py"
 
     if not problem_file.exists():
         return
 
-    problem_dir = str(PROBLEM_DIR)
+    problem_dir = str(problem_dir_path)
     if problem_dir not in sys.path:
         sys.path.insert(0, problem_dir)
 
-    module_name = f"_skrom_local_problem_def_{PROBLEM}"
+    module_name = f"_skrom_local_problem_def_{problem_name}"
     spec = importlib.util.spec_from_file_location(module_name, problem_file)
     if spec is None or spec.loader is None:
         raise ImportError(f"Could not create an import specification for '{problem_file}'.")
@@ -334,10 +392,10 @@ def _load_local_problem_module() -> None:
         raise ImportError(
             f"Could not import local problem definition from '{problem_file}'. "
             "Check problem_def.py for import errors and make sure it uses "
-            f"@register_problem('{PROBLEM}')."
+            f"@register_problem('{problem_name}')."
         ) from exc
 
-    _auto_register_problem_from_module(module, PROBLEM)
+    _auto_register_problem_from_module(module, problem_name)
 
 
 def get_problem(name: str) -> Problem:
@@ -362,6 +420,9 @@ def get_problem(name: str) -> Problem:
     ValueError
         If ``name`` is not present in the registry.
     """
+    if name is None:
+        name, _ = _require_problem_context()
+
     if name not in PROBLEM_REGISTRY:
         _load_local_problem_module()
 
@@ -416,9 +477,24 @@ def assign_properties(prob: Problem) -> Tuple:
     )
 
 
-# ─────────────────────────────────────────────────────────────
+def _training_reference_from_snapshots(snapshots, train_mask):
+    """Return the default centering reference for saved FOM snapshots."""
+    train_snapshots = np.asarray(snapshots)[train_mask]
+    if train_snapshots.ndim >= 3:
+        return np.array(train_snapshots[0, 0], copy=True)
+    return np.mean(train_snapshots, axis=0)
+
+
+# -------------------------------------------------------------
 # OFFLINE SNAPSHOT GENERATION
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
+CKPT_FORMAT = 2   # 1: solution only; 2: plus the sample's side results (eigenvalues, GNAT residuals)
+
+
+class _LegacyCheckpoint(Exception):
+    """A checkpoint without the per-sample side results this solver produces."""
+
+
 class fom_simulation:
     """Offline snapshot generation workflow.
     
@@ -446,10 +522,10 @@ class fom_simulation:
     fos_time : list of float
         Solve time for each full-order solve.
     train_ref : ndarray
-        Mean field computed from training snapshots.
+        Reference field used to center training snapshots.
     """
 
-    def __init__(self, num_snapshots: int = 32):
+    def __init__(self, num_snapshots: int = 32, *, sampling=None):
         """Initialize the offline workflow.
         
         TL;DR
@@ -460,6 +536,8 @@ class fom_simulation:
         ----------
         num_snapshots : int, optional
             Number of snapshots used in the offline run. Default is 32.
+        sampling : tuple, optional
+            Existing parameters, parameter ranges, and training and test masks.
         """
         # Bind prob methods
         prob = get_problem(PROBLEM)
@@ -472,6 +550,7 @@ class fom_simulation:
         self.fom_solver,
         *_
         ) = assign_properties(prob)
+        self.checkpoint_version = getattr(prob, "checkpoint_version", None)   # part of every checkpoint key
 
         # Track attributes introduced by this class
         self._baseline_attrs = set(vars(self))
@@ -481,6 +560,9 @@ class fom_simulation:
         self.mesh  = data["mesh"]
         self.basis = data["basis"]
 
+        if _hooks.has("after_mesh"):
+            _hooks.run("after_mesh", mesh=self.mesh, basis=self.basis, problem=self)
+
         # Prepare parameter sampling
         self.num_snapshots = num_snapshots
         (
@@ -488,7 +570,7 @@ class fom_simulation:
             self.param_range,
             self.train_mask,
             self.test_mask
-        ) = self.parameters(num_snapshots)
+        ) = self.parameters(num_snapshots) if sampling is None else sampling
 
         # Containers for solutions and timings
         self.fos_solutions = []
@@ -496,29 +578,9 @@ class fom_simulation:
 
 
 
-    def run_simulation(self) -> None:
-        """Run full-order solves and save offline outputs.
-        
-        TL;DR
-        -----
-        Run full-order solves and save offline outputs.
-        
-        Notes
-        -----
-        Adds:
-        - per-sample checkpointing to .npz
-        - resume: if checkpoint exists, load it and skip the solve
-        - long-path-safe filenames (Windows): hash-first + fallback to hash-only
-        - crash-safe writes (atomic replace)
-        - corrupt checkpoint handling (recompute + overwrite)
-        """
-
-        # reset in-memory containers (important when re-running in notebooks)
-        self.fos_solutions = []
-        self.fos_time = []
-
+    def _checkpoint_tools(self):
+        """Per-mu checkpoint store in ckpt/ (keys: sha1 of mu bytes + checkpoint_version): path, save, load."""
         cur_dir = os.getcwd()
-
         # keep directory name short to reduce Windows path length risk
         ckpt_dir = Path(cur_dir) / "ckpt"
         ckpt_dir.mkdir(parents=True, exist_ok=True)
@@ -538,14 +600,7 @@ class fom_simulation:
             maxlen : object
                 Value supplied as `maxlen` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             s = re.sub(r"\s+", "", s)
             s = re.sub(r"[^0-9A-Za-z,.\-+eE_]", "_", s)
@@ -558,14 +613,7 @@ class fom_simulation:
             -----
             Build a stable text tag for a problem instance.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             return (
                 getattr(self, "PROBLEM_NAME", None)
@@ -596,6 +644,9 @@ class fom_simulation:
                 preview = js
                 stored = np.array([js], dtype="U")
 
+            checkpoint_version = getattr(self, "checkpoint_version", None)
+            if checkpoint_version is not None:
+                b = b + b"\0" + str(checkpoint_version).encode("utf-8")
             h10 = hashlib.sha1(b).hexdigest()[:10]
             return preview, h10, stored
 
@@ -611,14 +662,7 @@ class fom_simulation:
             param : object
                 Value supplied as `param` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             preview, h10, _ = _param_signature(param)
             prob = _safe_token(_problem_tag(), maxlen=20)
@@ -659,10 +703,6 @@ class fom_simulation:
             payload : object
                 Value supplied as `payload` for this helper.
             
-            Returns
-            -------
-            None
-                This function updates state or performs work in place.
             
             Notes
             -----
@@ -697,7 +737,7 @@ class fom_simulation:
                     except OSError:
                         pass
 
-        def _save_solution(path: Path, sol, param, elapsed: float, snap_index: int):
+        def _save_solution(path: Path, sol, param, elapsed: float, snap_index: int, side=None):
             """Save a computed solution to the checkpoint store.
             
             TL;DR
@@ -717,14 +757,7 @@ class fom_simulation:
             snap_index : object
                 Value supplied as `snap_index` for this helper.
             
-            Returns
-            -------
-            None
-                This function updates state or performs work in place.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             _, _, param_store = _param_signature(param)
 
@@ -741,6 +774,9 @@ class fom_simulation:
             else:
                 payload["nsol"] = np.array([1], dtype=np.int32)
                 payload["sol0"] = np.asarray(sol)
+            payload["ckpt_format"] = np.array([CKPT_FORMAT], dtype=np.int32)   # 2: holds the sample's side results
+            for name, rows in (side or {}).items():          # side results of this sample (eigenvalues, GNAT residuals)
+                payload[f"side_{name}"] = np.asarray(rows, dtype=float)
 
             _atomic_save_npz(path, payload)
 
@@ -756,14 +792,7 @@ class fom_simulation:
             path : object
                 Value supplied as `path` for this helper.
             
-            Returns
-            -------
-            object
-                Value produced by the helper.
             
-            Notes
-            -----
-            This helper is part of the surrounding workflow and keeps behavior local to the caller.
             """
             with np.load(path, allow_pickle=False) as data:
                 nsol = int(data["nsol"][0]) if "nsol" in data.files else 1
@@ -772,19 +801,153 @@ class fom_simulation:
                     sol = data["sol0"]
                 else:
                     sol = tuple(data[f"sol{j}"] for j in range(nsol))
-            return sol, t
+                side = {k[5:]: np.array(data[k]) for k in data.files if k.startswith("side_")}
+                side["__format__"] = int(data["ckpt_format"][0]) if "ckpt_format" in data.files else 1
+            return sol, t, side
+
+        return _ckpt_path, _save_solution, _load_solution
+
+    # results a solver appends to ``cls`` during one solve, besides the solution it returns; they are kept in the
+    # checkpoint of that sample and restored in sample order (a resumed or parallel run must not lose or misplace them)
+    SIDE_RESULTS = ("eigenvalues_fom", "gnat_residual_snapshots")
+    TRAIN_ONLY_SIDE = ("gnat_residual_snapshots",)      # collected for training runs only
+
+    def _side_names(self):
+        prob_extra = tuple(getattr(getattr(self.fom_solver, "__self__", None), "side_results", ()) or ())
+        return tuple(dict.fromkeys(self.SIDE_RESULTS + prob_extra))
+
+    def _solve_capturing(self, param):
+        """fom_solver(param), plus {name: rows this solve appended to cls.<name>}."""
+        before = {a: (id(getattr(self, a, None)), len(getattr(self, a, None) or [])) for a in self._side_names()}
+        t0 = time.perf_counter()
+        sol = self.fom_solver(cls=self, param=param)
+        elapsed = time.perf_counter() - t0
+        side = {}
+        for a, (ident, n0) in before.items():
+            cur = getattr(self, a, None)
+            if cur is None:
+                continue
+            start = n0 if (id(cur) == ident and len(cur) >= n0) else 0     # the solver may reset the list (sample 0)
+            if len(cur) > start:
+                side[a] = list(cur[start:])
+        return sol, elapsed, side
+
+    def _has_side_results(self):
+        """True once a solve of this problem has produced side results (eigenvalues, GNAT residuals)."""
+        return any(getattr(self, a, None) is not None for a in self._side_names())
+
+    def _is_legacy(self, side):
+        """A checkpoint written before per-sample side results were stored, for a solver that produces them:
+        loading it would silently drop this sample's side results, so it must be solved again."""
+        return int(side.pop("__format__", 1)) < CKPT_FORMAT and self._has_side_results()
+
+    def _restore_side(self, side, index):
+        """Append a loaded sample's side results to cls, as its own solve would have."""
+        train = np.asarray(getattr(self, "train_mask", []), bool)
+        for a, rows in (side or {}).items():
+            if a in self.TRAIN_ONLY_SIDE and not (index < train.size and train[index]):
+                continue
+            lst = getattr(self, a, None)
+            if lst is None or index == 0:
+                lst = []
+                setattr(self, a, lst)
+            lst.extend(np.asarray(r) if np.ndim(r) else float(r) for r in rows)
+
+    def solve_with_checkpoint(self, param, *, index=0, force=False):
+        """One full-order solve through the same checkpoint store as run_simulation.
+
+        Returns ``(solution, seconds, loaded)``: a stored run for this mu (and this checkpoint_version) is
+        loaded, not solved. The first load in a process still calls ``fom_solver`` once, as run_simulation
+        does, so problem metadata that checkpoints do not hold (assembled operators) is rebuilt.
+        """
+        ckpt_path, save, load = self._checkpoint_tools()
+        path = ckpt_path(param)
+        self.cur_itr = index
+        if path.exists() and not force:
+            try:
+                primed_now = not getattr(self, "_ckpt_primed", False)
+                if primed_now:                                     # rebuild metadata; appends this sample's side results
+                    sol_p, el_p, side_p = self._solve_capturing(param)
+                    self._ckpt_primed = True
+                sol, t, side = load(path)
+                if self._is_legacy(side):                          # older checkpoint without this sample's side results
+                    if primed_now:                                 # just solved it: rewrite the checkpoint from that solve
+                        save(path, sol_p, param, el_p, snap_index=index, side=side_p)
+                        return sol_p, el_p, False
+                    raise _LegacyCheckpoint(path.name)
+                if not primed_now:
+                    self._restore_side(side, index)
+                return sol, t, True
+            except Exception:
+                path.unlink(missing_ok=True)
+        sol, elapsed, side = self._solve_capturing(param)
+        self._ckpt_primed = True
+        save(path, sol, param, elapsed, snap_index=index, side=side)
+        return sol, elapsed, False
+
+    def run_simulation(self, *, force: bool = False, before_save=None, show_progress: bool = True) -> None:
+        """Run full-order solves and save offline outputs.
+        
+        TL;DR
+        -----
+        Run full-order solves and save offline outputs.
+        
+        Notes
+        -----
+        Adds:
+        - per-sample checkpointing to .npz
+        - resume: if checkpoint exists, load it and skip the solve
+        - long-path-safe filenames (Windows): hash-first + fallback to hash-only
+        - crash-safe writes (atomic replace)
+        - corrupt checkpoint handling (recompute + overwrite)
+        - optional forced recomputation while retaining crash-safe checkpoints
+        - optional before_save callback before publishing the aggregate data
+        - per-sample progress, controlled by show_progress
+        """
+
+        # reset in-memory containers (important when re-running in notebooks)
+        self.fos_solutions = []
+        self.fos_time = []
+
+        cur_dir = os.getcwd()
+        _ckpt_path, _save_solution, _load_solution = self._checkpoint_tools()
+        legacy_upgraded = []
+        total = len(self.param_list)
 
         # ---------- main loop ----------
         for i, param in enumerate(self.param_list):
-            print(f"Snap {i+1}/{len(self.param_list)} params={param}")
+            if show_progress:
+                print(progress_line("FOM", i, total, f"starting sample {i + 1}, params={param}"), flush=True)
             self.cur_itr = i
+            loaded = False
 
             path = _ckpt_path(param)
 
-            if path.exists():
+            if path.exists() and not force:
                 try:
-                    sol, t_saved = _load_solution(path)
+                    if i == 0:
+                        # Rebuild problem metadata (e.g. affine operator blocks) that is not
+                        # stored in per-solution checkpoints; this also appends sample 0's
+                        # side results (eigenvalues, GNAT residuals).
+                        sol0, el0, side0 = self._solve_capturing(param)
+                    sol, t_saved, side = _load_solution(path)
+                    if self._is_legacy(side):                    # written before side results were stored
+                        if i == 0:
+                            sol, t_saved = sol0, el0
+                            _save_solution(path, sol0, param, el0, snap_index=i, side=side0)
+                            legacy_upgraded.append(i)
+                        else:
+                            raise _LegacyCheckpoint(path.name)
+                    else:
+                        if i > 0:
+                            self._restore_side(side, i)          # in sample order, for the right sample
+                        loaded = True
                     self.fos_time.append(t_saved)
+                except _LegacyCheckpoint:
+                    sol, elapsed, side = self._solve_capturing(param)    # solve again; the new checkpoint keeps side results
+                    self.fos_time.append(elapsed)
+                    _save_solution(path, sol, param, elapsed, snap_index=i, side=side)
+                    legacy_upgraded.append(i)
                 except Exception:
                     # corrupt/partial file -> delete and recompute
                     try:
@@ -792,17 +955,13 @@ class fom_simulation:
                     except Exception:
                         pass
 
-                    t0 = time.perf_counter()
-                    sol = self.fom_solver(cls=self, param=param)
-                    elapsed = time.perf_counter() - t0
+                    sol, elapsed, side = self._solve_capturing(param)
                     self.fos_time.append(elapsed)
-                    _save_solution(path, sol, param, elapsed, snap_index=i)
+                    _save_solution(path, sol, param, elapsed, snap_index=i, side=side)
             else:
-                t0 = time.perf_counter()
-                sol = self.fom_solver(cls=self, param=param)
-                elapsed = time.perf_counter() - t0
+                sol, elapsed, side = self._solve_capturing(param)
                 self.fos_time.append(elapsed)
-                _save_solution(path, sol, param, elapsed, snap_index=i)
+                _save_solution(path, sol, param, elapsed, snap_index=i, side=side)
 
             # store solution copy (in-memory)
             if isinstance(sol, tuple):
@@ -810,7 +969,20 @@ class fom_simulation:
             else:
                 self.fos_solutions.append(np.copy(sol))
 
-        # ---------- convert + mean over training subset ----------
+            if show_progress:
+                subset = sample_subset(self.train_mask, self.test_mask, i)
+                detail = sample_detail(i, param, loaded, self.fos_time[-1], subset)
+                print(progress_line("FOM", i + 1, total, detail), flush=True)
+
+            if _hooks.has("after_snapshot"):
+                _hooks.run("after_snapshot", index=i, param=param, solution=self.fos_solutions[-1],
+                           seconds=self.fos_time[-1], problem=self)
+
+        if legacy_upgraded:
+            print(f"[checkpoints] {len(legacy_upgraded)} stored run(s) from an older version had no per-sample solver "
+                  f"results (eigenvalues, GNAT residuals); solved again so none are lost")
+
+        # ---------- convert + build centering reference ----------
         if len(self.fos_solutions) == 0:
             return
 
@@ -823,22 +995,27 @@ class fom_simulation:
             train_ref = []
             for j in range(ncomp):
                 stack_j = np.stack([self.fos_solutions[k][j] for k in train_ids], axis=0)
-                train_ref.append(np.mean(stack_j, axis=0))
+                train_ref.append(_training_reference_from_snapshots(stack_j, np.ones(len(train_ids), dtype=bool)))
             self.train_ref = tuple(train_ref)
         else:
             self.fos_solutions = np.asarray(self.fos_solutions)
-            self.train_ref = np.mean(self.fos_solutions[self.train_mask], axis=0)
+            self.train_ref = _training_reference_from_snapshots(
+                self.fos_solutions,
+                self.train_mask,
+            )
 
         # ---------- Persist new attributes to disk ----------
         new = set(vars(self)) - self._baseline_attrs
         save_dict = {k: getattr(self, k) for k in new if not k.startswith("_")}
+        if before_save is not None:
+            before_save()
         rom_data_gen(save_dict, cur_dir)
 
 
 
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 # ONLINE ROM EVALUATION
-# ─────────────────────────────────────────────────────────────
+# -------------------------------------------------------------
 class rom_simulation:
     """Online ROM evaluation workflow.
     
@@ -853,7 +1030,7 @@ class rom_simulation:
     - selects test parameters and reference full-order solutions
     - runs ROM solvers and reconstructs full fields
     - computes relative error and time ratio metrics
-    - supports hyper-reduced solvers based on DEIM and ECSW
+    - supports hyper-reduced solvers based on DEIM/S-OPT, GNAT, ECSW, and ECM
     
     Attributes
     ----------
@@ -917,6 +1094,12 @@ class rom_simulation:
             self.hyper_rom_solver_ecsw,
             self.hyper_rom_solver_ecm,
         ) = assign_properties(prob)
+        # GNAT is optional so existing problem definitions remain compatible.
+        self.hyper_rom_solver_gnat = getattr(
+            prob,
+            "hyper_rom_solver_gnat",
+            None,
+        )
 
         # Load ROM data from disk
         cur_dir = os.getcwd()
@@ -954,6 +1137,19 @@ class rom_simulation:
         # Ensure attributes are unwrapped if zero-dimensional
         unwrap_attr(self, 'basis')
         unwrap_attr(self, 'mesh')
+
+    def _online_solution(self, reduced_solution, index):
+        if getattr(self, "return_full_state", False):
+            return np.asarray(reduced_solution)
+        if self.test_ref is None:
+            return np.asarray(reduced_solution)
+        if len(self.test_ref.shape) == 3:
+            return reconstruct_solution(
+                reduced_solution,
+                self.V_sel,
+                self.test_ref[index],
+            )
+        return reconstruct_solution(reduced_solution, self.V_sel, self.test_ref)
 
     def run_rom_simulation(self, full_order = True, new_params = None):
         """Run ROM evaluation.
@@ -1004,13 +1200,7 @@ class rom_simulation:
 
                 t0 = time.perf_counter()
                 sol_red_ = self.rom_solver(cls=self, param=param)
-
-                if self.test_ref is not None:
-
-                    if len(self.test_ref.shape) == 3:
-                        sol_rom = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i])
-                    else:
-                        sol_rom = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                sol_rom = self._online_solution(sol_red_, i)
 
                 dt = time.perf_counter() - t0
                 sol_fos = self.fos_test_data[i]
@@ -1041,13 +1231,7 @@ class rom_simulation:
                 self.cur_itr = i
 
                 sol_red_ = self.rom_solver(cls=self, param=param)
-
-                if self.test_ref is not None:
-
-                    if len(self.test_ref.shape) == 3:
-                        sol_rom = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i])
-                    else:
-                        sol_rom = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                sol_rom = self._online_solution(sol_red_, i)
 
                 if full_order:
                     self.rom_solutions.append(sol_rom.copy())
@@ -1056,6 +1240,98 @@ class rom_simulation:
 
             return self.rom_solutions
 
+
+    def run_hyper_rom_simulation(
+        self,
+        data: HyperReductionData,
+        full_order: bool = True,
+        new_params=None,
+    ):
+        """Run any supported hyper-ROM from a common offline artifact."""
+        data = require_hyperreduction_data(data)
+        data.apply_to(self)
+
+        if data.method is HyperReductionMethod.GNAT:
+            result = self.run_hyper_rom_simulation_gnat(
+                data,
+                full_order=full_order,
+                new_params=new_params,
+            )
+        elif data.method is HyperReductionMethod.DEIM:
+            result = self.run_hyper_rom_simulation_deim(
+                data.weights,
+                data.interpolation_matrix,
+                data.sample_indices,
+                full_order=full_order,
+                new_params=new_params,
+            )
+        elif data.method is HyperReductionMethod.ECSW:
+            result = self.run_hyper_rom_simulation_ecsw(
+                data.weights,
+                full_order=full_order,
+                new_params=new_params,
+            )
+        else:
+            result = self.run_hyper_rom_simulation_ecm(
+                data.weights,
+                full_order=full_order,
+                new_params=new_params,
+            )
+
+        if (
+            new_params is None
+            and hasattr(self, "hyper_rom_solutions")
+        ):
+            label = data.method.value.upper()
+            if (
+                data.method is HyperReductionMethod.DEIM
+                and data.metadata.get("selection") == "sopt"
+            ):
+                label = "S-OPT"
+            cache_rom_result(
+                self,
+                label,
+                self.hyper_rom_solutions,
+                self.hyper_rom_error,
+                self.hyper_speed_up,
+            )
+        return result
+
+    def run_hyper_rom_simulation_gnat(
+        self,
+        data: HyperReductionData,
+        full_order: bool = True,
+        new_params=None,
+    ):
+        """Run a problem-provided GNAT solver through the sampled-row loop.
+
+        Existing problem definitions are unaffected.  A GNAT-enabled problem
+        may define ``hyper_rom_solver_gnat(cls, param)`` and use
+        ``cls.hyperreduction_data.gnat_step(...)`` inside its nonlinear solve.
+        """
+        data = require_hyperreduction_data(data)
+        if data.method is not HyperReductionMethod.GNAT:
+            raise ValueError("run_hyper_rom_simulation_gnat requires GNAT data.")
+        data.apply_to(self)
+        solver = getattr(self, "hyper_rom_solver_gnat", None)
+        if not callable(solver):
+            raise NotImplementedError(
+                "This problem does not define hyper_rom_solver_gnat. Use the "
+                "GNAT form factories/data.gnat_step, or add that optional "
+                "problem method."
+            )
+        # GNAT and DEIM share only the sampled-row sweep bookkeeping here;
+        # ``_solver`` keeps their nonlinear algorithms and artifacts distinct.
+        result = self.run_hyper_rom_simulation_deim(
+            data.weights,
+            data.interpolation_matrix,
+            data.sample_indices,
+            full_order=full_order,
+            new_params=new_params,
+            _solver=solver,
+        )
+        data.apply_to(self)
+        return result
 
     def run_hyper_rom_simulation_ecsw(self, z, full_order = True, new_params = None):
         """Run ECSW hyper-ROM evaluation.
@@ -1099,7 +1375,10 @@ class rom_simulation:
         self.hyper_speed_up      = []
         self.hyper_rom_error     = []
         self.hyper_rom_solutions = []
-        self.z                   = z
+        _apply_legacy_hyperreduction_data(
+            self,
+            HyperReductionData.ecsw(z),
+        )
 
         if new_params is None:
 
@@ -1109,13 +1388,7 @@ class rom_simulation:
 
                 t0 = time.perf_counter()
                 sol_red_ = self.hyper_rom_solver_ecsw(cls=self, param=param)
-
-                if self.test_ref is not None:
-
-                    if len(self.test_ref.shape) == 3:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i])
-                    else:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                sol_hyper = self._online_solution(sol_red_, i)
 
                 dt = time.perf_counter() - t0
                 sol_fos = self.fos_test_data[i]
@@ -1146,13 +1419,7 @@ class rom_simulation:
                 self.cur_itr = i
 
                 sol_red_ = self.hyper_rom_solver_ecsw(cls=self, param=param)
-
-                if self.test_ref is not None:
-
-                    if len(self.test_ref.shape) == 3:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i])
-                    else:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                sol_hyper = self._online_solution(sol_red_, i)
 
                 if full_order:
                     self.hyper_rom_solutions.append(sol_hyper.copy())
@@ -1204,7 +1471,10 @@ class rom_simulation:
         self.hyper_speed_up      = []
         self.hyper_rom_error     = []
         self.hyper_rom_solutions = []
-        self.z                   = z
+        _apply_legacy_hyperreduction_data(
+            self,
+            HyperReductionData.ecm(z),
+        )
 
         if new_params is None:
 
@@ -1214,13 +1484,7 @@ class rom_simulation:
 
                 t0 = time.perf_counter()
                 sol_red_ = self.hyper_rom_solver_ecm(cls=self, param=param)
-
-                if self.test_ref is not None:
-
-                    if len(self.test_ref.shape) == 3:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i])
-                    else:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                sol_hyper = self._online_solution(sol_red_, i)
 
                 dt = time.perf_counter() - t0
                 sol_fos = self.fos_test_data[i]
@@ -1251,13 +1515,7 @@ class rom_simulation:
                 self.cur_itr = i
 
                 sol_red_ = self.hyper_rom_solver_ecm(cls=self, param=param)
-
-                if self.test_ref is not None:
-
-                    if len(self.test_ref.shape) == 3:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i])
-                    else:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                sol_hyper = self._online_solution(sol_red_, i)
 
                 if full_order:
                     self.hyper_rom_solutions.append(sol_hyper.copy())
@@ -1267,7 +1525,15 @@ class rom_simulation:
             return self.hyper_rom_solutions
 
 
-    def run_hyper_rom_simulation_deim(self, z, deim_mat, sampled_rows, full_order = True, new_params = None):
+    def run_hyper_rom_simulation_deim(
+        self,
+        z,
+        deim_mat,
+        sampled_rows,
+        full_order=True,
+        new_params=None,
+        _solver=None,
+    ):
         """Run DEIM hyper-ROM evaluation.
         
         TL;DR
@@ -1313,9 +1579,15 @@ class rom_simulation:
         self.hyper_speed_up      = []
         self.hyper_rom_error     = []
         self.hyper_rom_solutions = []
-        self.z                   = z
-        self.deim_mat            = deim_mat
-        self.sampled_rows        = sampled_rows
+        solver = self.hyper_rom_solver_deim if _solver is None else _solver
+        _apply_legacy_hyperreduction_data(
+            self,
+            HyperReductionData.deim(
+                z,
+                sampled_rows,
+                deim_mat,
+            ),
+        )
 
         if new_params is None:
 
@@ -1324,14 +1596,8 @@ class rom_simulation:
                 self.cur_itr = i
 
                 t0 = time.perf_counter()
-                sol_red_ = self.hyper_rom_solver_deim(cls=self, param=param)
-
-                if self.test_ref is not None:
-
-                    if len(self.test_ref.shape) == 3:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i])
-                    else:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                sol_red_ = solver(cls=self, param=param)
+                sol_hyper = self._online_solution(sol_red_, i)
 
                 dt = time.perf_counter() - t0
                 sol_fos = self.fos_test_data[i]
@@ -1361,14 +1627,8 @@ class rom_simulation:
                 print(f"Snap {i+1}/{len(new_params)} params={param}")
                 self.cur_itr = i
 
-                sol_red_ = self.hyper_rom_solver_deim(cls=self, param=param)
-
-                if self.test_ref is not None:
-
-                    if len(self.test_ref.shape) == 3:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i])
-                    else:
-                        sol_hyper = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                sol_red_ = solver(cls=self, param=param)
+                sol_hyper = self._online_solution(sol_red_, i)
 
                 if full_order:
                     self.hyper_rom_solutions.append(sol_hyper.copy())

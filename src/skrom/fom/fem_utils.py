@@ -10,9 +10,12 @@ The routines support domain loading, element-to-location mapping, regional bases
 """
 
 import numpy as np
-from skrom.utils.imports import *
 from pyamg import smoothed_aggregation_solver
-from skfem import solve
+from skfem import solve, solver_iter_pcg
+from skrom.utils.newton import (
+    handle_newton_nonconvergence,
+    validate_newton_options,
+)
 
 
 
@@ -194,10 +197,6 @@ def _petsc_is_available() -> bool:
     -----
     Check whether the optional PETSc solver stack is available.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
     Notes
     -----
@@ -240,8 +239,10 @@ def petsc_solve_csr(
         A_csr = A_csr.tocsr()
 
     b = np.asarray(b, dtype=np.float64)
-    n = A_csr.shape[0]
-    if b.shape[0] != n:
+    n, m = A_csr.shape
+    if n != m:
+        raise ValueError(f"A must be square, got {A_csr.shape}.")
+    if b.shape != (n,):
         raise ValueError(f"b has shape {b.shape}, expected ({n},)")
 
     # PETSc wants int32 indices/indptr for CSR setters on most builds
@@ -323,6 +324,12 @@ def petsc_solve_csr(
     x.set(0.0)
 
     ksp.solve(bb, x)
+    reason = ksp.getConvergedReason()
+    if reason <= 0:
+        raise RuntimeError(
+            "PETSc KSP did not converge "
+            f"(reason={reason}, iterations={ksp.getIterationNumber()})."
+        )
     return x.getArray().copy()
 
 
@@ -339,8 +346,11 @@ def newton_solver_scipy_fallback(
     tol: float = 1e-2,
     maxit: int = 50,
     alpha: float = 1.0,
+    damp_freq: int | None = 40,
     rhs_args: tuple = (),
-    jac_conditioner=False
+    jac_conditioner: bool = False,
+    verbose: bool = False,
+    raise_on_nonconvergence: bool = True,
 ):
     """Solve a nonlinear system with the SciPy fallback Newton path.
     
@@ -373,21 +383,29 @@ def newton_solver_scipy_fallback(
     *assemble_args : object
         Value supplied as `assemble_args` for this helper.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
     Notes
     -----
     Use this path when the PETSc-backed nonlinear solve is not available.
     """
+    validate_newton_options(
+        tol=tol,
+        maxit=maxit,
+        alpha=alpha,
+        damp_freq=damp_freq,
+    )
     if dirichlet_dofs is None or len(dirichlet_dofs) == 0:
         return _newton_no_dirichlet_bc(
             assemble_fn, rhs_fn, u0,
             *assemble_args,
             rhs_args=rhs_args,
-            tol=tol, maxit=maxit, alpha=alpha, jac_conditioner=jac_conditioner
+            tol=tol,
+            maxit=maxit,
+            alpha=alpha,
+            damp_freq=damp_freq,
+            jac_conditioner=jac_conditioner,
+            verbose=verbose,
+            raise_on_nonconvergence=raise_on_nonconvergence,
         )
     else:
         return _newton_with_dirichlet_bc(
@@ -395,8 +413,13 @@ def newton_solver_scipy_fallback(
             dirichlet_dofs, dirichlet_vals,
             *assemble_args,
             rhs_args=rhs_args,
-            tol=tol, maxit=maxit, alpha=alpha,
+            tol=tol,
+            maxit=maxit,
+            alpha=alpha,
+            damp_freq=damp_freq,
             jac_conditioner=jac_conditioner,
+            verbose=verbose,
+            raise_on_nonconvergence=raise_on_nonconvergence,
         )
 
 
@@ -408,6 +431,9 @@ def _newton_with_dirichlet_bc(
     maxit=50,
     jac_conditioner=False,
     alpha=1.0,
+    damp_freq=40,
+    verbose=False,
+    raise_on_nonconvergence=True,
 ):
     """Run Newton iterations while enforcing Dirichlet boundary conditions.
     
@@ -440,56 +466,79 @@ def _newton_with_dirichlet_bc(
     *assemble_args : object
         Value supplied as `assemble_args` for this helper.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
     Notes
     -----
     The routine updates only free degrees of freedom and keeps constrained values fixed.
     """
     from skfem import condense, solve
-    # Solver helpers are provided by the package imports above.
-    # - build_pc_amgsa
-    # - solver_iter_pcg
-    u = u0.copy()
+
+    u = np.array(u0, dtype=np.float64, copy=True)
+    dofs = np.asarray(
+        dofs.flatten() if hasattr(dofs, "flatten") else dofs,
+        dtype=np.intp,
+    )
+    if vals is None:
+        raise ValueError("dirichlet_vals is required when dirichlet_dofs is set.")
+
     pc = None
     u[dofs] = vals
-    free_dofs = np.setdiff1d(np.arange(len(u)), dofs)
+    free_mask = np.ones(u.size, dtype=bool)
+    free_mask[dofs] = False
+    free_dofs = np.flatnonzero(free_mask)
     delta = np.zeros_like(u)
+    cur_alpha = float(alpha)
 
     for itr in range(maxit):
         delta.fill(0.0)
-
         J = assemble_fn(u, *assemble_args)
-        RHS = rhs_fn(u, *rhs_args)
+        residual = rhs_fn(u, *rhs_args)
+
+        if itr > 0 and damp_freq and itr % damp_freq == 0:
+            cur_alpha *= 0.5
+            if verbose:
+                print(
+                    f"[FOM Newton] iter {itr}: "
+                    f"reducing alpha -> {cur_alpha:.2e}"
+                )
 
         if jac_conditioner:
-            Jc, RHSc, _, free = condense(J, RHS, D=dofs)
-            if itr < 2:
+            Jc, residual_c, _, free = condense(J, residual, D=dofs)
+            if pc is None:
                 pc = build_pc_amgsa(Jc)
             delta_free = solve(
-                Jc, -RHSc,
-                solver=solver_iter_pcg(verbose=False, M=pc, tol=1e-16, atol=1e-16)
+                Jc,
+                -residual_c,
+                solver=solver_iter_pcg(
+                    verbose=False,
+                    M=pc,
+                    rtol=1e-16,
+                    atol=1e-16,
+                ),
             )
-            delta[free] = delta_free
+            delta[free] = cur_alpha * delta_free
         else:
-            if (itr + 1) % 40 == 0:
-                alpha *= 0.5
-                print(f"Iteration {itr}: reducing α → {alpha}")
-
-            Jc, RHSc, _, _ = condense(J, -RHS, I=free_dofs)
-            delta_free = solve(Jc, RHSc)
-            delta[free_dofs] = alpha * delta_free
+            Jc, rhs_c, _, _ = condense(J, -residual, I=free_dofs)
+            delta_free = solve(Jc, rhs_c)
+            delta[free_dofs] = cur_alpha * delta_free
 
         u += delta
+        u[dofs] = vals
+        step_norm = float(np.linalg.norm(delta))
 
-        if np.linalg.norm(delta) < tol:
+        if verbose and (itr % 10 == 0 or step_norm < tol):
+            print(f"[FOM Newton] iter {itr:2d}, step norm = {step_norm:.3e}")
+
+        if step_norm < tol:
             return u
 
-    print("Newton solver did not converge!")
-    return u
+    return handle_newton_nonconvergence(
+        u,
+        solver_name="FOM Newton",
+        maxit=maxit,
+        raise_on_nonconvergence=raise_on_nonconvergence,
+        verbose=verbose,
+    )
 
 
 def _newton_no_dirichlet_bc(
@@ -499,7 +548,10 @@ def _newton_no_dirichlet_bc(
     tol=1e-2,
     maxit=50,
     alpha=1.0,
+    damp_freq=40,
     jac_conditioner=False,
+    verbose=False,
+    raise_on_nonconvergence=True,
 ):
     """Run Newton iterations without Dirichlet boundary conditions.
     
@@ -528,46 +580,68 @@ def _newton_no_dirichlet_bc(
     *assemble_args : object
         Value supplied as `assemble_args` for this helper.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
     Notes
     -----
     The routine solves directly on the full system without constrained degree handling.
     """
     from skfem import solve
-    # Solver helpers are provided by the package imports above.
-    # - build_pc_amgsa
-    # - solver_iter_pcg
-    u = u0.copy()
+
+    u = np.array(u0, dtype=np.float64, copy=True)
     pc = None
+    cur_alpha = float(alpha)
 
     for itr in range(maxit):
         J = assemble_fn(u, *assemble_args)
-        RHS = rhs_fn(u, *rhs_args)
-        u_prev = u.copy()
+        residual = rhs_fn(u, *rhs_args)
 
-        if itr < 2 and jac_conditioner:
-            pc = build_pc_amgsa(J)
+        if itr > 0 and damp_freq and itr % damp_freq == 0:
+            cur_alpha *= 0.5
+            if verbose:
+                print(
+                    f"[FOM Newton] iter {itr}: "
+                    f"reducing alpha -> {cur_alpha:.2e}"
+                )
 
-        delta = solve(
-            J, -RHS,
-            solver=solver_iter_pcg(verbose=False, M=pc, tol=1e-16, atol=1e-16)
-        )
-        u += delta*alpha
+        if jac_conditioner:
+            if pc is None:
+                pc = build_pc_amgsa(J)
+            raw_delta = solve(
+                J,
+                -residual,
+                solver=solver_iter_pcg(
+                    verbose=False,
+                    M=pc,
+                    rtol=1e-16,
+                    atol=1e-16,
+                ),
+            )
+        else:
+            raw_delta = solve(J, -residual)
 
-        if np.linalg.norm(u - u_prev) < tol:
+        delta = cur_alpha * raw_delta
+        u += delta
+        step_norm = float(np.linalg.norm(delta))
+
+        if verbose and (itr % 10 == 0 or step_norm < tol):
+            print(f"[FOM Newton] iter {itr:2d}, step norm = {step_norm:.3e}")
+
+        if step_norm < tol:
             return u
 
-    raise RuntimeError("Newton solver did not converge!")
+    return handle_newton_nonconvergence(
+        u,
+        solver_name="FOM Newton",
+        maxit=maxit,
+        raise_on_nonconvergence=raise_on_nonconvergence,
+        verbose=verbose,
+    )
 
 
 # ------------------------------------------------------------
 # AUTO Newton: PETSc for linear solves if available, else fallback
 # ------------------------------------------------------------
-def newton_solver(
+def solve_fom_newton(
     assemble_fn,
     rhs_fn,
     u0: np.ndarray,
@@ -578,43 +652,87 @@ def newton_solver(
     tol: float = 1e-2,
     maxit: int = 50,
     alpha: float = 1.0,
+    damp_freq: int | None = 40,
     jac_conditioner: bool = False,   # used only by SciPy fallback
-    # PETSc KSP options (used only if PETSc import works)
-    ksp_type: str = "cg",
-    pc_type: str = "ilu",
-    ksp_rtol: float = 1e-8,
-    ksp_atol: float = 0.0,
-    ksp_max_it: int = 2000,
+    linear_backend: str = "auto",  # "auto" | "petsc" | "scipy"
+    linear_method: str = "gmres",
+    linear_rtol: float = 1e-8,
+    linear_atol: float = 0.0,
+    linear_maxit: int = 2000,
+    petsc_pc: str = "ilu",
     petsc_options: dict | None = None,
     reuse_ksp: bool = True,
-    force_backend: str = "auto",  # "auto" | "petsc" | "scipy"
+    # Legacy PETSc option names.
+    ksp_type: str | None = None,
+    pc_type: str | None = None,
+    ksp_rtol: float | None = None,
+    ksp_atol: float | None = None,
+    ksp_max_it: int | None = None,
+    force_backend: str | None = None,
+    verbose: bool = False,
+    raise_on_nonconvergence: bool = True,
 ):
-    """If PETSc is available (and not forced off), uses PETSc KSP for the *linear solves only*.
-    Otherwise, falls back to the SciPy-based Newton implementation.
+    """Solve a full-order FE nonlinear system with Newton's method.
     
     TL;DR
     -----
-    If PETSc is available (and not forced off), uses PETSc KSP for the *linear solves only*.
+    Use PETSc or SciPy for the FE linear corrections while enforcing optional
+    Dirichlet constraints.
     """
-    use_petsc = _petsc_is_available() and (force_backend in ("auto", "petsc"))
+    validate_newton_options(
+        tol=tol,
+        maxit=maxit,
+        alpha=alpha,
+        damp_freq=damp_freq,
+    )
+    if ksp_type is not None:
+        linear_method = ksp_type
+    if pc_type is not None:
+        petsc_pc = pc_type
+    if ksp_rtol is not None:
+        linear_rtol = ksp_rtol
+    if ksp_atol is not None:
+        linear_atol = ksp_atol
+    if ksp_max_it is not None:
+        linear_maxit = ksp_max_it
+    if force_backend is not None:
+        if linear_backend != "auto" and linear_backend != force_backend:
+            raise ValueError(
+                "linear_backend and legacy force_backend disagree."
+            )
+        linear_backend = force_backend
+    linear_backend = linear_backend.lower()
+    if linear_backend not in {"auto", "petsc", "scipy"}:
+        raise ValueError(
+            'linear_backend must be "auto", "petsc", or "scipy".'
+        )
 
-    if force_backend == "scipy":
-        use_petsc = False
-    if force_backend == "petsc" and not _petsc_is_available():
-        # PETSc was requested but is not installed, so fall back cleanly.
-        use_petsc = False
+    petsc_available = _petsc_is_available()
+    use_petsc = petsc_available and linear_backend in ("auto", "petsc")
 
-    if not use_petsc:
-        # Use the SciPy fallback implementation.
+    if linear_backend == "scipy":
+        use_petsc = False
+    if linear_backend == "petsc" and not petsc_available:
+        raise RuntimeError("PETSc was requested but petsc4py is not available.")
+
+    def scipy_fallback():
         return newton_solver_scipy_fallback(
             assemble_fn, rhs_fn, u0,
-            dirichlet_dofs=dirichlet_dofs,
-            dirichlet_vals=dirichlet_vals,
+            dirichlet_dofs,
+            dirichlet_vals,
             *assemble_args,
-            tol=tol, maxit=maxit, alpha=alpha,
+            tol=tol,
+            maxit=maxit,
+            alpha=alpha,
+            damp_freq=damp_freq,
             rhs_args=rhs_args,
-            jac_conditioner=jac_conditioner
+            jac_conditioner=jac_conditioner,
+            verbose=verbose,
+            raise_on_nonconvergence=raise_on_nonconvergence,
         )
+
+    if not use_petsc:
+        return scipy_fallback()
 
     # --- PETSc-linear-solve path ---
     from skfem import condense
@@ -622,20 +740,44 @@ def newton_solver(
 
     u = np.array(u0, dtype=np.float64, copy=True)
 
-    dofs = None if dirichlet_dofs is None or len(dirichlet_dofs) == 0 else np.asarray(dirichlet_dofs)
+    dofs = None
+    if dirichlet_dofs is not None and len(dirichlet_dofs) > 0:
+        dofs = np.asarray(
+            (
+                dirichlet_dofs.flatten()
+                if hasattr(dirichlet_dofs, "flatten")
+                else dirichlet_dofs
+            ),
+            dtype=np.intp,
+        )
     vals = None if dofs is None else np.asarray(dirichlet_vals)
 
     if dofs is not None:
+        if dirichlet_vals is None:
+            raise ValueError(
+                "dirichlet_vals is required when dirichlet_dofs is set."
+            )
         u[dofs] = vals
-        free_dofs = np.setdiff1d(np.arange(u.size), dofs)
+        free_mask = np.ones(u.size, dtype=bool)
+        free_mask[dofs] = False
+        free_dofs = np.flatnonzero(free_mask)
     else:
         free_dofs = None
 
     ksp_cache = {} if reuse_ksp else None
+    cur_alpha = float(alpha)
 
     for itr in range(maxit):
         J = assemble_fn(u, *assemble_args)
         R = rhs_fn(u, *rhs_args)
+
+        if itr > 0 and damp_freq and itr % damp_freq == 0:
+            cur_alpha *= 0.5
+            if verbose:
+                print(
+                    f"[FOM Newton] iter {itr}: "
+                    f"reducing alpha -> {cur_alpha:.2e}"
+                )
 
         if sp.issparse(J) and not sp.isspmatrix_csr(J):
             J = J.tocsr()
@@ -646,34 +788,63 @@ def newton_solver(
             if sp.issparse(Jc) and not sp.isspmatrix_csr(Jc):
                 Jc = Jc.tocsr()
 
-            delta_free = petsc_solve_csr(
-                Jc, Rc,
-                ksp_type=ksp_type, pc_type=pc_type,
-                rtol=ksp_rtol, atol=ksp_atol, max_it=ksp_max_it,
-                petsc_options=petsc_options,
-                cache=ksp_cache,
-            )
+            try:
+                delta_free = petsc_solve_csr(
+                    Jc, Rc,
+                    ksp_type=linear_method, pc_type=petsc_pc,
+                    rtol=linear_rtol,
+                    atol=linear_atol,
+                    max_it=linear_maxit,
+                    petsc_options=petsc_options,
+                    cache=ksp_cache,
+                )
+            except RuntimeError:
+                if linear_backend == "petsc":
+                    raise
+                return scipy_fallback()
 
             delta = np.zeros_like(u)
-            delta[free_dofs] = alpha * delta_free
+            delta[free_dofs] = cur_alpha * delta_free
             delta[dofs] = 0.0
         else:
             b = -R
-            delta = petsc_solve_csr(
-                J, b,
-                ksp_type=ksp_type, pc_type=pc_type,
-                rtol=ksp_rtol, atol=ksp_atol, max_it=ksp_max_it,
-                petsc_options=petsc_options,
-                cache=ksp_cache,
-            )
-            delta = alpha * delta
+            try:
+                delta = petsc_solve_csr(
+                    J, b,
+                    ksp_type=linear_method, pc_type=petsc_pc,
+                    rtol=linear_rtol,
+                    atol=linear_atol,
+                    max_it=linear_maxit,
+                    petsc_options=petsc_options,
+                    cache=ksp_cache,
+                )
+            except RuntimeError:
+                if linear_backend == "petsc":
+                    raise
+                return scipy_fallback()
+            delta = cur_alpha * delta
 
         u += delta
 
         if dofs is not None:
             u[dofs] = vals
 
-        if np.linalg.norm(delta) < tol:
+        step_norm = float(np.linalg.norm(delta))
+        if verbose and (itr % 10 == 0 or step_norm < tol):
+            print(f"[FOM Newton] iter {itr:2d}, step norm = {step_norm:.3e}")
+
+        if step_norm < tol:
             return u
 
-    raise RuntimeError("Newton did not converge within maxit.")
+    return handle_newton_nonconvergence(
+        u,
+        solver_name="FOM Newton",
+        maxit=maxit,
+        raise_on_nonconvergence=raise_on_nonconvergence,
+        verbose=verbose,
+    )
+
+
+# Compatibility alias.  New code should import solve_fom_newton from
+# skrom.utils.newton.
+newton_solver = solve_fom_newton

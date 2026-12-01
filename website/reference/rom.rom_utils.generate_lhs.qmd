@@ -1,0 +1,26 @@
+# rom.rom_utils.generate_lhs { #skrom.rom.rom_utils.generate_lhs }
+
+```python
+rom.rom_utils.generate_lhs(dimensions, num_points, bounds, seed=None)
+```
+
+Generate Latin hypercube samples and scale them to bounds.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Generate Latin hypercube samples and scale them to bounds.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name       | Type                          | Description                                                                                                                                 | Default    |
+|------------|-------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| dimensions | int                           | Count of parameters.                                                                                                                        | _required_ |
+| num_points | int                           | Count of samples.                                                                                                                           | _required_ |
+| bounds     | list\[tuple\[float, float\]\] | (lower, upper) for each parameter.                                                                                                          | _required_ |
+| seed       | int                           | Seed of the generator: the same seed gives the same samples, so stored full-model runs are found again. None draws fresh samples each call. | `None`     |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name           | Type                                     | Description                 |
+|----------------|------------------------------------------|-----------------------------|
+| scaled_samples | (ndarray, shape(num_points, dimensions)) | Samples in parameter space. |

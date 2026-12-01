@@ -1,0 +1,105 @@
+{
+ "title": "1D heat conduction, two materials",
+ "category": "thermal",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshLine1",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0, 0.5, 2**17 + 1)"
+ },
+ "domains": [
+  {
+   "name": "region_1",
+   "rule": "all_nodes",
+   "expr": "x[0] < 0.4"
+  },
+  {
+   "name": "region_2",
+   "rule": "complement",
+   "expr": "region_1"
+  }
+ ],
+ "element": {
+  "name": "ElementLineP1"
+ },
+ "parameters": [
+  {
+   "name": "k_param",
+   "low": -4,
+   "high": 4
+  },
+  {
+   "name": "q_param",
+   "low": -1000,
+   "high": 1000
+  }
+ ],
+ "equation": {
+  "type": "linear",
+  "terms": [
+   {
+    "id": "K1",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "domain:region_1",
+    "coef": "16 + k_param"
+   },
+   {
+    "id": "K2",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "domain:region_2",
+    "coef": "30 + k_param"
+   },
+   {
+    "id": "f1",
+    "form": "linear",
+    "integrand": "1.0 * v",
+    "on": "domain:region_1",
+    "coef": "35000 + q_param"
+   },
+   {
+    "id": "f2",
+    "form": "linear",
+    "integrand": "1.0 * v",
+    "on": "domain:region_2",
+    "coef": "10 * q_param + 5000"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "lambda x: np.isclose(x[0], 0.5)",
+    "value": "573.15"
+   }
+  ]
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 1e-05,
+  "extra_modes": 1
+ },
+ "run": {
+  "n_snapshots": 32
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 32
+  },
+  "basis": {
+   "tolerance": 1e-05,
+   "extra_modes": 1
+  }
+ },
+ "name": "piecewise_heat",
+ "_uploads": [],
+ "_expected": {
+  "modes": 5,
+  "rom.relative_L2_error": 5.4424e-12,
+  "rom.L2_error": {"value": 1.4102e-06, "rtol": 0.0005},
+  "source": "notebook; the studio fixes only the end node x = 0.5 (np.isclose in the notebook also catches the next node, 3.8e-6 away)"
+ },
+ "_slow": false,
+ "sampling": {
+  "design": "separate"
+ }
+}

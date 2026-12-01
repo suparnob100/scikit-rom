@@ -1,0 +1,14 @@
+# workflow.selection.select_modes { #skrom.workflow.selection.select_modes }
+
+```python
+workflow.selection.select_modes(curve, rule='1se', target=None, *, floor=1e-08)
+```
+
+Pick a basis size from a ``ModeCurve``.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name   | Type                           | Description                                                                                                                                                                                                                                                                                                | Default   |
+|--------|--------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
+| rule   | (\'min\', \'1se\', \'target\') | ``min``: lowest mean validation error. ``1se``: the smallest basis whose validation error is within one standard error of the minimum (Breiman et al., 1984), which avoids paying for modes that only fit noise. ``target``: the smallest basis with mean validation error at or below ``target`` percent. | `"min"`   |
+| floor  | float                          | Errors below ``floor`` percent count as converged. Affine problems reach a round-off plateau (about 1e-13 % to 1e-10 % in the examples) where the curve only wanders; without a floor ``min`` would pick a point on that noise.                                                                            | `1e-08`   |

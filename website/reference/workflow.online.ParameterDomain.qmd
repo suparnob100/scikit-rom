@@ -1,0 +1,41 @@
+# workflow.online.ParameterDomain { #skrom.workflow.online.ParameterDomain }
+
+```python
+workflow.online.ParameterDomain(
+    param_range,
+    train_params=None,
+    *,
+    fixed_rtol=1e-09,
+)
+```
+
+The sampled parameter box, from ``param_range`` saved in ``ROM_data``.
+
+``check(mu)`` reports whether a query is inside the box, how far it is from the nearest training sample, and
+whether that is far compared with how densely the training samples cover the box (normalized units, box = [0, 1]^d).
+
+A parameter whose range is a single value (fixed) is inside only at that value (relative tolerance ``fixed_rtol``);
+it does not contribute to distances between points, since every sample shares it.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [outside_by](#skrom.workflow.online.ParameterDomain.outside_by) | Normalized distance outside the box (0 inside), per query; a fixed parameter off its value counts. |
+| [typical_spacing](#skrom.workflow.online.ParameterDomain.typical_spacing) | Median distance from a training sample to its nearest other training sample (normalized). |
+
+### outside_by { #skrom.workflow.online.ParameterDomain.outside_by }
+
+```python
+workflow.online.ParameterDomain.outside_by(mu)
+```
+
+Normalized distance outside the box (0 inside), per query; a fixed parameter off its value counts.
+
+### typical_spacing { #skrom.workflow.online.ParameterDomain.typical_spacing }
+
+```python
+workflow.online.ParameterDomain.typical_spacing()
+```
+
+Median distance from a training sample to its nearest other training sample (normalized).

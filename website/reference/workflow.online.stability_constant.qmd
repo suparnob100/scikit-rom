@@ -1,0 +1,15 @@
+# workflow.online.stability_constant { #skrom.workflow.online.stability_constant }
+
+```python
+workflow.online.stability_constant(K, free_dofs=None, *, symmetric=None)
+```
+
+Smallest singular value of ``K`` (restricted to ``free_dofs``).
+
+For a symmetric positive-definite ``K`` this is the smallest eigenvalue,
+found by shift-invert Lanczos. Otherwise it is the square root of the
+smallest eigenvalue of ``K^T K``, using one sparse LU of ``K``.
+This is a numerical estimate at one parameter value, not a verified lower bound: a bound built on it is
+an estimate, not a certificate. A verified lower bound (for example the successive constraint method, SCM)
+is needed before calling a residual bound certified. Its cost (a sparse factorization or eigen-solve per
+query) can exceed that of the full-order solve; measure it before relying on it online.

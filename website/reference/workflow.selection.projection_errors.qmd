@@ -1,0 +1,14 @@
+# workflow.selection.projection_errors { #skrom.workflow.selection.projection_errors }
+
+```python
+workflow.selection.projection_errors(V, samples, ref=None, weight=None)
+```
+
+Relative projection error (percent) of each sample onto ``span(V)``.
+
+The projection of ``u`` is ``ref + V V^T (u - ref)``, the best any Galerkin
+ROM on this basis can do in the Euclidean norm. Pass ``weight=M`` for modes
+orthonormal in ``<u, v> = u^T M v`` (``weighted_pod``): the projection is then
+``ref + V V^T M (u - ref)``. Either way the error is reported in the
+Euclidean norm, like ``rom_error``. Transient samples ``(n, nt, ndof)`` give
+one error per run (all time steps together), as ``rom_error`` does.

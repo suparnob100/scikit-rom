@@ -1,0 +1,10 @@
+# workflow.experiments.ExperimentLog { #skrom.workflow.experiments.ExperimentLog }
+
+```python
+workflow.experiments.ExperimentLog(path='ROM_data/experiments.jsonl')
+```
+
+Append-only run log, one JSON object per line.
+
+Default location is ``ROM_data/experiments.jsonl`` in the problem folder,
+next to the data it describes.

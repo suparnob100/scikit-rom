@@ -1,606 +1,521 @@
-<table style="width:100%;">
-  <tr>
-    <td style="text-align:left; width:50%;">
-      <img src="docs/resources/images/image_tamids.png" alt="TAMIDS" width="85">
-    </td>
-    <td style="text-align:right; width:50%;">
-      <img src="docs/resources/images/iitism-logo.jpg" alt="IIT(ISM) Dhanbad" width="85">
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="src/skrom/studio/static/logo.png" alt="scikit-rom" width="480">
+</p>
 
+<p align="center">
+  <b>Reduced-order models for finite-element simulations, built on scikit-fem.</b>
+</p>
 
-# scikit-rom (skrom)
+---
 
-A comprehensive Python library built on [scikit-fem](https://github.com/kinnala/scikit-fem) for projection-based model order reduction of finite element models, enabling fast and accurate computational simulations through dimensionality reduction techniques.
+> [!IMPORTANT]
+> **Reproducing the CAEE paper? Use v1.0.0-beta.**
+> This is scikit-rom **2.0.0**. The paper in *Computer Applications in Engineering Education*
+> (2026, [doi:10.1002/cae.70298](https://doi.org/10.1002/cae.70298)) describes **v1.0.0-beta**.
+> To reproduce its results, use that release:
+>
+> - Code: [release v1.0.0-beta](https://github.com/suparnob100/scikit-rom/releases/tag/v1.0.0-beta)
+>   (branch [`v1`](https://github.com/suparnob100/scikit-rom/tree/v1) has it plus one later reviewer fix).
+> - Install: `pip install "git+https://github.com/suparnob100/scikit-rom@v1.0.0-beta"`
+> - Documentation: [scikitrom.github.io/v1](https://scikitrom.github.io/v1/)
 
+**Documentation:** [suparnob100.github.io/scikit-rom](https://suparnob100.github.io/scikit-rom/)
 
-## ✨ Features
+scikit-rom (imported as `skrom`) helps you replace an expensive finite-element
+model with a small, fast surrogate that gives nearly the same answer. You solve
+the full model a handful of times, scikit-rom compresses those solutions into a
+reduced basis, and from then on each new parameter value costs a tiny linear
+or nonlinear solve instead of a full simulation.
 
-- **Affine parameter decomposition** for efficient online evaluation
-- **Hyper-reduction techniques** (ECSW, DEIM, SOPT, ECM) for further computational speedup
-- **Comprehensive error estimation** and validation tools
-- **Visualization tools** for ROM analysis and diagnostics
+The library covers the whole workflow:
 
+- **Snapshots and bases.** Collect full-model solutions and build a POD basis
+  with tolerance-based mode selection.
+- **Reduced operators.** Project linear and nonlinear `scikit-fem` forms onto
+  the basis, including affine decompositions for fast online assembly.
+- **Hyper-reduction.** DEIM/S-OPT, GNAT, ECSW and ECM, all trained and used
+  through one shared API.
+- **Validation.** Train/validation/test splits, residual-based greedy
+  sampling, error indicators and accuracy reports.
+- **scikit-rom Studio.** A local browser app that sets up a problem, runs every
+  stage and shows the results, while writing ordinary scikit-rom code you can
+  keep.
 
-## 🚀 Quick Start
+<p align="center">
+  <img src="docs/images/studio_ecsw.png" alt="scikit-rom Studio showing the elements ECSW selects on a twisted hyperelastic bar" width="900">
+  <br>
+  <em>scikit-rom Studio on a 3D hyperelastic bar under a 180° twist. ECSW keeps
+  261 of the 1250 elements; the reduced model matches the full model to about
+  1e-8 and runs roughly 280× faster.</em>
+</p>
 
-### Installation
+## Citing scikit-rom
 
-Clone the repository:
+If you use scikit-rom in your work, please cite the paper below. It describes v1.0.0-beta;
+cite it for version 2.0.0 too.
 
-```bash
+S. Bhattacharyya, A. Syed, J. Tao, J. C. Ragusa. *scikit-rom: An Open-Source Python Platform for
+Teaching and Prototyping Projection-Based Reduced-Order Model.* Computer Applications in
+Engineering Education 34(6):e70298, 2026. [doi:10.1002/cae.70298](https://doi.org/10.1002/cae.70298)
+
+```bibtex
+@article{bhattacharyya2026scikitrom,
+  author  = {Bhattacharyya, Suparno and Syed, Ali and Tao, Jian and Ragusa, Jean C.},
+  title   = {scikit-rom: An Open-Source Python Platform for Teaching and Prototyping
+             Projection-Based Reduced-Order Model},
+  journal = {Computer Applications in Engineering Education},
+  volume  = {34},
+  number  = {6},
+  pages   = {e70298},
+  year    = {2026},
+  doi     = {10.1002/cae.70298}
+}
+```
+
+## Installation
+
+scikit-rom needs Python 3.11 or 3.12. (The pinned matplotlib 3.8.4 has no
+wheels for 3.13 yet.)
+
+```powershell
 git clone https://github.com/suparnob100/scikit-rom.git
 cd scikit-rom
-```
-
-
-### Reproducible Environment
-
-A tested Conda environment is provided in `environment.yml`.
-
-The reference environment uses **Python 3.11.14** together with the package
-versions used to test the current release.
-
-On Windows:
-
-```bash
-conda env create -f environment.yml
-conda activate skrom1
-
+conda create -n skrom python=3.11 pip -y
+conda activate skrom
 pip install -e .
 ```
 
-For optional PETSc support:
+Optional extras:
 
-```bash
-pip install -e .[petsc311]
+```powershell
+pip install -e ".[examples]"            # notebooks and bundled examples
+pip install -e ".[studio]"              # scikit-rom Studio
+pip install -e ".[examples,test,dev]"   # development and tests
 ```
 
-The supplied `environment.yml` provides the reference software environment
-used for reproducibility. The package itself remains installed from the
-repository using `pip install -e .`.
+### PETSc (optional)
 
+Some workflows can use PETSc. The source checkout ships `petsc4py` wheels for
+Python 3.11, taken from the
+[simnibs/petsc4py](https://github.com/simnibs/petsc4py) project. To install the
+right one for your platform, together with `mpi4py`:
 
-### Manual Installation
-
-A new environment can also be created manually.
-
-```bash
-conda create -n scikitrom python=3.11
-conda activate scikitrom
-
-pip install -e .
+```powershell
+python petsc_installer/install_petsc.py
 ```
 
-Python 3.11 is recommended, particularly when using the supplied PETSc wheels.
+Add `--dry-run` to see which wheel it would pick. The wheels are not part of
+the built package, so PETSc is not a pip extra. On Windows you may also need an
+MPI runtime such as MS-MPI.
 
+## A first example
 
-### Optional PETSc Support
-
-#### Windows (x86-64)
-
-```bash
-conda install -c conda-forge mkl intel-openmp msmpi mpi4py
-
-pip install -e .[petsc311]
-```
-
-
-#### Linux (x86-64)
-
-```bash
-conda install -c conda-forge libblas liblapack openblas llvm-openmp
-conda install -c conda-forge mpich mpi4py
-
-pip install -e .[petsc311]
-```
-
-OpenMPI may be used instead of MPICH if preferred:
-
-```bash
-conda install -c conda-forge openmpi mpi4py
-```
-
-
-#### macOS — Apple Silicon
-
-```bash
-conda install -c conda-forge libblas liblapack openblas llvm-openmp
-conda install -c conda-forge mpich mpi4py
-
-pip install -e .[petsc311]
-```
-
-The supplied macOS `petsc4py` wheel targets Apple Silicon and macOS 14 or later.
-
-
-> **Note:** The `petsc4py` wheels supplied with the `petsc311` extra are
-> sourced from the [simnibs/petsc4py](https://github.com/simnibs/petsc4py)
-> project and are built for Python 3.11.
-
-
-## 📖 Documentation
-
-- **[Online Documentation](https://scikitrom.github.io/)** — Complete API reference and tutorials
-- **[Getting Started Guide](https://scikitrom.github.io/)** — Step-by-step introduction with examples
-
-
-## 🏗️ Architecture
-
-```text
-scikit-rom/
-├── docs/
-├── examples/
-│   ├── computational_mechanics/
-│   │   ├── dynamic/
-│   │   └── static/
-│   │       ├── linear/
-│   │       └── non_linear/
-│   └── heat_transfer/
-│       ├── dynamic/
-│       └── static/
-│           ├── linear/
-│           └── non_linear/
-├── src/
-│   └── skrom/
-│       ├── fom/
-│       │   └── fem_utils.py
-│       ├── problem_classes/
-│       │   ├── masterclass.py
-│       │   └── masterclass_parallel.py
-│       ├── rom/
-│       │   ├── bilinear_form_rom.py
-│       │   ├── linear_form_rom.py
-│       │   ├── rom_utils.py
-│       │   ├── rom_error_est.py
-│       │   ├── rom_error_est_t.py
-│       │   ├── deim/
-│       │   │   ├── deim.py
-│       │   │   ├── bilinear_form_hyperrom_deim.py
-│       │   │   └── linear_form_hyperrom_deim.py
-│       │   └── ecsw/
-│       │       ├── hyperreduce.py
-│       │       ├── custom_nnls.py
-│       │       ├── bilinear_form_hyperrom_ecsw.py
-│       │       └── linear_form_hyperrom_ecsw.py
-│       ├── templates/
-│       │   └── problem_template/
-│       │       ├── domain.py
-│       │       ├── bilinear_forms.py
-│       │       ├── linear_forms.py
-│       │       ├── properties.py
-│       │       ├── params.py
-│       │       ├── problem_def.py
-│       │       └── problem.ipynb
-│       └── utils/
-│           ├── imports.py
-│           ├── hdf5_store.py
-│           ├── save_h5.py
-│           ├── data_io/
-│           │   └── save_h5.py
-│           ├── dynamics/
-│           │   └── integrators.py
-│           ├── reduced_basis/
-│           │   └── svd.py
-│           └── visualization/
-│               ├── color_palette.py
-│               ├── generate_vtk.py
-│               ├── generate_vtu.py
-│               ├── plot_utils.py
-│               └── vtuwriter.py
-└── tests/
-```
-
-
-## Minimal Working Example
-
-The following example demonstrates the construction of a reduced-order model
-for one-dimensional heat conduction.
-
-<figure align="center" style="padding: 20px;">
-  <img src="docs/reference/fos_train.png" alt="FOM" width="250" style="margin-right: 20px;" />
-  <img src="docs/reference/fos_train.png" alt="ROM" width="250" />
-  <figcaption><strong>FOM and ROM</strong></figcaption>
-</figure>
-
-Virtually identical solutions from the full-order model (FOM) and reduced-order
-model (ROM) are obtained.
-
-<figure align="center" style="padding: 20px;">
-  <img src="docs/reference/speedup.png" alt="ROM speedup" width="400" style="display: block; margin: 0 auto 20px auto;" />
-  <img src="docs/reference/error.png" alt="ROM error" width="400" style="display: block; margin: 0 auto;" />
-  <figcaption><strong>Error and Speedup</strong></figcaption>
-</figure>
-
-The error and computational speedup associated with the reduced-order model
-can then be evaluated.
-
+Here is a complete reduced-order model for a simple problem: a bar on [0, 1],
+fixed at both ends and heated uniformly, whose conductivity changes along its
+length as κ(x) = 1 + μx. We want the temperature for any μ between 0 and 10.
 
 ```python
-# ─────────────────────────────────────────────────────────────────────────────
-# Imports & Setup
-# ─────────────────────────────────────────────────────────────────────────────
-from pathlib import Path
-notebook_path = Path().resolve()
-
-from skrom.utils.imports import *
-from skrom.rom.rom_utils import *
-from skrom.rom.rom_error_est import *
-from skrom.utils.visualization.color_palette import set_color_palette
-from skrom.utils.reduced_basis.svd import svd_mode_selector
-from skrom.rom.bilinear_form_rom import BilinearFormROM
-from skrom.rom.linear_form_rom import LinearFormROM
-from skfem.helpers import grad, dot
 import numpy as np
-import matplotlib.pyplot as plt
-from scipy.stats import qmc
-import time
+from skfem import Basis, BilinearForm, ElementLineP1, LinearForm, MeshLine
+from skfem import asm, condense, solve
+from skfem.helpers import dot, grad
 
-set_color_palette()
+from skrom.rom.rom_utils import reconstruct_solution
+from skrom.utils.reduced_basis import svd_mode_selector
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Mesh & BC
-# ─────────────────────────────────────────────────────────────────────────────
-nx, x_end = 2**17, 0.5
-mesh = MeshLine(np.linspace(0, x_end, nx + 1))
+mesh = MeshLine(np.linspace(0.0, 1.0, 201))
 basis = Basis(mesh, ElementLineP1())
-
-bc_val = 573.15
-D = np.where(np.isclose(basis.doflocs[0], x_end))[0]
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Material & Source
-# ─────────────────────────────────────────────────────────────────────────────
-def conductivity(mu: float = 0) -> float:
-    """k(mu) = 16 + mu."""
-    return 16 + mu
-
-
-def heat_source(beta: float = 0) -> float:
-    """Q(beta) = 35000 + beta."""
-    return 35000 + beta
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Forms & Assembly
-# ─────────────────────────────────────────────────────────────────────────────
-@LinearForm
-def l(v, p):
-    return heat_source(p["beta"]) * v
+boundary_dofs = basis.get_dofs()
+free_dofs = basis.complement_dofs(boundary_dofs)
 
 
 @BilinearForm
-def a(u, v, p):
-    return conductivity(p["mu"]) * dot(grad(u), grad(v))
+def diffusion(u, v, w):
+    conductivity = 1.0 + w["mu"] * w.x[0]
+    return conductivity * dot(grad(u), grad(v))
 
 
-def assemble_system(p):
-    """Return stiffness matrix and load vector for parameters p."""
-    return asm(a, basis, mu=p[0]), asm(l, basis, beta=p[1])
+@LinearForm
+def source(v, _):
+    return v
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Sobol Sampling
-# ─────────────────────────────────────────────────────────────────────────────
-def generate_sobol(d, n, bounds):
-    """Generate n = 2^m Sobol samples within the specified bounds."""
-    sampler = qmc.Sobol(d)
-    S = sampler.random_base2(m=int(np.log2(n)))
 
-    X = np.empty_like(S)
+def assemble_system(mu):
+    return asm(diffusion, basis, mu=mu), asm(source, basis)
 
-    for i, (lower, upper) in enumerate(bounds):
-        X[:, i] = lower + S[:, i] * (upper - lower)
 
-    return X
+def solve_fom(mu):
+    matrix, vector = assemble_system(mu)
+    return solve(*condense(matrix, vector, D=boundary_dofs))
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Data Generation & Split
-# ─────────────────────────────────────────────────────────────────────────────
-param_ranges = [(-4, 4), (-1000, 1000)]
 
-N_snap = 32
+# Offline: solve the full model for a few values of mu and compress the results.
+training_parameters = np.linspace(0.0, 10.0, 10)
+snapshots = np.asarray([solve_fom(mu) for mu in training_parameters])
+reference = snapshots[:, free_dofs].mean(axis=0)
+n_modes, modes = svd_mode_selector(
+    snapshots[:, free_dofs] - reference,
+    tolerance=1.0e-6,
+)
+V = modes[:, :n_modes]
 
-P_train = generate_sobol(2, N_snap, param_ranges)
-P_test = generate_sobol(2, N_snap, param_ranges)
-
-P = np.vstack((P_train, P_test))
-
-mask = np.zeros(2 * N_snap, bool)
-mask[:N_snap] = True
-
-train_mask = mask
-test_mask = ~mask
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Full-Order Solve (Affine)
-# ─────────────────────────────────────────────────────────────────────────────
-M0, b0 = assemble_system([-15, -34999])  # k = 1, Q = 1
-
-fos_sols = []
-fos_times = []
-
-for mu, beta in P:
-
-    t0 = time.perf_counter()
-
-    A = conductivity(mu) * M0
-    f = heat_source(beta) * b0
-
+# Online: for a new mu, solve a small n_modes x n_modes system instead.
+def solve_rom(mu):
+    matrix, vector = assemble_system(mu)
+    A = matrix[free_dofs][:, free_dofs]
+    b = vector[free_dofs]
+    coordinates = np.linalg.solve(V.T @ A @ V, V.T @ (b - A @ reference))
     u = basis.zeros()
-    u[D] = bc_val
+    u[free_dofs] = reconstruct_solution(coordinates, V, reference)
+    return u
 
-    sol = solve(*condense(A, f, x=u, D=D))
 
-    fos_times.append(time.perf_counter() - t0)
-    fos_sols.append(sol.copy())
-
-LS = np.array(fos_sols)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Training/Test Solutions & Centering
-# ─────────────────────────────────────────────────────────────────────────────
-LS_train = LS[train_mask]
-LS_test = LS[test_mask]
-
-mean_train = LS_train.mean(0)
-MS = LS_train - mean_train
-
-# ─────────────────────────────────────────────────────────────────────────────
-# POD Mode Selection
-# ─────────────────────────────────────────────────────────────────────────────
-n_sel, U = svd_mode_selector(
-    MS,
-    tolerance=1e-10,
-    modes=True
-)
-
-V = U[:, :n_sel]
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ROM Form Construction
-# ─────────────────────────────────────────────────────────────────────────────
-free = np.setdiff1d(
-    np.arange(basis.N),
-    D
-)
-
-Br = BilinearFormROM(
-    a,
-    basis,
-    V,
-    V,
-    free_dofs=free,
-    mean=mean_train
-)
-
-Lr = LinearFormROM(
-    l,
-    basis,
-    V,
-    free_dofs=free,
-    mean=mean_train
-)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Offline ROM Affine Assembly
-# ─────────────────────────────────────────────────────────────────────────────
-Mr0 = Br.assemble(
-    basis,
-    mu=-15
-)
-
-br0 = Lr.assemble(
-    beta=-34999
-)
-
-mean_red = V.T @ (M0 @ mean_train)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Online ROM Solve & Metrics
-# ─────────────────────────────────────────────────────────────────────────────
-speed = []
-error = []
-LS_rom = []
-
-fos_test_time = np.array(fos_times)[test_mask]
-
-i = 0
-
-for (mu, beta), fos_time in zip(P_test, fos_test_time):
-
-    t0 = time.perf_counter()
-
-    Mr = conductivity(mu) * Mr0
-
-    br = (
-        heat_source(beta) * br0
-        - conductivity(mu) * mean_red
-    )
-
-    ur = np.linalg.solve(Mr, br)
-
-    uR = reconstruct_solution(
-        ur,
-        V,
-        mean_train
-    )
-
-    dt = time.perf_counter() - t0
-
-    speed.append(
-        fos_time / dt
-    )
-
-    error.append(
-        100
-        * np.linalg.norm(LS_test[i] - uR)
-        / np.linalg.norm(LS_test[i])
-        + 1e-15
-    )
-
-    LS_rom.append(uR.copy())
-
-    i += 1
-
-LS_rom = np.array(LS_rom)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Error Analysis & Reporting
-# ─────────────────────────────────────────────────────────────────────────────
-matrix = compute_rom_error_metrics_flat(
-    LS_test,
-    LS_rom
-)
-
-generate_rom_error_report(matrix)
-
-LS_rom = np.asarray(LS_rom)
-
-ROM_speed_up = speed
-
-# Optional: remove the first entry if startup overhead skews timing
-ROM_speed_up = ROM_speed_up[1:]
-
-ROM_relative_error = error
-
-plot_rom_error_diagnostics_flat(
-    LS_test,
-    LS_rom,
-    ROM_relative_error,
-    ROM_speed_up,
-    sim_axis=["True", "ROM"],
-    metrics=matrix
-)
+u_fom, u_rom = solve_fom(4.0), solve_rom(4.0)
+error = np.linalg.norm(u_fom - u_rom) / np.linalg.norm(u_fom)
+print(f"Selected modes: {n_modes}")
+print(f"Relative error at mu = 4.0: {error:.1e}")
 ```
 
-A representative accuracy report is:
+Output:
 
 ```text
-===================
-ROM Accuracy Report
-===================
+Selected modes: 7
+Relative error at mu = 4.0: 5.0e-09
+```
+
+The 199 unknowns of the full model become 7 reduced coordinates. The figure
+below shows what happened. The ROM lands on the full-model curves for values
+of μ it never saw (a). The singular values of the snapshots fall quickly, so a
+few modes carry almost all the information (b). Over the whole range of μ the
+error never exceeds about 3e-6, and it is smallest near the training runs (c).
+
+<p align="center">
+  <img src="docs/images/mwe_diffusion.png" alt="Full model vs ROM, snapshot singular values, and ROM error across the parameter range" width="100%">
+</p>
+
+The script that draws this figure is
+[`docs/images/make_mwe_figure.py`](docs/images/make_mwe_figure.py).
+
+### The ROM accuracy report
+
+One test value is not enough to trust a ROM. scikit-rom can score it on a whole
+set of held-out parameters and print a standard accuracy report. Add this to
+the end of the example:
+
+```python
+from skrom.rom.rom_error_est import (
+    compute_rom_error_metrics_flat,
+    generate_rom_error_report,
+)
+
+# Score the ROM on 20 values of mu it was not trained on.
+test_parameters = np.random.default_rng(0).uniform(0.0, 10.0, 20)
+fom_solutions = np.asarray([solve_fom(mu) for mu in test_parameters])
+rom_solutions = np.asarray([solve_rom(mu) for mu in test_parameters])
+
+metrics = compute_rom_error_metrics_flat(fom_solutions, rom_solutions)
+generate_rom_error_report(metrics, name="ROM accuracy report: 1D diffusion")
+```
+
+Output:
+
+```text
+=================================
+ROM accuracy report: 1D diffusion
+=================================
 
 Global Errors:
-L2 Error:                 8.2505e-06
-Relative L2 Error:        5.2750e-12
-L∞ Error:                 2.0845e-08
-Relative L∞ Error:        2.2554e-11
-RMSE:                     4.0286e-09
-MAE:                      1.6009e-09
+L2 Error:                           1.2533e-06
+Relative L2 Error:                  1.9315e-06
+Linf Error:                         4.5419e-07
+Relative Linf Error:                3.6832e-06
+RMSE:                               8.8398e-08
+MAE:                                3.2813e-08
 
 Statistical Fit:
-R² Score:                 1.0000
-Explained Variance:       1.0000
+R2 Score:                           1.0000
+Explained Variance:                 1.0000
 
 Error Distribution:
-Median Error:             -9.4133e-11
-95th Percentile Error:    1.1765e-08
+Median Absolute Error:              1.0615e-10
+95th Percentile Absolute Error:     2.4616e-07
+Median Signed Error (bias):         3.1985e-12
 
 Time/Parameter-Dependent Errors:
-Average Rel L2 Error over time/parameter: 2.3908e-12
-Max Rel L2 Error over time/parameter:     1.5451e-11
-Min Rel L2 Error over time/parameter:     6.5942e-14
+Average Relative L2:                4.6771e-07
+Maximum Relative L2:                3.1377e-06
+Minimum Relative L2:                1.2065e-09
 ```
 
+The last block measures the relative error of each test run on its own, so the
+average and maximum describe individual runs: here the worst of the 20 is off
+by about 3e-6, and the average is about 5e-7. Pass an energy matrix as `K=` to also get
+the error in the energy norm. `metrics` is a plain dictionary, so you can save
+it or compare it across different ROMs.
 
-## 🛠️ Requirements
+## scikit-rom Studio
 
-### Python
+Studio is a browser front end for building and reducing problems without
+writing the glue code yourself. Each study is saved as a normal scikit-rom
+problem folder (`problem_def.py`, `params.py`, and so on), and every button
+runs that folder through scikit-rom and scikit-fem. Nothing is hidden: you can
+open the generated Python, edit it, or export a notebook that rebuilds the same
+basis on the same data split.
 
-scikit-rom requires **Python 3.11 or later**.
+The pipeline goes from geometry and physics, to snapshots, to the reduced
+basis, to optional hyper-reduction, to online queries and a results report.
 
-The current reference environment has been tested using:
+<p align="center">
+  <img src="docs/images/studio_results.png" alt="Studio results page comparing the full model with the ECSW reduced model" width="900">
+  <br>
+  <em>The Results stage compares a reduced model against the full model on
+  held-out test runs.</em>
+</p>
+
+**Starting Studio.** On Windows, double-click `run_studio.bat`. It finds (or
+sets up) a Python 3.11/3.12 environment with the Studio packages and opens
+`http://127.0.0.1:8765/`. On other systems:
+
+```powershell
+pip install -e ".[studio]"
+skrom studio
+```
+
+Studies are stored in `%LOCALAPPDATA%\skrom\studio-workspace` on Windows and
+`~/.local/share/skrom/studio-workspace` elsewhere. Pass `--workspace` to use a
+different folder. If a Studio server is left running, `stop_studio_sessions.ps1`
+stops it.
+
+A 70-second showcase video,
+[`docs/studio_videos/scikit-rom_studio_showcase.mp4`](docs/studio_videos/scikit-rom_studio_showcase.mp4),
+tours the interface and runs four studies: a moving heat source, a twisted
+hyperelastic bar, viscous Burgers with GNAT, and a reactor-core lattice.
+
+## Hyper-reduction
+
+A reduced basis makes the solve small, but for nonlinear problems the residual
+and Jacobian still have to be assembled over the full mesh. Hyper-reduction
+removes that cost by evaluating them on a small, carefully chosen subset of
+elements, points or degrees of freedom.
+
+scikit-rom offers four methods behind one interface:
+
+| Method | What it samples | Typical use |
+| --- | --- | --- |
+| DEIM / S-OPT | degrees of freedom | interpolating a nonlinear term |
+| GNAT | degrees of freedom, least squares | nonlinear and time-dependent problems solved with Gauss–Newton |
+| ECSW | elements, with positive weights | energy-conserving Galerkin ROMs |
+| ECM | quadrature points, with positive weights | like ECSW, but picks single points instead of whole elements |
+
+Training and form construction look the same for every method:
+
+```python
+from skrom.rom import (
+    HyperReductionData,
+    collect_hyperreduction_snapshots,
+    create_hyperreduced_bilinear_form,
+    create_hyperreduced_linear_form,
+    create_hyperreduced_nonlinear_form,
+    train_hyperreduction,
+)
+
+hyper_data = train_hyperreduction("ecsw", training_matrix, plot=False)
+
+residual = create_hyperreduced_linear_form(residual_form, hyper_data, basis, reduced_basis)
+jacobian = create_hyperreduced_bilinear_form(jacobian_form, hyper_data, basis, reduced_basis)
+```
+
+The ECSW and ECM tolerances are relative. ECSW stops adding elements once the
+weighted sum matches the full integral to `const_tol` times its largest entry,
+and ECM keeps every singular value above round-off relative to the largest
+(or above `tol` times the largest, if you pass one). This means the same
+settings work whether your residual is of order 1 or 1e6.
+
+**DEIM** needs the `scikit-fem` basis when sampled degrees of freedom have to
+be mapped back to elements:
+
+```python
+deim_data = train_hyperreduction(
+    "deim",
+    residual_snapshots,
+    basis=basis,
+    reduced_basis=reduced_basis,
+    free_dofs=free_dofs,
+    selection="sopt",
+    oversampling=2,
+    tol_f=1e-7,
+)
+```
+
+**GNAT** builds an overdetermined gappy-POD operator for the residual. Its
+training snapshots must come from the nonlinear iterations, not only from the
+converged states. The same residual basis is also used to map the sampled
+Jacobian action. Snapshots from full-model iterations give the inexpensive
+"Procedure 0" variant; residuals collected during a training LSPG solve give
+the fully consistent "Procedure 1" variant. Online, each Gauss–Newton step is
+computed from the sampled rows only:
+
+```python
+gnat_data = train_hyperreduction(
+    "gnat",
+    collect_hyperreduction_snapshots("gnat", residual_snapshots),
+    basis=basis,
+    free_dofs=free_dofs,
+    n_modes=12,
+    n_samples=24,
+)
+
+step = gnat_data.gnat_step(sampled_residual, sampled_jacobian_action)
+```
+
+For complete, runnable GNAT examples, see the 1D viscous Burgers problem in
+`examples/transport/non_linear/problem_1d_burgers_gnat/` and the 2D nonlinear
+advection–reaction–diffusion problem in
+`examples/reaction_diffusion/problem_2d_advection_reaction_diffusion_gnat/`.
+
+## Writing your own problem class
+
+Studio is optional. For problems that do not fit its forms, you can write a
+`Problem` subclass by hand and still reuse the same ROM and hyper-ROM wiring
+that Studio's generated code uses. The mixins live in
+`skrom.rom.problem_mixins`:
+
+- `LiftedGalerkinROM` for stationary nonlinear Galerkin ROMs with lifted
+  Dirichlet data,
+- `EnergyECMHyperROM` and `SampledResidualHyperROM` for stationary
+  hyper-reduction,
+- `StepResidualHyperROM` for first-order time-dependent problems,
+- `SecondOrderHyperROM` for structural dynamics.
+
+Put the mixins before `Problem` in the class bases and fill in the hooks
+described in the module docstring.
+
+## Examples
+
+The `examples/` folder holds 14 notebooks across mechanics, heat transfer,
+reaction–diffusion and transport:
+
+| Problem | Notebook |
+| --- | --- |
+| 3D transient elasticity | `examples/computational_mechanics/dynamic/linear/problem_3d_transient_elasticity/problem_beam_vibration_3d.ipynb` |
+| 3D linear elasticity | `examples/computational_mechanics/linear/problem_3d_linear_elasticity/problem_1.ipynb` |
+| Plate with a hole | `examples/computational_mechanics/linear/problem_plate_hole_elasticity/problem_2.ipynb` |
+| 2D beam buckling | `examples/computational_mechanics/non_linear/problem_2d_beam_buckling/problem_beam_buckling.ipynb` |
+| 3D hyperelasticity | `examples/computational_mechanics/non_linear/problem_3d_hyperelasticity/problem_1_h.ipynb` |
+| 3D hyperelasticity (serial) | `examples/computational_mechanics/non_linear/problem_3d_hyperelasticity/problem_1_h_serial.ipynb` |
+| Nonlinear axial bar | `examples/computational_mechanics/non_linear/problem_nonlinear_axial_bar/problem_2_h.ipynb` |
+| 2D transient heat | `examples/heat_transfer/dynamic/problem_2d_transient_heat/problem_transient_heat_2d.ipynb` |
+| 1D piecewise heat | `examples/heat_transfer/linear/problem_1d_piecewise_heat/problem_2.ipynb` |
+| Star-shaped heat domain | `examples/heat_transfer/linear/problem_star_heat/problem_4.ipynb` |
+| 1D nonlinear heat | `examples/heat_transfer/non_linear/problem_1d_nonlinear_heat/problem_1_h.ipynb` |
+| Three-material reaction–diffusion | `examples/reaction_diffusion/problem_3_material_reaction_diffusion/Problem_1.ipynb` |
+| 2D advection–reaction–diffusion (GNAT) | `examples/reaction_diffusion/problem_2d_advection_reaction_diffusion_gnat/problem_2d_advection_reaction_diffusion_gnat.ipynb` |
+| 1D viscous Burgers (GNAT) | `examples/transport/non_linear/problem_1d_burgers_gnat/problem_1d_burgers_gnat.ipynb` |
+
+`examples/computational_mechanics/dynamic/linear/problem_timoshenko_eigenmode/`
+contains supporting scripts rather than a notebook.
+
+### Running the notebooks
+
+Every notebook starts the same way:
+
+```python
+from skrom.notebook_bootstrap import notebook
+
+from skrom.notebook import *
+
+generate_data = False
+```
+
+With `generate_data = False`, the notebook reuses data it generated earlier.
+Generated data is not committed to Git, so on a fresh clone set it to `True`
+for the first run, then switch back to `False` to make later runs fast.
+
+`from skrom.notebook import *` also applies the bundled publication plot style
+(`src/skrom/utils/visualization/publication.mplstyle`); no separate style
+package is needed.
+
+```powershell
+jupyter notebook examples
+```
+
+To run one notebook without opening it:
+
+```powershell
+jupyter nbconvert --to notebook --execute --inplace "examples\heat_transfer\linear\problem_1d_piecewise_heat\problem_2.ipynb"
+```
+
+## Starting a new problem
+
+The `skrom` command creates a problem folder from the bundled template:
+
+```powershell
+skrom create-problem demo
+```
+
+This makes `problem_demo/` with the template files, a renamed notebook stub,
+and a starter `problem_def.py` for you to fill in.
+
+## Project layout
 
 ```text
-Python 3.11.14
+scikit-rom/
+  src/skrom/
+    cli.py               the skrom command
+    fom/                 full-order model helpers
+    problem_classes/     the Problem base class
+    rom/                 projection, problem mixins, and hyper-reduction (deim, ecm, ecsw, gnat)
+    studio/              browser app: server, code generation, worker, static UI
+    templates/           starter problem template
+    utils/               data I/O, dynamics, reduced bases, visualization
+    workflow/            splits, mode selection, greedy sampling, online queries, notebook export
+  examples/              example notebooks
+  docs/                  figures and Studio videos
+  petsc_installer/       optional PETSc wheels and installer
+  run_studio.bat         Windows launcher for Studio
 ```
 
+## Development
 
-### Reproducibility
+Before publishing, it is worth running:
 
-The exact reference environment used for testing is provided in:
-
-```text
-environment.yml
+```powershell
+pip check
+pytest -q
+python -m build --no-isolation
 ```
 
-This file records the tested Python and dependency versions so that the
-software environment can be reproduced.
+The package uses `setuptools` with sources under `src/`.
 
-Principal package versions in the reference environment include:
+Notebooks write large outputs (`ROM_data/`, `ckpt/`, `results/`, VTK files,
+`.npy`/`.npz`/`.h5` arrays, videos and so on). These paths are listed in
+`.gitignore` so the repository stays small. Before pushing, check what is about
+to be committed:
 
-| Package | Version |
-|---|---:|
-| Python | 3.11.14 |
-| NumPy | 2.4.6 |
-| SciPy | 1.17.1 |
-| SymPy | 1.14.0 |
-| Matplotlib | 3.8.4 |
-| scikit-fem | 12.0.2 |
-| PyAMG | 5.3.0 |
-| pyDOE | 1.3.0 |
-| ptitprince | 0.2.7 |
-| scikit-learn | 1.9.0 |
-| h5py | 3.16.0 |
-| Gmsh | 4.15.2 |
-| Plotly | 6.8.0 |
-| ipywidgets | 8.1.8 |
-| nbformat | 5.10.4 |
-| anywidget | 0.11.0 |
-| jupyterlab_widgets | 3.0.16 |
-| ipykernel | 7.3.0 |
-| mpi4py | 4.1.2 |
-| petsc4py | 3.23.2 |
-
-For normal installation, package dependencies are specified in
-`pyproject.toml`. The `environment.yml` file provides the reproducible
-reference environment used for testing the current release.
-
-
-## 📚 Applications
-
-scikit-rom can be useful for scenarios requiring many-query simulations:
-
-- **Parameter Studies:** Exploring system response across parameter ranges
-- **Optimization:** Design optimization without repeated full-scale simulations
-- **Real-time Applications:** Control systems and interactive simulations
-- **Uncertainty Quantification:** Monte Carlo studies with many parameter samples
-- **Digital Twins:** Efficient real-time model updates
-
-
-<!--
-## 🎯 Citing scikit-rom
-
-If you use scikit-rom in your research, please cite:
-
-```bibtex
-@misc{scikit-rom,
-  title  = {scikit-rom: A Python Library for Reduced-Order Modeling},
-  author = {Suparno Bhattacharyya},
-  year   = {2025},
-  url    = {https://github.com/suparnob100/scikit-rom}
-}
+```powershell
+git status --short
+git status --ignored --short examples
 ```
--->
 
+Commit source code, notebooks, tests, package metadata, small static assets
+and documentation only.
 
-<!--
-## 📄 License
+## Related projects
 
-This project is licensed under the MIT License.
-See the LICENSE file for details.
--->
+- [scikit-fem](https://github.com/kinnala/scikit-fem), the finite-element library scikit-rom builds on
+- [pyMOR](https://pymor.org/)
+- [libROM](https://www.librom.net/)
 
+## Authors
 
-## 🔗 Related Projects
+Suparno Bhattacharyya
 
-- [scikit-fem](https://github.com/kinnala/scikit-fem) — Finite element library on which scikit-rom is built
-- [pyMOR](https://pymor.org/) — Model order reduction library
-- [libROM](https://www.librom.net/) — C++ library for reduced-order modeling
-- [SROMPy](https://github.com/nasa/SROMPy) — Stochastic reduced-order models
+<p>
+  <img src="image.png" alt="TAMIDS" height="60">
+  &nbsp;&nbsp;
+  <img src="iitism-logo.jpg" alt="IIT (ISM) Dhanbad" height="60">
+</p>
 
+## License
 
-## 💬 Support
-
-- **Documentation:** [https://scikitrom.github.io/](https://scikitrom.github.io/)
-- **GitHub:** [https://github.com/suparnob100/scikit-rom](https://github.com/suparnob100/scikit-rom)
+MIT, as declared in `pyproject.toml`.

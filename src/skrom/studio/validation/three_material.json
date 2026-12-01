@@ -1,0 +1,176 @@
+{
+ "title": "Reaction-diffusion with three materials",
+ "category": "transport",
+ "mesh": {
+  "source": "file",
+  "class": "MeshTri",
+  "file": "Problem_1.msh"
+ },
+ "domains": [
+  {
+   "name": "mat1",
+   "rule": "tag"
+  },
+  {
+   "name": "mat2",
+   "rule": "tag"
+  },
+  {
+   "name": "mat3",
+   "rule": "tag"
+  }
+ ],
+ "element": {
+  "name": "ElementTriP1"
+ },
+ "parameters": [
+  {
+   "name": "D1",
+   "low": 0.1,
+   "high": 1
+  },
+  {
+   "name": "D2",
+   "low": 0.1,
+   "high": 1
+  },
+  {
+   "name": "D3",
+   "low": 0.1,
+   "high": 1
+  },
+  {
+   "name": "Sigma1",
+   "low": 0,
+   "high": 4
+  },
+  {
+   "name": "Sigma2",
+   "low": 2,
+   "high": 2
+  },
+  {
+   "name": "Sigma3",
+   "low": 0,
+   "high": 6
+  },
+  {
+   "name": "Q1",
+   "low": 0,
+   "high": 0
+  },
+  {
+   "name": "Q2",
+   "low": 10,
+   "high": 10
+  },
+  {
+   "name": "Q3",
+   "low": 30,
+   "high": 30
+  }
+ ],
+ "equation": {
+  "type": "linear",
+  "terms": [
+   {
+    "id": "K1",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "domain:mat1",
+    "coef": "D1"
+   },
+   {
+    "id": "M1",
+    "form": "bilinear",
+    "integrand": "u * v",
+    "on": "domain:mat1",
+    "coef": "Sigma1"
+   },
+   {
+    "id": "f1",
+    "form": "linear",
+    "integrand": "1.0 * v",
+    "on": "domain:mat1",
+    "coef": "Q1"
+   },
+   {
+    "id": "K2",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "domain:mat2",
+    "coef": "D2"
+   },
+   {
+    "id": "M2",
+    "form": "bilinear",
+    "integrand": "u * v",
+    "on": "domain:mat2",
+    "coef": "Sigma2"
+   },
+   {
+    "id": "f2",
+    "form": "linear",
+    "integrand": "1.0 * v",
+    "on": "domain:mat2",
+    "coef": "Q2"
+   },
+   {
+    "id": "K3",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "domain:mat3",
+    "coef": "D3"
+   },
+   {
+    "id": "M3",
+    "form": "bilinear",
+    "integrand": "u * v",
+    "on": "domain:mat3",
+    "coef": "Sigma3"
+   },
+   {
+    "id": "f3",
+    "form": "linear",
+    "integrand": "1.0 * v",
+    "on": "domain:mat3",
+    "coef": "Q3"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "boundary",
+    "value": "0.0"
+   }
+  ]
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 1e-05
+ },
+ "run": {
+  "n_snapshots": 64
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 64
+  },
+  "basis": {
+   "tolerance": 1e-05
+  }
+ },
+ "name": "three_material",
+ "_uploads": [
+  "meshes/Problem_1.msh"
+ ],
+ "_expected": {
+  "modes": 44,
+  "rom.relative_L2_error": 0.00071493,
+  "rom.L2_error": 1.6397,
+  "source": "notebook"
+ },
+ "_slow": true,
+ "sampling": {
+  "design": "separate"
+ }
+}

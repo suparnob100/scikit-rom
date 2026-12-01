@@ -1,0 +1,33 @@
+# rom.rom_error_est_t.plot_rom_param_diagnostics_t { #skrom.rom.rom_error_est_t.plot_rom_param_diagnostics_t }
+
+```python
+rom.rom_error_est_t.plot_rom_param_diagnostics_t(
+    u,
+    u_rom,
+    *,
+    l2_per_param=None,
+    speedup_per_param=None,
+    param_labels=None,
+    eps=1e-16,
+    log_error=True,
+    use_raincloud=True,
+    show=False,
+)
+```
+
+u, u_rom: (p, t, dof)
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+u, u_rom: (p, t, dof).
+
+## Notes {.doc-section .doc-section-notes}
+
+Plots:
+  1) per-parameter aggregated relative error (bar)
+  2) per-parameter per-timestep error (boxplot)
+  3) error vs speed-up (scatter) if speedup given
+  4) L2 norms (bar) if l2 given
+  5) raincloud: rel_err_p distribution (across parameters)
+  6) raincloud: rel_err_pt grouped by parameter (across timesteps)
+  7) raincloud: speedup distribution (across parameters) if speedup given

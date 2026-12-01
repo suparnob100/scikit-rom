@@ -1,0 +1,98 @@
+{
+ "title": "Plate with a hole in tension (plane stress)",
+ "category": "solid",
+ "mesh": {
+  "source": "script",
+  "class": "MeshTri",
+  "script": "from scipy.spatial import Delaunay\nL, H, r = 4.0, 2.0, 0.35\ncx, cy = L / 2, H / 2\nX, Y = np.meshgrid(np.linspace(0, L, 45), np.linspace(0, H, 25), indexing=\"xy\")\npts = np.column_stack([X.ravel(), Y.ravel()])\npts = pts[np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) >= 0.98 * r]\nth = np.linspace(0, 2 * np.pi, 120, endpoint=False)\nrings = [np.column_stack([cx + rr * np.cos(th), cy + rr * np.sin(th)]) for rr in [r] + [r * (1.15 + 0.15 * k) for k in range(3)]]\nrnd = np.random.default_rng(0).random((225, 2)) * np.array([L, H])\nrnd = rnd[np.hypot(rnd[:, 0] - cx, rnd[:, 1] - cy) >= 1.05 * r]\npts = np.unique(np.round(np.vstack([pts] + rings + [rnd]), 12), axis=0)\nt = Delaunay(pts).simplices\nt = t[np.hypot(*(pts[t].mean(axis=1) - [cx, cy]).T) >= 1.001 * r]\na, b, c = pts[t[:, 0]], pts[t[:, 1]], pts[t[:, 2]]\nt = t[np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])) > 1e-14 * L * H]\nused = np.unique(t)\nremap = -np.ones(len(pts), dtype=int)\nremap[used] = np.arange(len(used))\nmesh = MeshTri(pts[used].T, remap[t].T)",
+  "refine": 2
+ },
+ "boundaries": [
+  {
+   "name": "left",
+   "expr": "np.isclose(x[0], 0.0, atol=2e-10)"
+  },
+  {
+   "name": "right",
+   "expr": "np.isclose(x[0], 4.0, atol=2e-10)"
+  },
+  {
+   "name": "hole",
+   "expr": "np.abs(np.hypot(x[0] - 2.0, x[1] - 1.0) - 0.35) <= 0.0105"
+  }
+ ],
+ "element": {
+  "name": "ElementTriP1",
+  "vector": true
+ },
+ "parameters": [
+  {
+   "name": "E",
+   "low": 2.0,
+   "high": 10.0
+  },
+  {
+   "name": "nu",
+   "low": 0.2,
+   "high": 0.45
+  }
+ ],
+ "definitions": "from skfem.models.elasticity import lame_parameters\n\n\ndef plane_stress_lambda(E, nu):\n    lam, mu = lame_parameters(E, nu)\n    return 2 * mu * lam / (lam + 2 * mu)",
+ "equation": {
+  "type": "linear",
+  "terms": [
+   {
+    "id": "Klam",
+    "form": "bilinear",
+    "integrand": "trace(sym_grad(u)) * trace(sym_grad(v))",
+    "coef": "plane_stress_lambda(E, nu)"
+   },
+   {
+    "id": "Kmu",
+    "form": "bilinear",
+    "integrand": "2.0 * ddot(sym_grad(u), sym_grad(v))",
+    "coef": "lame_parameters(E, nu)[1]"
+   },
+   {
+    "id": "traction",
+    "form": "linear",
+    "integrand": "1.0 * v[0]",
+    "on": "boundary:right",
+    "coef": "1.0"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "left",
+    "value": "0.0"
+   }
+  ]
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 0.0001
+ },
+ "run": {
+  "n_snapshots": 16
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 16
+  },
+  "basis": {
+   "tolerance": 0.0001
+  }
+ },
+ "name": "plate_hole",
+ "_uploads": [],
+ "_expected": {
+  "modes": 4,
+  "rom.relative_L2_error": 8.321e-08,
+  "rom.L2_error": 8.165e-06,
+  "source": "notebook"
+ },
+ "_slow": false,
+ "sampling": {
+  "design": "separate"
+ }
+}

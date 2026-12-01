@@ -1,0 +1,643 @@
+<div style="min-height: 960px; background: #f5f6f8; color: #1f2328; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 14px; display: flex; flex-direction: column">
+
+<header style="background: #ffffff; border-bottom: 1px solid #d9dee4; padding: 8px 16px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px">
+<div style="display: flex; align-items: center; gap: 8px; white-space: nowrap"><img src="/static/logo.png" alt="scikit-rom" style="height: 64px; width: auto; display: block"><small style="color: #5f6872; font-size: 18px">studio</small></div>
+<div style="display: flex; align-items: center; gap: 6px">
+<label for="hp" style="font-size: 13px; color: #5f6872">Study</label>
+<select id="hp" value="{{physId}}" onChange="{{setPhys}}" style="width: 300px">
+<sc-for list="{{physOpts}}" as="o" hint-placeholder-count="4"><option value="{{o.id}}">{{o.label}}</option></sc-for>
+</select>
+<button onClick="{{openFolder}}" title="{{folderTip}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px; display: flex; align-items: center; gap: 5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1f5f8b" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>Folder</button>
+<div role="group" aria-label="Text size" title="{{textSizeTip}}" style="display: flex; align-items: center; border: 1px solid #b9c1ca; border-radius: 6px; overflow: hidden; background: #fff"><button onClick="{{textSmaller}}" aria-label="Smaller text" style="border: 0; background: #fff; padding: 5px 9px; font-size: 12px; cursor: pointer">A−</button><span style="font-size: 12px; color: #5f6872; padding: 0 4px; min-width: 34px; text-align: center">{{textSizeLabel}}</span><button onClick="{{textBigger}}" aria-label="Larger text" style="border: 0; background: #fff; padding: 5px 9px; font-size: 15px; cursor: pointer">A+</button></div>
+</div>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end">
+<button onClick="{{undo}}" title="Undo the last study edit" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Undo</button>
+<button onClick="{{redo}}" title="Redo" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Redo</button>
+<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{newStudy}}">New</button>
+<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{openStudy}}">Open...</button>
+<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{showPython}}">Python</button>
+<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{exportNotebook}}">Notebook</button>
+<button onClick="{{saveAs}}" title="Save a copy of this study under a new name and location; the original stays as it is" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Save as…</button>
+<button style="border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; font-weight: 600; padding: 5px 12px; border-radius: 6px" onClick="{{saveModel}}">Save study</button>
+</div>
+<nav aria-label="Stages" style="flex: 1 0 100%; display: flex; gap: 2px; overflow-x: auto; padding-bottom: 6px; align-items: center">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="7">
+<sc-if value="{{s.showPhase}}" hint-placeholder-val="{{false}}">
+<sc-if value="{{s.sep}}" hint-placeholder-val="{{false}}"><span style="width: 1px; height: 22px; background: #d9dee4; margin: 0 8px; flex: none"></span></sc-if>
+<span style="{{s.phaseStyle}}">{{s.phase}}</span>
+</sc-if>
+<button onClick="{{s.go}}" style="{{s.style}}"><span style="{{s.nStyle}}">{{s.n}}</span>{{s.name}}</button>
+</sc-for>
+</nav>
+</header>
+
+<div style="background: #fbfcfd; border-bottom: 1px solid #d9dee4">
+<div role="tablist" aria-label="Phases" style="display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid #e3e7eb">
+<sc-for list="{{phaseTabs}}" as="p" hint-placeholder-count="4"><button role="tab" onClick="{{p.go}}" style="{{p.style}}">{{p.name}}</button></sc-for>
+</div>
+<div role="toolbar" aria-label="Ribbon" style="padding: 6px 16px; display: flex; flex-wrap: wrap">
+<sc-for list="{{ribbon}}" as="g" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; align-items: center; padding: 0 12px; border-right: 1px solid #e3e7eb">
+<div style="display: flex; gap: 2px">
+<sc-for list="{{g.items}}" as="b" hint-placeholder-count="3">
+<button onClick="{{b.go}}" style="{{b.style}}" disabled="{{b.disabled}}" title="{{b.title}}">
+<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="{{b.ic}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{b.icon}}"></path></svg>
+<span>{{b.name}}</span>
+</button>
+</sc-for>
+</div>
+<span style="font-size: 11px; color: #5f6872; margin-top: 2px">{{g.name}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+
+<main style="flex: 1; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start">
+
+<aside aria-label="Model builder" style="flex: 1 1 230px; max-width: 260px; background: #fff; border: 1px solid #d9dee4; border-radius: 8px; padding: 10px 8px">
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 0 6px 8px; border-bottom: 1px solid #eef1f4; margin-bottom: 6px">
+<span style="font-weight: 600">Model builder</span>
+</div>
+<sc-for list="{{tree}}" as="t" hint-placeholder-count="22">
+<sc-if value="{{t.head}}" hint-placeholder-val="{{false}}"><div style="font-size: 11.5px; font-weight: 600; color: #5f6872; padding: 8px 6px 2px">{{t.head}}</div></sc-if>
+<button onClick="{{t.go}}" style="{{t.style}}">
+<span style="{{t.pad}}"></span>
+<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="{{t.ic}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{t.icon}}"></path></svg>
+<span style="flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.name}}</span>
+<span style="{{t.dot}}"></span>
+</button>
+</sc-for>
+<div style="display: flex; gap: 12px; padding: 10px 6px 0; margin-top: 6px; border-top: 1px solid #eef1f4; font-size: 11.5px; color: #5f6872">
+<span style="display: flex; align-items: center; gap: 4px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1a7f37"></span>done</span>
+<span style="display: flex; align-items: center; gap: 4px"><span style="width: 8px; height: 8px; border-radius: 2px; background: #6f42c1"></span>Python</span>
+</div>
+</aside>
+
+<section aria-label="Settings" style="flex: 1 1 320px; max-width: 360px; background: #fff; border: 1px solid #d9dee4; border-radius: 8px; padding: 12px 14px">
+<div style="font-size: 12px; color: #5f6872">{{phaseName}} · Settings</div>
+<h2 style="font-size: 17px; margin: 2px 0 4px">{{title}}</h2>
+<p style="color: #5f6872; margin: 0 0 10px; line-height: 1.45">{{lead}}</p>
+<sc-if value="{{staleOn}}" hint-placeholder-val="{{false}}"><div role="status" style="border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; font-size: 12.5px; background: #fff8e1; color: #9a6700; border: 1px solid #f0d58c; line-height: 1.45">{{staleTxt}}</div></sc-if>
+
+<sc-if value="{{isProblem}}" hint-placeholder-val="{{false}}">
+<p style="color: #5f6872; font-size: 12.5px; margin: 2px 0 8px; line-height: 1.45">{{probDoc}}</p>
+<div role="tablist" aria-label="Problem files" style="display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0">
+<sc-for list="{{pTabs}}" as="t" hint-placeholder-count="6"><button role="tab" onClick="{{t.go}}" style="{{t.style}}">{{t.name}}</button></sc-for>
+</div>
+<sc-if value="{{hasEd}}" hint-placeholder-val="{{false}}">
+<div style="{{edErrStyle}}; margin: 8px 0; padding: 6px 10px; border-radius: 6px; background: #fdecea; color: #b3261e; font-size: 12.5px; white-space: pre-wrap">{{edErr}}</div>
+<div style="{{pyFixStyle}}; flex-wrap: wrap; gap: 6px; align-items: center; margin: -2px 0 8px; font-size: 12.5px">
+<button onClick="{{pyInstall}}" style="border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; font-weight: 600; padding: 4px 10px; border-radius: 6px">{{pyInstallTxt}}</button>
+<span style="color: #5f6872">or run with</span>
+<select aria-label="Python for runs" value="{{pySel}}" onChange="{{pyPick}}" style="max-width: 190px"><sc-for list="{{pyOpts}}" as="o" hint-placeholder-count="0"><option value="{{o.id}}">{{o.label}}</option></sc-for></select>
+<div style="flex-basis: 100%; color: #5f6872; font-size: 11.5px; overflow-wrap: anywhere">{{pyNote}}</div>
+</div>
+<sc-for list="{{edSecs}}" as="sec" hint-placeholder-count="2">
+<h3 style="font-size: 14px; margin: 14px 0 4px">{{sec.title}}</h3>
+<p style="color: #5f6872; font-size: 12px; margin: 0 0 4px; line-height: 1.45">{{sec.note}}</p>
+<sc-for list="{{sec.fields}}" as="f" hint-placeholder-count="3">
+<div style="display: grid; grid-template-columns: {{f.cols}}; gap: 6px; align-items: center; margin: 5px 0" title="{{f.api}}"><label style="font-size: 12.5px; color: #5f6872; overflow-wrap: anywhere">{{f.label}}</label><div style="min-width: 0">
+<sc-if value="{{f.isPetsc}}" hint-placeholder-val="{{false}}"><div class="petsc-options" role="group" aria-label="PETSc">
+<button type="button" aria-pressed="{{f.active}}" onClick="{{f.activate}}">Active</button>
+<button type="button" aria-pressed="{{f.inactive}}" onClick="{{f.deactivate}}">Inactive</button>
+</div></sc-if>
+<sc-if value="{{f.isSel}}" hint-placeholder-val="{{false}}"><select value="{{f.v}}" onChange="{{f.on}}"><sc-for list="{{f.opts}}" as="o" hint-placeholder-count="2"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></sc-if>
+<sc-if value="{{f.isRO}}" hint-placeholder-val="{{false}}"><div style="font: 12px/1.4 Consolas, monospace; color: #3d4650; background: #f3f5f7; border-radius: 5px; padding: 5px 7px; overflow-wrap: anywhere">{{f.v}}</div></sc-if>
+<sc-if value="{{f.isText}}" hint-placeholder-val="{{true}}"><input type="text" value="{{f.v}}" onChange="{{f.on}}" placeholder="{{f.ph}}" spellcheck="false" style="font-family: {{f.font}}"></sc-if>
+<sc-if value="{{f.isArea}}" hint-placeholder-val="{{false}}"><textarea value="{{f.v}}" onChange="{{f.on}}" rows="{{f.rows}}" spellcheck="false" style="width: 100%; box-sizing: border-box; font: 12px/1.45 Consolas, monospace; border: 1px solid #c4cbd3; border-radius: 5px; padding: 5px 7px; white-space: pre"></textarea></sc-if>
+<sc-if value="{{f.isCheck}}" hint-placeholder-val="{{false}}"><input type="checkbox" checked="{{f.v}}" onChange="{{f.on}}"></sc-if>
+<sc-if value="{{f.isFile}}" hint-placeholder-val="{{false}}"><input type="file" onChange="{{f.on}}" style="font-size: 12px"></sc-if>
+<sc-if value="{{f.isBtn}}" hint-placeholder-val="{{false}}"><button onClick="{{f.on}}" style="border: 1px solid #c4cbd3; background: #fff; border-radius: 5px; padding: 3px 10px; font-size: 12px; cursor: pointer">{{f.v}}</button></sc-if>
+</div></div>
+</sc-for>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px"><sc-for list="{{sec.btns}}" as="b" hint-placeholder-count="1"><button onClick="{{b.go}}" style="border: 1px solid #1f5f8b; color: #1f5f8b; background: #fff; border-radius: 5px; padding: 3px 10px; font-size: 12px; cursor: pointer">{{b.name}}</button></sc-for></div>
+</sc-for>
+</sc-if>
+<div style="border: 1px solid #d9dee4; border-radius: 6px; overflow: hidden; font-size: 12.5px">
+<sc-for list="{{pRows}}" as="r" hint-placeholder-count="8"><div style="display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 8px; padding: 5px 8px; border-top: 1px solid #eef1f4"><span style="color: #5f6872">{{r.k}}</span><span style="font-family: Consolas, monospace; overflow-wrap: anywhere">{{r.v}}</span></div></sc-for>
+</div>
+<sc-if value="{{hasSk}}" hint-placeholder-val="{{true}}">
+<h3 style="font-size: 14px; margin: 16px 0 2px; display: flex; justify-content: space-between"><span>{{skHead}}</span><span style="font-weight: 400; font-size: 12px; color: #5f6872">{{skVer}}</span></h3>
+<sc-for list="{{skOpts}}" as="o" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 8px; align-items: center; margin: 7px 0"><span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 13px">{{o.l}}</span><span style="font-family: Consolas, monospace; font-size: 11.5px; color: #5f6872; overflow-wrap: anywhere">{{o.api}}</span></span>
+<select aria-label="{{o.l}}" value="{{o.v}}" onChange="{{o.on}}"><sc-for list="{{o.o}}" as="x" hint-placeholder-count="3"><option value="{{x}}">{{x}}</option></sc-for></select></div>
+</sc-for>
+<p style="color: #5f6872; font-size: 12px; margin: 4px 0 0; line-height: 1.45">{{skNote}}</p>
+</sc-if>
+<sc-if value="{{hasPfns}}" hint-placeholder-val="{{true}}">
+<h3 style="font-size: 14px; margin: 16px 0 6px">Functions in {{pfLabel}}</h3>
+<sc-for list="{{pFns}}" as="f" hint-placeholder-count="3"><button onClick="{{f.go}}" style="display: flex; justify-content: space-between; gap: 8px; width: 100%; border: 1px solid #e3e7eb; background: #fff; border-radius: 5px; padding: 5px 8px; margin: 3px 0; font-size: 12.5px; cursor: pointer; text-align: left"><span style="font-family: Consolas, monospace; color: #6f42c1">{{f.name}}{{f.sig}}</span><span style="color: #5f6872">{{f.kind}}</span></button></sc-for>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{isSnap}}" hint-placeholder-val="{{false}}">
+<h3 style="font-size: 14px; margin: 12px 0 6px">1 &nbsp;Parameter samples</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px"><sc-for list="{{strategyBtns}}" as="o" hint-placeholder-count="2"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+<p style="color: #5f6872; font-size: 12px; margin: 2px 0 8px; line-height: 1.45">{{strategyDesc}}</p>
+<div style="margin: 8px 0 4px; font-size: 13px">{{samplerLabel}}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px"><sc-for list="{{samplers}}" as="o" hint-placeholder-count="4"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+<sc-if value="{{fixedOn}}" hint-placeholder-val="{{true}}">
+<sc-if value="{{listOn}}" hint-placeholder-val="{{false}}">
+<div role="table" aria-label="Listed training parameter points" class="query-table">
+<div role="row" style="{{trainGrid}}" class="query-table-row"><strong role="columnheader">Run</strong><sc-for list="{{trainHeaders}}" as="name"><strong role="columnheader">{{name}}</strong></sc-for><span></span></div>
+<sc-for list="{{trainRows}}" as="row"><div role="row" style="{{trainGrid}}" class="query-table-row">
+<span role="cell">{{row.index}}</span>
+<sc-for list="{{row.cells}}" as="cell"><span role="cell"><input type="text" inputmode="decimal" aria-label="{{cell.label}}" value="{{cell.value}}" onChange="{{cell.edit}}"></span></sc-for>
+<span role="cell"><button aria-label="Remove parameter point" disabled="{{row.only}}" onClick="{{row.remove}}">×</button></span>
+</div></sc-for>
+</div>
+<div class="query-table-actions"><button onClick="{{addTrainRow}}">Add row</button><button onClick="{{downloadTrainTemplate}}">Download CSV template</button><label>Upload CSV<input type="file" accept=".csv,text/csv" onChange="{{uploadTrainCsv}}"></label></div>
+<p role="status" class="query-table-notice">{{trainNotice}}</p>
+</sc-if>
+<sc-if value="{{runsEditable}}" hint-placeholder-val="{{true}}">
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="ns">{{runsLabel}}</label><input id="ns" type="text" inputmode="numeric" value="{{nRuns}}" onChange="{{setRuns}}"></div>
+</sc-if>
+<div style="color: #5f6872; font-size: 12px; margin: -2px 0 6px">{{runsNote}}</div>
+<div style="margin: 12px 0 2px; font-size: 13px; font-weight: 600">Split of the runs</div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="spl">Strategy</label>
+<select id="spl" value="{{split}}" onChange="{{setSplit}}"><sc-for list="{{splitOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}">{{o.label}}</option></sc-for></select></div>
+<p style="color: #5f6872; font-size: 12px; margin: 2px 0 8px; line-height: 1.45">{{splitDesc}}</p>
+<label for="trp" style="display: flex; justify-content: space-between; margin: 8px 0 4px"><span>Training</span><span style="font-family: Consolas, monospace">{{trainPct}}% · {{tgtTrain}} runs</span></label>
+<input id="trp" type="range" min="20" max="90" step="5" value="{{trainPct}}" onChange="{{setTrainPct}}">
+<label for="vap" style="display: flex; justify-content: space-between; margin: 10px 0 4px"><span>Validation</span><span style="font-family: Consolas, monospace">{{valPct}}% · {{tgtVal}} runs</span></label>
+<input id="vap" type="range" min="0" max="40" step="5" value="{{valPct}}" onChange="{{setValPct}}">
+<div style="display: flex; justify-content: space-between; margin: 10px 0 4px"><span>Test (the rest)</span><span style="font-family: Consolas, monospace">{{testPct}}% · {{tgtTest}} runs</span></div>
+<p style="color: #5f6872; font-size: 12px; margin: 2px 0 8px; line-height: 1.45">{{valHint}}</p>
+<div style="display: flex; height: 22px; border-radius: 5px; overflow: hidden; border: 1px solid #c4cbd3; font-size: 11.5px; font-weight: 600; color: #fff">
+<sc-for list="{{splitBar}}" as="s" hint-placeholder-count="3"><div style="{{s.style}}">{{s.n}}</div></sc-for>
+</div>
+<div style="display: flex; gap: 12px; margin: 6px 0 2px; font-size: 11.5px; color: #5f6872; flex-wrap: wrap">
+<sc-for list="{{splitBar}}" as="s" hint-placeholder-count="3"><span style="display: flex; align-items: center; gap: 4px"><span style="{{s.sw}}"></span>{{s.name}} {{s.pct}}</span></sc-for>
+</div>
+<sc-if value="{{splitPending}}" hint-placeholder-val="{{false}}"><div style="border-radius: 6px; padding: 8px 10px; margin: 6px 0; font-size: 12.5px; background: #fff8e1; color: #9a6700; border: 1px solid #f0d58c; line-height: 1.45">{{splitPendingTxt}}</div></sc-if>
+<div style="border-radius: 6px; padding: 8px 10px; margin: 4px 0 8px; font-size: 12.5px; background: #eef1f4; line-height: 1.45">{{splitNote}}</div>
+<sc-if value="{{legacySplit}}" hint-placeholder-val="{{false}}"><button onClick="{{applySplit}}" title="{{applySplitTip}}" style="width: 100%; margin: 0 0 8px; border: 1px solid #1f5f8b; background: #fff; color: #1f5f8b; font-weight: 600; padding: 6px 12px; border-radius: 6px">Apply split</button></sc-if>
+</sc-if>
+<sc-if value="{{greedy}}" hint-placeholder-val="{{false}}">
+<div style="margin: 12px 0 4px; font-size: 13px; font-weight: 600">How greedy works (skrom.workflow.residual_greedy)</div>
+<ol style="color: #5f6872; font-size: 12px; margin: 0 0 8px; padding-left: 18px; line-height: 1.45">
+<li>Solve the full model once, at the most central point of the first pool: the reference and the first modes.</li>
+<li>Draw a pool of candidate points with the sampler above (a new pool every iteration, if chosen).</li>
+<li>At every candidate, solve the ROM, lift it back to the full mesh and compute the full-order residual of that state (every time step for a time-dependent problem). The residual, in the norm of the problem's operator, estimates the relative error. No full-model solve.</li>
+<li>Solve the full model where the estimate is worst and add it to the basis (for a time history: the leading POD modes of what the basis does not yet capture).</li>
+<li>Repeat until the worst estimate is below the target, or the maximum number of full-model solves is reached.</li>
+</ol>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="gt">Target (estimated rel. error)</label><input id="gt" type="text" value="{{gTgtTxt}}" onChange="{{setGTgt}}" title="residual_greedy(tol=...)"></div>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="gc">Candidate pool size</label><input id="gc" type="text" value="{{gPool}}" onChange="{{setGPool}}" title="candidate parameter points scored each iteration"></div>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="gw">Candidate scoring workers</label><input id="gw" type="text" inputmode="numeric" value="{{gWorkers}}" placeholder="Auto (up to 4)" onChange="{{setGWorkers}}" title="Full-size residual scoring uses separate processes. Enter 1 for serial scoring."></div>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="gb">Modes added per step</label><input id="gb" type="text" value="{{gBatch}}" onChange="{{setGBatch}}" title="residual_greedy(modes_per_step=...)"></div>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="gfp">New pool every iteration</label><input id="gfp" type="checkbox" checked="{{gFresh}}" onChange="{{setGFresh}}" title="residual_greedy(pool=callable): a fresh random pool each iteration covers more of the parameter space"></div>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="gtn">Test runs (optional)</label><input id="gtn" type="text" inputmode="numeric" value="{{gTest}}" onChange="{{setGTest}}" title="Full-model runs at new points after the loop: true errors for Results, and how well the estimate tracks them"></div>
+<label for="gr" style="display: flex; justify-content: space-between; margin: 12px 0 4px"><span>Maximum full-model solves</span><span style="font-family: Consolas, monospace">{{gRuns}}</span></label>
+<input id="gr" type="range" min="4" max="{{gMax}}" step="1" value="{{gRuns}}" onChange="{{setGruns}}">
+<div style="{{gStatStyle}}">{{gStat}}</div>
+<sc-if value="{{hasGHist}}" hint-placeholder-val="{{false}}">
+<div style="border: 1px solid #d9dee4; border-radius: 6px; overflow: hidden; margin: 8px 0 2px; font-size: 12.5px">
+<div style="display: grid; grid-template-columns: 44px 1fr 1fr; padding: 5px 8px; background: #eef1f4; font-weight: 600"><span>Modes</span><span style="text-align: right">Worst estimate</span><span style="text-align: right">Point added</span></div>
+<sc-for list="{{gHist}}" as="h" hint-placeholder-count="4">
+<div style="{{h.style}}"><span style="font-family: Consolas, monospace; color: #5f6872">{{h.k}}</span><span style="text-align: right; font-family: Consolas, monospace">{{h.e}}</span><span style="text-align: right; color: #5f6872">{{h.mu}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+</sc-if>
+<sc-if value="{{manyParams}}" hint-placeholder-val="{{false}}">
+<div style="margin: 12px 0 4px; font-size: 13px; font-weight: 600">Parameter plot</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px"><sc-for list="{{pViewBtns}}" as="o" hint-placeholder-count="2"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+<sc-if value="{{pairOne}}" hint-placeholder-val="{{true}}">
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 5px 0"><label for="pax">Horizontal axis</label><select id="pax" value="{{pxVal}}" onChange="{{setPx}}"><sc-for list="{{pAxOpts}}" as="o" hint-placeholder-count="5"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 5px 0"><label for="pay">Vertical axis</label><select id="pay" value="{{pyVal}}" onChange="{{setPy}}"><sc-for list="{{pAxOpts}}" as="o" hint-placeholder-count="5"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></div>
+</sc-if>
+</sc-if>
+<div style="margin: 12px 0 2px; font-size: 13px; font-weight: 600">Run settings</div>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="sp">Snapshots per run</label><input id="sp" type="text" value="{{perRun}}" readonly title="Set by the problem type (time steps for transient problems)" style="background: #f7f9fb; color: #5f6872"></div>
+<sc-if value="{{fixedOn}}" hint-placeholder-val="{{true}}">
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="wk">Workers</label><input id="wk" type="text" inputmode="numeric" value="{{workers}}" onChange="{{setWorkers}}" title="1 = one run at a time (default). More: that many runs at once; each run's full result is stored in ckpt/ and assembled in sample order"></div>
+<sc-if value="{{parallelOn}}" hint-placeholder-val="{{false}}"><div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="pmode">Run in parallel with</label><select id="pmode" value="{{pModeVal}}" onChange="{{setPMode}}" title="Threads: no start-up cost, good for linear studies (the sparse solver runs in parallel). Processes: a few seconds to start, but nonlinear (Python) solves run truly in parallel"><sc-for list="{{pModeOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></div></sc-if>
+</sc-if>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 10px 0 7px"><label for="sd">Random seed</label><input id="sd" type="text" inputmode="numeric" value="{{seed}}" onChange="{{setSeed}}" title="params.py: seed of the sampler and of the training / validation / test split"></div>
+
+<h3 style="font-size: 14px; margin: 16px 0 6px">2 &nbsp;{{step2Title}}</h3>
+<sc-if value="{{fixedOn}}" hint-placeholder-val="{{true}}"><button onClick="{{compute}}" style="width: 100%; margin: 2px 0 8px; border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; font-weight: 600; padding: 7px 12px; border-radius: 6px">{{computeTxt}}</button></sc-if>
+<sc-if value="{{greedy}}" hint-placeholder-val="{{false}}"><button onClick="{{runGreedy}}" style="width: 100%; margin: 2px 0 6px; border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; font-weight: 600; padding: 7px 12px; border-radius: 6px">Run greedy (builds the basis)</button>
+<p style="color: #5f6872; font-size: 12px; margin: 0 0 8px; line-height: 1.45">{{greedyStep}}</p></sc-if>
+<div style="font-size: 12px; color: #5f6872; line-height: 1.45; margin: 0 0 6px">{{dataLine}}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px"><button onClick="{{recomputeAll}}" title="Solve every run again, ignoring stored runs (run_simulation(force=True))" style="{{recomputeStyle}}">Recompute all</button><button onClick="{{clearResults}}" title="Delete ROM_data/, results/ and the stage results; keep the stored runs" style="border: 1px solid #b9c1ca; background: #fff; padding: 4px 9px; border-radius: 6px; font-size: 12px">Clear results</button><button onClick="{{clearRuns}}" title="Delete every stored full-model run in ckpt/" style="border: 1px solid #e3b4b0; background: #fff; color: #b3261e; padding: 4px 9px; border-radius: 6px; font-size: 12px">Clear stored runs</button></div>
+<button onClick="{{eraseAllResults}}" style="border: 1px solid #e3b4b0; background: #fff; color: #b3261e; padding: 4px 9px; border-radius: 6px; font-size: 12px; margin-bottom: 8px">Erase all results</button>
+<div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 13px"><span>In use</span><span style="color: #1a7f37">{{cachedTxt}}</span></div>
+<div style="height: 8px; background: #eef1f4; border-radius: 4px; overflow: hidden; margin: 6px 0"><div style="{{cachedBar}}"></div></div>
+<sc-if value="{{hasRuns}}" hint-placeholder-val="{{true}}">
+<label for="snp" style="display: flex; justify-content: space-between; margin-top: 10px"><span>Show run</span><span style="font-family: Consolas, monospace">#{{snapN}} · {{snapSet}}</span></label>
+<input id="snp" type="range" min="1" max="{{nSnapMax}}" step="1" value="{{snap}}" onChange="{{setSnap}}">
+</sc-if>
+<sc-if value="{{greedy}}" hint-placeholder-val="{{false}}">
+<div style="margin: 14px 0 4px">Plot</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px"><sc-for list="{{splots}}" as="o" hint-placeholder-count="2"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{isBasis}}" hint-placeholder-val="{{false}}">
+<sc-if value="{{fromGreedy}}" hint-placeholder-val="{{false}}"><div style="border-radius: 6px; padding: 8px 10px; margin: 4px 0 8px; font-size: 12.5px; background: #e8f5ec; color: #1a7f37; border: 1px solid #b4dfc0; line-height: 1.45">{{greedyBasisNote}}</div></sc-if>
+<h3 style="font-size: 14px; margin: 12px 0 6px">POD</h3>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="msel">Modes chosen by</label>
+<select id="msel" value="{{msel}}" onChange="{{setMsel}}"><sc-for list="{{mselOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}">{{o.label}}</option></sc-for></select></div>
+<sc-if value="{{isNSel}}" hint-placeholder-val="{{false}}">
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="nmd">Number of modes</label><input id="nmd" type="text" inputmode="numeric" value="{{nModes}}" onChange="{{setNModes}}" title="svd_mode_selector, then V = U[:, :n]"></div>
+<p style="color: #5f6872; font-size: 12px; margin: 2px 0 8px; line-height: 1.45">{{nNote}}</p>
+</sc-if>
+<sc-if value="{{isEC}}" hint-placeholder-val="{{false}}">
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="ect">Closure tolerance</label><input id="ect" type="text" value="{{ecTolTxt}}" onChange="{{setEcTol}}" title="energy_closure(...).select(tol=): both the dissipated energy and the work input must have converged to within this tolerance"></div>
+</sc-if>
+<sc-if value="{{byVal}}" hint-placeholder-val="{{false}}">
+<div style="border-radius: 6px; padding: 8px 10px; margin: 4px 0 8px; font-size: 12.5px; background: #e8f5ec; color: #1a7f37; border: 1px solid #b4dfc0; line-height: 1.45">{{valPick}}</div>
+</sc-if>
+<sc-if value="{{isTolSel}}" hint-placeholder-val="{{true}}">
+<label for="tol" style="display: flex; justify-content: space-between; margin: 7px 0 4px"><span>Tolerance</span><span style="font-family: Consolas, monospace">{{tolTxt}}</span></label>
+<input id="tol" type="range" min="2" max="14" step="1" value="{{tolExp}}" onChange="{{setTol}}">
+</sc-if>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="cen">Centering</label><select id="cen" value="{{centVal}}" onChange="{{setCent}}"><sc-for list="{{centOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="alg">Algorithm</label><select id="alg" value="{{algoVal}}" onChange="{{setAlgo}}" disabled="{{algoOff}}" title="{{algoTip}}"><sc-for list="{{algoOpts}}" as="o" hint-placeholder-count="5"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></div>
+<sc-if value="{{basisNote}}" hint-placeholder-val="{{false}}"><div style="color: #9a6700; font-size: 12px; margin: -2px 0 6px">{{basisNote}}</div></sc-if>
+<div style="margin: 12px 0 4px">Plot</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px"><sc-for list="{{bplots}}" as="o" hint-placeholder-count="3"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+<div style="display: grid; grid-template-columns: 1fr 150px; gap: 8px; align-items: center; margin: 10px 0 7px"><label for="ip">Inner product</label><select id="ip" value="{{ipVal}}" onChange="{{setIP}}"><sc-for list="{{ipOpts}}" as="o" hint-placeholder-count="4"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></div>
+<sc-if value="{{ipNote}}" hint-placeholder-val="{{false}}"><div style="color: #5f6872; font-size: 12px; margin: -2px 0 6px">{{ipNote}}</div></sc-if>
+<sc-if value="{{isVector}}" hint-placeholder-val="{{false}}">
+<div style="display: grid; grid-template-columns: 1fr 150px; gap: 8px; align-items: center; margin: 7px 0"><span>Components</span><span style="font-size: 12.5px; color: #1f2328; text-align: right; overflow-wrap: anywhere">one basis for all components</span></div>
+</sc-if>
+<label for="md" style="display: flex; justify-content: space-between; margin: 12px 0 4px"><span>Show mode</span><span style="font-family: Consolas, monospace">{{modeOf}}</span></label>
+<input id="md" type="range" min="1" max="{{modes}}" step="1" value="{{modeN}}" onChange="{{setMode}}">
+</sc-if>
+
+<sc-if value="{{isHyper}}" hint-placeholder-val="{{true}}">
+<div style="border-radius: 6px; padding: 8px 10px; margin: 4px 0 8px; font-size: 13px; background: #eef1f4">This step is optional. The ROM works without it; hyper-reduction only makes assembly cheaper.</div>
+<h3 style="font-size: 14px; margin: 12px 0 6px">Method</h3>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 4px; margin: 4px 0 8px">
+<sc-for list="{{methodBtns}}" as="o" hint-placeholder-count="5"><button onClick="{{o.go}}" style="{{o.style}}" disabled="{{o.disabled}}" title="{{o.title}}">{{o.name}}</button></sc-for>
+</div>
+<p style="color: #5f6872; font-size: 12px; margin: 0 0 8px; line-height: 1.45">{{methodDesc}}</p>
+<sc-if value="{{hasHR}}" hint-placeholder-val="{{false}}">
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><span>Training data</span><span style="font-size: 12.5px; color: #1f2328; text-align: right; overflow-wrap: anywhere">{{hyperData}}</span></div>
+</sc-if>
+<sc-if value="{{hCub}}" hint-placeholder-val="{{false}}">
+<h3 style="font-size: 14px; margin: 12px 0 6px">Modes (SVD)</h3>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="hmd">Number of modes</label><input id="hmd" type="text" inputmode="numeric" placeholder="all" value="{{hModes}}" onChange="{{setHModes}}" title="{{hModesTip}}"></div>
+<button onClick="{{hSvd}}" title="Build the training matrix and draw its singular values (no fit)" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Compute SVD</button>
+<p style="color: #5f6872; font-size: 12px; margin: 6px 0 8px; line-height: 1.45">{{hModesNote}}</p>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{isOnline}}" hint-placeholder-val="{{false}}">
+<h3 style="font-size: 14px; margin: 12px 0 6px">Parameter query</h3>
+<div role="table" aria-label="Query parameter values" class="query-table">
+<div role="row" style="{{queryGrid}}" class="query-table-row"><strong role="columnheader">Row</strong><sc-for list="{{queryHeaders}}" as="name"><strong role="columnheader">{{name}}</strong></sc-for><strong role="columnheader">Solve time</strong><strong role="columnheader">FOM</strong><span></span></div>
+<sc-for list="{{queryRows}}" as="row"><div role="row" style="{{queryGrid}}" class="query-table-row">
+<span role="cell"><button class="query-row-select" aria-pressed="{{row.selected}}" onClick="{{row.select}}" title="Select row for preview, verification and sweep">{{row.index}}</button></span>
+<sc-for list="{{row.cells}}" as="cell"><span role="cell"><input type="text" inputmode="decimal" aria-label="{{cell.label}}" value="{{cell.value}}" onInput="{{cell.edit}}"></span></sc-for>
+<span role="cell">{{row.timing}}</span>
+<div role="cell" class="query-fom-cell">
+<label title="Run the full model for this row when you click Solve"><input type="checkbox" aria-label="{{row.fomLabel}}" checked="{{row.runFom}}" onChange="{{row.tickFom}}">Run</label>
+<button type="button" aria-label="{{row.deleteFomLabel}}" title="Delete the saved full-model reference for these parameters" disabled="{{row.fomDisabled}}" onClick="{{row.deleteFom}}">Delete</button>
+<sc-if value="{{row.fomSaved}}"><span class="query-fom-saved">Saved</span></sc-if>
+</div>
+<span role="cell"><button aria-label="Remove parameter row" disabled="{{row.only}}" onClick="{{row.remove}}">×</button></span>
+</div></sc-for>
+</div>
+<div class="query-table-actions"><button onClick="{{addQueryRow}}">Add row</button><button onClick="{{downloadQueryTemplate}}">Download CSV template</button><label>Upload CSV<input type="file" accept=".csv,text/csv" onChange="{{uploadQueryCsv}}"></label></div>
+<p role="status" class="query-table-notice">{{queryNotice}}</p>
+<sc-if value="{{queryRangeWarn}}" hint-placeholder-val="{{false}}"><div role="alert" style="margin: 6px 0; padding: 7px 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.45; background: #fff8e6; color: #7a4b00; border: 1px solid #f0d58a">{{queryRangeWarn}}</div></sc-if>
+<p class="query-table-notice">Tick Run in the FOM column, then click Solve to compare that row and save its full-model reference.</p>
+<div style="color: #5f6872; font-size: 12px; margin: 6px 0 2px; line-height: 1.45">{{sweepNote}}</div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 12px 0 7px"><label for="query-method">ROM method</label><select id="query-method" value="{{queryMethod}}" onChange="{{setQueryMethod}}"><sc-for list="{{queryMethods}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}" disabled="{{o.disabled}}">{{o.label}}</option></sc-for></select></div>
+
+<sc-if value="{{queryIsGalerkin}}" hint-placeholder-val="{{true}}">
+<h3 style="font-size: 14px; margin: 16px 0 6px">Error indicator</h3>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="es">Indicator shown</label>
+<select id="es" value="{{est}}" onChange="{{setEst}}"><sc-for list="{{estOpts}}" as="o" hint-placeholder-count="4"><option value="{{o.id}}">{{o.label}}</option></sc-for></select></div>
+<p style="color: #5f6872; font-size: 12px; margin: 2px 0 8px; line-height: 1.45">{{estDesc}}</p>
+</sc-if>
+<sc-if value="{{estOn}}" hint-placeholder-val="{{true}}">
+<sc-if value="{{scOn}}" hint-placeholder-val="{{false}}"><div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><span>Stability constant</span>
+<span style="font-size: 12.5px; color: #1f2328; text-align: right; overflow-wrap: anywhere">skrom.workflow.stability_constant (smallest singular value of K_ff)</span></div></sc-if>
+<div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><span>Accuracy target</span><span style="font-size: 12.5px; text-align: right" title="Set under Results">{{tgtTxt}} (set in Results)</span></div>
+<div style="border: 1px solid #d9dee4; border-radius: 6px; overflow: hidden; margin: 10px 0 2px; font-size: 12.5px">
+<sc-for list="{{estRows}}" as="r" hint-placeholder-count="4">
+<div style="display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 5px 8px; border-top: 1px solid #eef1f4"><span style="{{r.c}}">{{r.k}}</span><span style="font-family: Consolas, monospace">{{r.v}}</span></div>
+</sc-for>
+</div>
+<div style="{{trustStyle}}">{{trust}}</div>
+</sc-if>
+<sc-if value="{{verified}}" hint-placeholder-val="{{false}}">
+<div style="margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 12.5px; background: #e8f5ec; color: #1a7f37; border: 1px solid #b4dfc0; font-family: Consolas, monospace; line-height: 1.45">{{verifyTxt}}</div>
+</sc-if>
+<h3 style="font-size: 14px; margin: 14px 0 6px">Export</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 4px"><button onClick="{{exportQueryFields}}" style="{{qexpStyle}}" disabled="{{noQueryFields}}" title="Every solved row as ParaView files (.vtu, or a .pvd animation): the ROM field, plus the full model and the error for rows with Run ticked">ParaView</button><button onClick="{{exportQueryNpz}}" style="{{qexpStyle}}" disabled="{{noQueryFields}}" title="Every solved row in one NumPy file, query_fields.npz, laid out like the full-model data: parameters, ROM, full model and error">NPZ</button></div>
+<div style="color: #5f6872; font-size: 12px; margin: 2px 0 6px; line-height: 1.45">{{queryExportNote}}</div>
+<div style="margin: 14px 0 4px">Plot</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px"><sc-for list="{{oplots}}" as="o" hint-placeholder-count="3"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+<h3 style="font-size: 14px; margin: 14px 0 6px">Show in graphics</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px"><sc-for list="{{qviews}}" as="o" hint-placeholder-count="2"><button onClick="{{o.go}}" style="{{o.style}}" disabled="{{o.disabled}}" title="{{o.title}}">{{o.name}}</button></sc-for></div>
+<sc-if value="{{qviewNotice}}" hint-placeholder-val="{{false}}"><div style="color: #5f6872; font-size: 12px; margin: 2px 0 6px; line-height: 1.45">{{qviewNotice}}</div></sc-if>
+</sc-if>
+
+<sc-if value="{{isResults}}" hint-placeholder-val="{{false}}">
+<h3 style="font-size: 14px; margin: 12px 0 6px">ROM quality evaluation</h3>
+<div id="result-rom-method" style="margin: 7px 0 4px; font-weight: 600">ROM method</div>
+<div role="group" aria-labelledby="result-rom-method" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 7px">
+<sc-for list="{{resultMethods}}" as="o" hint-placeholder-count="3"><button aria-pressed="{{o.selected}}" onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><span>Compare</span><span style="font-size: 12.5px; color: #1f2328; text-align: right; overflow-wrap: anywhere">{{romLabel}} vs. full model</span></div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><span>Test set</span><span style="font-size: 12.5px; color: #1f2328; text-align: right; overflow-wrap: anywhere">{{testSetTxt}}</span></div>
+<div style="border-radius: 6px; padding: 8px 10px; margin: 4px 0 8px; font-size: 12.5px; background: #eef1f4; line-height: 1.45">{{testNote}}</div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="tgt">Accuracy target (rel. L2)</label><input id="tgt" type="text" value="{{tgtTxt}}" onChange="{{setTgt}}"></div>
+<div style="margin: 10px 0 4px">Metrics</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; font-size: 13px">
+<sc-for list="{{metricBoxes}}" as="m" hint-placeholder-count="6"><label style="display: flex; gap: 6px; align-items: center"><input type="checkbox" checked="{{m.on}}" onChange="{{m.go}}">{{m.l}}</label></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 10px 0 4px"><span>Error axis</span><div style="display: flex; gap: 4px"><sc-for list="{{errScale}}" as="o" hint-placeholder-count="2"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div></div>
+<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 4px 0"><span>Distribution plot</span><div style="display: flex; gap: 4px"><sc-for list="{{distOpts}}" as="o" hint-placeholder-count="2"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div></div>
+<h3 style="font-size: 14px; margin: 14px 0 6px">Show in graphics</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px"><sc-for list="{{rviews}}" as="o" hint-placeholder-count="3"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+<label for="trn" style="display: flex; justify-content: space-between; margin: 6px 0 4px"><span>Test run</span><span style="font-family: Consolas, monospace">{{trunTxt}}</span></label>
+<input id="trn" type="range" min="1" max="{{trunMax}}" step="1" value="{{trun}}" onChange="{{setTrun}}">
+</sc-if>
+
+<sc-if value="{{isHooks}}" hint-placeholder-val="{{false}}">
+<h3 style="font-size: 14px; margin: 12px 0 6px">Python functions in the problem files</h3>
+<sc-for list="{{fnRows}}" as="f" hint-placeholder-count="8">
+<div style="{{f.rowStyle}}">
+<button onClick="{{f.go}}" style="flex: 1; min-width: 0; border: 0; background: none; text-align: left; padding: 2px 0; cursor: pointer">
+<span style="display: block; font-family: Consolas, monospace; font-size: 13px; color: #6f42c1">{{f.name}}</span>
+<span style="display: block; font-size: 12px; color: #5f6872">{{f.slot}}</span>
+</button>
+<button onClick="{{f.toggle}}" style="{{f.tStyle}}">{{f.tTxt}}</button>
+</div>
+</sc-for>
+<button onClick="{{editHooks}}" style="width: 100%; margin-top: 8px; border: 1px dashed #b9c1ca; background: #fff; padding: 6px 12px; border-radius: 6px">Add or edit hooks (Python hooks in problem_def)</button>
+</sc-if>
+
+<sc-if value="{{hasAdv}}" hint-placeholder-val="{{true}}">
+<h3 style="font-size: 14px; margin: 16px 0 2px; display: flex; justify-content: space-between"><span>scikit-rom options</span><span style="font-weight: 400; font-size: 12px; color: #5f6872">values this study uses; edit them in the problem panels</span></h3>
+<sc-for list="{{adv}}" as="a" hint-placeholder-count="4">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; align-items: center; margin: 7px 0"><span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 13px">{{a.l}}</span><span style="font-family: Consolas, monospace; font-size: 11.5px; color: #5f6872; overflow-wrap: anywhere">{{a.api}}</span></span>
+<span style="font-size: 12.5px; color: #1f2328; text-align: right; overflow-wrap: anywhere">{{a.v}}</span></div>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{hasSlots}}" hint-placeholder-val="{{true}}">
+<h3 style="font-size: 14px; margin: 16px 0 6px; display: flex; justify-content: space-between"><span>Python hooks</span><span style="font-weight: 400; font-size: 12px; color: #5f6872">hook points called at this stage</span></h3>
+<div style="border: 1px solid #d9dee4; border-radius: 6px; overflow: hidden">
+<sc-for list="{{slots}}" as="h" hint-placeholder-count="2">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 8px; border-top: 1px solid #eef1f4">
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 13px">{{h.name}}</span><span style="{{h.fnStyle}}">{{h.fn}}</span></span>
+<button onClick="{{h.go}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 3px 10px; border-radius: 6px; font-size: 12.5px">{{h.btn}}</button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<div style="display: grid; gap: 8px; margin-top: 14px">
+<sc-if value="{{footCompute}}" hint-placeholder-val="{{true}}"><button class="stage-compute" onClick="{{compute}}" disabled="{{computeDisabled}}">{{computeTxt}}</button></sc-if>
+<sc-if value="{{showNext}}" hint-placeholder-val="{{true}}"><button onClick="{{next}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 7px 12px; border-radius: 6px">{{nextTxt}}</button></sc-if>
+<sc-if value="{{nextWait}}" hint-placeholder-val="{{false}}"><div style="font-size: 12px; color: #5f6872; text-align: center">{{nextWaitTxt}}</div></sc-if>
+</div>
+<div style="{{msgStyle}}">{{msg}}</div>
+</section>
+
+<div style="flex: 999 1 560px; min-width: 0; display: grid; gap: 12px">
+
+<sc-if value="{{showGfx}}" hint-placeholder-val="{{true}}">
+<section aria-label="Graphics" style="background: #fff; border: 1px solid #d9dee4; border-radius: 8px; padding: 10px 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px">
+<span style="font-weight: 600">Graphics</span>
+<span style="color: #5f6872; font-size: 13px">{{gfxTitle}}</span>
+<button onClick="{{exportGfx}}" style="margin-left: auto; border: 1px solid #b9c1ca; background: #fff; padding: 4px 10px; border-radius: 6px; font-size: 12px">Export image</button>
+<div style="display: flex; gap: 2px">
+<sc-for list="{{gfxBtns}}" as="b" hint-placeholder-count="5"><button onClick="{{b.go}}" style="{{b.style}}">{{b.name}}</button></sc-for>
+</div>
+</div>
+<sc-if value="{{hasGfxOpts}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 6px; font-size: 12px; color: #5f6872">
+<sc-for list="{{gfxOpts}}" as="g" hint-placeholder-count="0"><span style="display: flex; gap: 2px; align-items: center"><span style="margin-right: 4px">{{g.label}}</span><sc-for list="{{g.items}}" as="b" hint-placeholder-count="0"><button onClick="{{b.go}}" style="{{b.style}}">{{b.name}}</button></sc-for></span></sc-for>
+<sc-if value="{{clipOn}}" hint-placeholder-val="{{false}}"><span style="display: flex; gap: 6px; align-items: center"><input type="range" aria-label="Clip plane position" min="5" max="95" step="5" value="{{clipPos}}" onChange="{{setClipPos}}" style="width: 160px"><span>{{clipTxt}}</span></span></sc-if>
+</div>
+</sc-if>
+<div id="gfx-real" data-dc-skip="1" data-key="{{gfxKey}}" style="{{gfxRealStyle}}"></div>
+<div role="status" style="{{gfxEmptyStyle}}">{{gfxEmpty}}</div>
+<svg viewBox="0 0 760 400" width="100%" role="img" aria-label="Graphics window" style="{{svgDisplay}} background: #fbfcfd; border: 1px solid #e3e7eb; border-radius: 6px">
+<text x="14" y="22" fill="#1f2328" font-size="13" font-family="Segoe UI, sans-serif">{{plotLabel}}</text>
+<sc-for list="{{ghost}}" as="t" hint-placeholder-count="0">
+<polygon points="{{t}}" fill="none" stroke="#d3d8de" stroke-width="0.5"></polygon>
+</sc-for>
+<sc-for list="{{tris}}" as="t" hint-placeholder-count="0">
+<polygon points="{{t.pts}}" fill="{{t.fill}}" stroke="{{t.stroke}}" stroke-width="{{t.sw}}"></polygon>
+</sc-for>
+<sc-for list="{{meshLines}}" as="e" hint-placeholder-count="0">
+<line x1="{{e.x1}}" y1="{{e.y1}}" x2="{{e.x2}}" y2="{{e.y2}}" stroke="#7f8b97" stroke-width="0.5"></line>
+</sc-for>
+<sc-for list="{{outline}}" as="e" hint-placeholder-count="0">
+<line x1="{{e.x1}}" y1="{{e.y1}}" x2="{{e.x2}}" y2="{{e.y2}}" stroke="#1f2328" stroke-width="1.2"></line>
+</sc-for>
+<sc-if value="{{hasCurve}}" hint-placeholder-val="{{false}}"><polyline points="{{curve}}" fill="none" stroke="#1f5f8b" stroke-width="2"></polyline></sc-if>
+<text x="14" y="392" fill="#5f6872" font-size="11" font-family="Segoe UI, sans-serif">{{gfxSource}}</text>
+<sc-for list="{{arrows}}" as="a" hint-placeholder-count="0">
+<line x1="{{a.x1}}" y1="{{a.y}}" x2="{{a.x2}}" y2="{{a.y2}}" stroke="#c4661f" stroke-width="2"></line>
+<polygon points="{{a.head}}" fill="#c4661f"></polygon>
+</sc-for>
+<g aria-hidden="true">
+<line x1="34" y1="370" x2="70" y2="370" stroke="#b42318" stroke-width="2"></line>
+<line x1="34" y1="370" x2="34" y2="334" stroke="#1a7f37" stroke-width="2"></line>
+<text x="74" y="374" fill="#b42318" font-size="12" font-family="Segoe UI, sans-serif">x</text>
+<text x="30" y="328" fill="#1a7f37" font-size="12" font-family="Segoe UI, sans-serif">y</text>
+</g>
+<sc-if value="{{showBar}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{cbar}}" as="c" hint-placeholder-count="0"><rect x="706" y="{{c.y}}" width="16" height="13" fill="{{c.fill}}"></rect></sc-for>
+<rect x="706" y="60" width="16" height="260" fill="none" stroke="#9aa4ae" stroke-width="0.8"></rect>
+<sc-for list="{{cticks}}" as="c" hint-placeholder-count="0"><text x="728" y="{{c.y}}" fill="#1f2328" font-size="11" font-family="Consolas, monospace">{{c.t}}</text></sc-for>
+<text x="714" y="50" text-anchor="middle" fill="#5f6872" font-size="11" font-family="Segoe UI, sans-serif">{{unit}}</text>
+</sc-if>
+</svg>
+<sc-if value="{{gfxSaved}}" hint-placeholder-val="{{false}}"><div style="margin-top: 8px; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; background: #e8f5ec; color: #1a7f37; border: 1px solid #b4dfc0; font-family: Consolas, monospace">{{gfxSavedTxt}}</div></sc-if>
+</section>
+</sc-if>
+
+<sc-if value="{{isHooks}}" hint-placeholder-val="{{false}}">
+<section aria-label="Function source" style="background: #fff; border: 1px solid #d9dee4; border-radius: 8px; padding: 10px 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px">
+<span style="font-weight: 600">Function source</span>
+<span style="font-family: Consolas, monospace; color: #6f42c1">{{fnName}}{{fnSig}}</span>
+<div style="margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap">
+<span style="color: #5f6872; font-size: 13px; align-self: center">File</span>
+<span id="att" style="font-size: 13px; align-self: center">{{fnSlot}}</span>
+<button onClick="{{testFn}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 12px; border-radius: 6px">Check hooks</button>
+<button onClick="{{editHooks}}" style="border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; font-weight: 600; padding: 5px 12px; border-radius: 6px">Edit hooks</button>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: 34px minmax(0, 1fr); background: #0f1720; border-radius: 6px; overflow: hidden; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 13px; line-height: 1.6">
+<pre style="margin: 0; padding: 12px 6px; color: #5c6773; text-align: right; background: #0b1118">{{lineNums}}</pre>
+<pre style="margin: 0; padding: 12px; color: #e6edf3; white-space: pre-wrap">{{fnCode}}</pre>
+</div>
+<div style="{{testStyle}}">{{testOut}}</div>
+</section>
+</sc-if>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{stats}}" as="c" hint-placeholder-count="4">
+<div style="background: #fff; border: 1px solid #d9dee4; border-radius: 6px; padding: 8px 10px"><b style="display: block; font-size: 17px; font-weight: 600">{{c.v}}</b><span style="color: #5f6872; font-size: 12px">{{c.l}}</span></div>
+</sc-for>
+</div>
+
+<sc-if value="{{showPlot}}" hint-placeholder-val="{{true}}">
+<section aria-label="Plot" style="background: #fff; border: 1px solid #d9dee4; border-radius: 8px; padding: 10px 12px">
+<sc-if value="{{isResults}}" hint-placeholder-val="{{false}}">
+<div role="tablist" aria-label="Evaluation views" style="display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid #d9dee4; margin: -4px 0 10px">
+<sc-for list="{{rtabs}}" as="t" hint-placeholder-count="6"><button role="tab" onClick="{{t.go}}" style="{{t.style}}">{{t.name}}</button></sc-for>
+</div>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px">
+<span style="font-weight: 600">{{plotTitle}}</span>
+<div style="margin-left: auto; display: flex; gap: 4px; align-items: center">
+<label for="pfmt" style="font-size: 12px; color: #5f6872">Format</label>
+<select id="pfmt" value="{{fmt}}" onChange="{{setFmt}}" style="width: 76px; padding: 3px 6px; font-size: 12.5px"><option value="png">PNG</option><option value="svg">SVG</option></select>
+<button onClick="{{exportPlot}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 3px 10px; border-radius: 6px; font-size: 12.5px">Export plot</button>
+</div>
+</div>
+<sc-if value="{{plotSaved}}" hint-placeholder-val="{{false}}"><div role="status" style="margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; {{plotSavedStyle}}">{{plotSavedTxt}}</div></sc-if>
+<sc-if value="{{noData}}" hint-placeholder-val="{{false}}"><div role="status" style="margin: 6px 0 10px; padding: 22px 18px; border: 1px dashed #b9c1ca; border-radius: 8px; color: #5f6872; font-size: 13px; line-height: 1.55; background: #f7f9fb">{{noData}}</div></sc-if>
+<sc-if value="{{showReport}}" hint-placeholder-val="{{false}}">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px">
+<sc-for list="{{report}}" as="sec" hint-placeholder-count="4">
+<div style="border: 1px solid #d9dee4; border-radius: 6px; overflow: hidden">
+<div style="padding: 6px 8px; background: #eef1f4; font-weight: 600; font-size: 13px">{{sec.name}}</div>
+<sc-for list="{{sec.rows}}" as="r" hint-placeholder-count="3">
+<div style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-top: 1px solid #eef1f4; font-size: 12.5px"><span style="{{r.c}}">{{r.k}}</span><span style="font-family: Consolas, monospace">{{r.v}}</span></div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center">
+<button onClick="{{copyReport}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Copy report</button>
+<button onClick="{{exportReportHtml}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Export report (HTML + PDF, with plots)</button>
+<label title="{{rpSweepTip}}" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: #5f6872"><input type="checkbox" checked="{{rpSweep}}" disabled="{{rpSweepUnavailable}}" onChange="{{setRpSweep}}">Include saved sweep</label>
+<label title="Side-by-side field images (PyVista) of the best and worst test runs" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: #5f6872"><input type="checkbox" checked="{{rpFields}}" onChange="{{setRpFields}}">Field images</label>
+<button onClick="{{openReport}}" title="Open results/report.html of the last export in a new tab" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Open report</button>
+<button onClick="{{exportMetrics}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Export metrics (JSON)</button>
+<button onClick="{{openResults}}" title="Open problem_{{studyName}}/results (report, figures, metrics) in the file manager" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1f5f8b" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>Results folder</button>
+<span style="{{verdictStyle}}">{{verdict}}</span>
+</div>
+</sc-if>
+<sc-if value="{{chartPts}}" hint-placeholder-val="{{false}}">
+<svg id="plot-chart" viewBox="{{plotViewBox}}" width="100%" role="img" aria-label="{{plotTitle}}" style="display: block; font-family: Segoe UI, sans-serif">
+<line x1="60" y1="190" x2="740" y2="190" stroke="#9aa4ae"></line>
+<line x1="60" y1="14" x2="60" y2="190" stroke="#9aa4ae"></line>
+<text x="400" y="222" text-anchor="middle" fill="#5f6872" font-size="12" font-family="Segoe UI, sans-serif">{{xLabel}}</text>
+<text x="18" y="102" text-anchor="middle" fill="#5f6872" font-size="12" font-family="Segoe UI, sans-serif" transform="rotate(-90 18 102)">{{yLabel}}</text>
+<sc-for list="{{paths}}" as="p" hint-placeholder-count="0"><path d="{{p.d}}" fill="{{p.fill}}" fill-opacity="{{p.op}}" stroke="{{p.stroke}}" stroke-width="1.2"></path></sc-for>
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="0"><rect x="{{b.x}}" y="{{b.y}}" width="{{b.w}}" height="{{b.h}}" fill="{{b.fill}}"></rect></sc-for>
+<sc-for list="{{rects}}" as="b" hint-placeholder-count="0"><rect x="{{b.x}}" y="{{b.y}}" width="{{b.w}}" height="{{b.h}}" fill="{{b.fill}}" stroke="{{b.stroke}}" stroke-width="1.2"></rect></sc-for>
+<sc-if value="{{showLine}}" hint-placeholder-val="{{false}}"><polyline points="{{line}}" fill="none" stroke="#c4661f" stroke-width="2"></polyline></sc-if>
+<sc-for list="{{hlines}}" as="h" hint-placeholder-count="0"><line x1="{{h.x1}}" y1="{{h.y1}}" x2="{{h.x2}}" y2="{{h.y2}}" stroke="{{h.c}}" stroke-width="2" stroke-dasharray="{{h.dash}}"></line></sc-for>
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="0"><circle cx="{{d.x}}" cy="{{d.y}}" r="{{d.r}}" fill="{{d.fill}}" stroke="{{d.stroke}}" stroke-width="2"></circle></sc-for>
+<sc-for list="{{labels}}" as="l" hint-placeholder-count="0"><text x="{{l.x}}" y="{{l.y}}" fill="{{l.c}}" font-size="12" font-family="Segoe UI, sans-serif" text-anchor="{{l.a}}">{{l.t}}</text></sc-for>
+<sc-for list="{{plotLegend}}" as="l" hint-placeholder-count="0"><g><circle cx="66" cy="{{l.y}}" r="5" fill="{{l.fill}}" stroke="{{l.stroke}}" stroke-width="2"></circle><text x="80" y="{{l.y}}" dy="4" fill="#1f2328" font-size="12">{{l.text}}</text></g></sc-for>
+</svg>
+</sc-if>
+<sc-if value="{{showTimeline}}" hint-placeholder-val="{{false}}">
+<svg viewBox="0 0 760 210" width="100%" role="img" aria-label="Where the hooks are called in the workflow" style="display: block">
+<sc-for list="{{bands}}" as="b" hint-placeholder-count="3">
+<rect x="{{b.x}}" y="20" width="{{b.w}}" height="160" rx="6" fill="{{b.fill}}"></rect>
+<text x="{{b.tx}}" y="40" text-anchor="middle" fill="#1f2328" font-size="13" font-weight="600" font-family="Segoe UI, sans-serif">{{b.name}}</text>
+</sc-for>
+<line x1="20" y1="105" x2="740" y2="105" stroke="#9aa4ae" stroke-width="2"></line>
+<sc-for list="{{tl}}" as="p" hint-placeholder-count="0">
+<line x1="{{p.x}}" y1="105" x2="{{p.x}}" y2="{{p.ly}}" stroke="#c4cbd3"></line>
+<circle cx="{{p.x}}" cy="105" r="{{p.r}}" fill="{{p.fill}}" stroke="{{p.stroke}}" stroke-width="2"></circle>
+<text x="{{p.x}}" y="{{p.ty}}" text-anchor="middle" fill="#1f2328" font-size="11.5" font-family="Segoe UI, sans-serif">{{p.name}}</text>
+<text x="{{p.x}}" y="{{p.fy}}" text-anchor="middle" fill="{{p.fc}}" font-size="11" font-family="Consolas, monospace">{{p.fn}}</text>
+</sc-for>
+</svg>
+</sc-if>
+<sc-if value="{{isCmp}}" hint-placeholder-val="{{false}}">
+<p style="margin: 0 0 8px; color: #5f6872; font-size: 13px">Latest accuracy evaluation for each method on the current basis and test set. Older evaluations may include benchmarking in their elapsed time.</p>
+<div style="border: 1px solid #d9dee4; border-radius: 6px; overflow-x: auto">
+<div style="{{comparisonGrid}} background: #eef1f4; font-weight: 600">
+<span style="padding: 6px 8px">Method</span><span style="padding: 6px 8px">Saved at</span><span style="padding: 6px 8px">Test runs</span><span style="padding: 6px 8px">Mean error (%)</span><span style="padding: 6px 8px">Max error (%)</span><span style="padding: 6px 8px">Stage elapsed</span><span style="padding: 6px 8px">{{comparisonSpeedLabel}}</span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<div style="{{comparisonGrid}} border-top: 1px solid #d9dee4">
+<span style="padding: 6px 8px">{{r.name}}</span><span style="padding: 6px 8px">{{r.finished}}</span><span style="padding: 6px 8px">{{r.n}}</span><span style="padding: 6px 8px">{{r.err}}</span><span style="padding: 6px 8px">{{r.max}}</span><span style="padding: 6px 8px">{{r.elapsed}}</span><span style="padding: 6px 8px">{{r.spd}}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{isExp}}" hint-placeholder-val="{{false}}">
+<p style="margin: 0 0 8px; color: #5f6872; font-size: 13px">Historical runs, newest first. Method comparison shows the current result for each method.</p>
+<div style="border: 1px solid #d9dee4; border-radius: 6px; overflow-x: auto">
+<div style="display: grid; grid-template-columns: 56px 2fr 80px repeat(4, 1fr); min-width: 760px; background: #eef1f4; font-size: 12.5px; font-weight: 600"><span style="padding: 6px 8px">Run</span><span style="padding: 6px 8px">Configuration</span><span style="padding: 6px 8px; text-align: right">Stage</span><span style="padding: 6px 8px; text-align: right">Modes</span><span style="padding: 6px 8px; text-align: right">Energy norm error</span><span style="padding: 6px 8px; text-align: right">Relative L2 error</span><span style="padding: 6px 8px; text-align: right">Speed-up vs. stored full model</span></div>
+<sc-for list="{{exps}}" as="e" hint-placeholder-count="6">
+<div style="display: grid; grid-template-columns: 56px 2fr 80px repeat(4, 1fr); min-width: 760px; font-size: 13px; border-top: 1px solid #d9dee4"><span style="padding: 6px 8px">{{e.id}}</span><span style="padding: 6px 8px">{{e.cfg}}</span><span style="padding: 6px 8px; text-align: right">{{e.stage}}</span><span style="padding: 6px 8px; text-align: right">{{e.modes}}</span><span style="padding: 6px 8px; text-align: right">{{e.energy}}</span><span style="padding: 6px 8px; text-align: right">{{e.te}}</span><span style="padding: 6px 8px; text-align: right">{{e.spd}}</span></div>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center">
+
+<button onClick="{{exportExpCsv}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Export table (CSV)</button>
+</div>
+</sc-if>
+</section>
+</sc-if>
+
+<section aria-label="Messages and code" style="background: #fff; border: 1px solid #d9dee4; border-radius: 8px; padding: 0 12px 10px">
+<div style="display: flex; gap: 2px; border-bottom: 1px solid #d9dee4; margin-bottom: 8px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button onClick="{{t.go}}" style="{{t.style}}">{{t.name}}</button></sc-for>
+</div>
+<sc-if value="{{hasEditedNote}}" hint-placeholder-val="{{false}}"><p style="margin: 0 0 8px; padding: 6px 8px; background: #fff4e5; color: #7a4100; border: 1px solid #f0c48a; border-radius: 6px; font-size: 12.5px">{{editedNote}}</p></sc-if>
+<sc-if value="{{hasFileBtns}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px"><sc-for list="{{fileBtns}}" as="b" hint-placeholder-count="1"><button onClick="{{b.go}}" style="border: 1px solid #c4cbd3; background: #fff; padding: 3px 10px; border-radius: 5px; font-size: 12px; cursor: pointer">{{b.name}}</button></sc-for></div></sc-if>
+<sc-if value="{{fEditing}}" hint-placeholder-val="{{false}}">
+<div style="border: 1px solid #3b82c4; border-radius: 6px; background: #13202d">
+<div style="display: flex; gap: 8px; align-items: center; padding: 5px 8px; font: 12px system-ui, sans-serif; color: #8ec5f0; border-bottom: 1px solid #2a3f55"><span style="flex: 1">Editing {{fEdit.head}}: kept when the study regenerates</span><button onClick="{{fEdit.save}}" style="border: 0; background: #1f5f8b; color: #fff; padding: 3px 12px; border-radius: 5px; cursor: pointer">Save</button><button onClick="{{fEdit.cancel}}" style="border: 1px solid #5f6872; background: transparent; color: #c9d1d9; padding: 3px 10px; border-radius: 5px; cursor: pointer">Cancel</button></div>
+<textarea aria-label="{{fEdit.head}}" value="{{fEdit.text}}" onInput="{{fEdit.on}}" rows="{{fEdit.rows}}" spellcheck="false" style="display: block; width: 100%; box-sizing: border-box; background: transparent; color: #f2f6fa; border: 0; outline: none; padding: 8px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; line-height: 1.55; white-space: pre; resize: vertical; tab-size: 4"></textarea>
+</div>
+</sc-if>
+<sc-if value="{{tabCode}}" hint-placeholder-val="{{true}}">
+<pre style="margin: 0; background: #0f1720; color: #e6edf3; padding: 12px; border-radius: 6px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap">{{code}}</pre>
+</sc-if>
+<sc-if value="{{tabBlocks}}" hint-placeholder-val="{{false}}">
+<div style="background: #0f1720; padding: 12px; border-radius: 6px">
+<sc-for list="{{codeBlocks}}" as="b" hint-placeholder-count="3">
+<sc-if value="{{b.ro}}" hint-placeholder-val="{{true}}"><pre style="margin: 0 0 10px; color: #e6edf3; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap">{{b.text}}</pre></sc-if>
+<sc-if value="{{b.edit}}" hint-placeholder-val="{{false}}"><div style="margin: 0 0 10px; border: 1px solid #3b82c4; border-radius: 5px; background: #13202d"><div style="padding: 4px 8px; font: 12px system-ui, sans-serif; color: #8ec5f0; border-bottom: 1px solid #2a3f55">{{b.head}}</div><textarea aria-label="{{b.head}}" value="{{b.text}}" onChange="{{b.on}}" rows="{{b.rows}}" spellcheck="false" style="display: block; width: 100%; box-sizing: border-box; background: transparent; color: #f2f6fa; border: 0; outline: none; padding: 8px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; line-height: 1.55; white-space: pre; resize: vertical"></textarea></div></sc-if>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{tabSchema}}" hint-placeholder-val="{{false}}">
+<p style="margin: 0 0 8px; color: #5f6872; font-size: 13px">The problem class scikit-rom reads for this folder, verbatim.</p>
+<pre style="margin: 0; background: #0f1720; color: #e6edf3; padding: 12px; border-radius: 6px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap">{{schemaCode}}</pre>
+</sc-if>
+<sc-if value="{{tabMap}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px">
+<button onClick="{{mapToggle}}" style="margin-left: auto; border: 1px solid #b9c1ca; background: #fff; padding: 4px 10px; border-radius: 6px; font-size: 12.5px">{{mapToggleTxt}}</button>
+</div>
+<p style="margin: 0 0 8px; color: #5f6872; font-size: 13px; line-height: 1.45">{{mapLead}}</p>
+<div style="border: 1px solid #d9dee4; border-radius: 6px; overflow-x: auto">
+<div style="display: grid; grid-template-columns: 1fr 2.4fr; min-width: 700px; background: #eef1f4; font-size: 12.5px; font-weight: 600"><span style="padding: 6px 8px">Control</span><span style="padding: 6px 8px">scikit-rom / scikit-fem call</span></div>
+<sc-for list="{{mapRows}}" as="m" hint-placeholder-count="8">
+<div style="display: grid; grid-template-columns: 1fr 2.4fr; min-width: 700px; border-top: 1px solid #eef1f4; font-size: 12.5px; align-items: start"><span style="padding: 6px 8px; display: flex; flex-direction: column"><span>{{m.ui}}</span><span style="font-size: 11.5px; color: #8b949e">{{m.stage}}</span></span><span style="padding: 6px 8px; font-family: Consolas, monospace; font-size: 12px; overflow-wrap: anywhere">{{m.repo}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{tabMsg}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{log}}" as="l" hint-placeholder-count="5"><div style="font-family: Consolas, monospace; font-size: 12.5px; padding: 3px 0"><span style="color: #5f6872">{{l.t}}</span>  <span style="{{l.c}}">{{l.m}}</span></div></sc-for>
+</sc-if>
+<sc-if value="{{tabProg}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{prog}}" as="p" hint-placeholder-count="4">
+<div style="display: grid; grid-template-columns: 170px minmax(0, 1fr) 80px; gap: 10px; align-items: center; padding: 4px 0; font-size: 13px"><span>{{p.name}}</span><div style="height: 8px; background: #eef1f4; border-radius: 4px; overflow: hidden"><div style="{{p.bar}}"></div></div><span style="color: #5f6872; text-align: right">{{p.t}}</span></div>
+</sc-for>
+</sc-if>
+</section>
+</div>
+</main>
+
+<footer style="background: #fff; border-top: 1px solid #d9dee4; padding: 6px 16px; font-size: 13px; color: #5f6872; display: flex; flex-wrap: wrap; gap: 16px">
+<span>{{status}}</span>
+<span style="margin-left: auto">Every figure comes from scikit-rom runs in the problem folder</span>
+</footer>
+</div>

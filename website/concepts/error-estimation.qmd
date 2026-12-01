@@ -1,0 +1,133 @@
+---
+title: "Error metrics and estimators"
+description: "Measuring ROM accuracy offline, and estimating it online without a full solve."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.rom.rom_error_est`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/rom_error_est.py)
+(stationary), [`skrom.rom.rom_error_est_t`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/rom_error_est_t.py)
+(time-dependent) and [`skrom.workflow.online`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/online.py).
+:::
+
+This page answers two questions:
+
+- *How accurate is the ROM on test data where I have the full solution?* Use error metrics.
+- *How accurate is it at a new parameter where I don't?* Use error indicators.
+
+## Norms in brief
+
+This section tells you what each error number measures.
+
+A norm turns an error field $e = u - u_r$ into one number. scikit-rom uses three kinds:
+
+- **Euclidean** $\lVert e\rVert_2$: the size of the dof vector. Every metric named `L2` below is this
+  norm, not the finite-element $L^2$ norm.
+- **Weighted** $\sqrt{e^\top K e}$: pass a matrix `K`. With the stiffness matrix it is the energy
+  norm. With the mass matrix it is the function $L^2$ norm.
+- **Relative**: any norm divided by the same norm of the full solution. This is the number to quote,
+  because it does not depend on units.
+
+The [Glossary](../appendix/glossary.qmd#error-norms) compares all the norms in one table.
+
+## Error metrics on test data
+
+This section lists the metrics you get when you have the full solution.
+
+`compute_rom_error_metrics_flat(u, u_rom, K=None)` compares full and reduced solutions, each of
+shape `(n_samples, ...)`. With errors $e_i = u_i - u_{r,i}$, it returns a dictionary with, among
+others:
+
+| Key | Definition |
+|---|---|
+| `L2_error` | $\sqrt{\tfrac1n \sum_i \lVert e_i\rVert^2}$ |
+| `relative_L2_error` | $\lVert E\rVert_F / \lVert U\rVert_F$ over all samples |
+| `time_avg_rel_L2_error` | mean over samples of $\lVert e_i\rVert / \lVert u_i\rVert$ |
+| `relative_L2_error_time` | the per-sample relative errors |
+| `Linf_error`, `relative_Linf_error`, `RMSE`, `MAE` | entry-wise norms |
+| `R2`, `explained_variance` | statistical fit |
+| `quantiles` | median, signed median (bias) and 95th percentile of $\lvert e\rvert$ |
+| `energy_norm_error`, `relative_energy_norm_error` | with `K`: $\sqrt{\sum_i e_i^\top K e_i / n}$ and $\sqrt{\sum e^\top K e / \sum u^\top K u}$ |
+
+- Values are **fractions**, not percent. The `Problem` drivers and `workflow.selection` report
+  percent.
+- Ratios that are undefined become `NaN`, with the reason in `metrics["undefined"]`.
+- `generate_rom_error_report(metrics, name=...)` prints the standard report shown in
+  [Your first ROM](../get-started/first-rom.qmd#check-it-on-held-out-parameters).
+
+For trajectories, use the function of the **same name** in `rom_error_est_t`:
+`compute_rom_error_metrics_flat(u, u_rom, K=None, *, snapshot_axis=0, time_axis=None, space_axis=-1, eps=1e-30)` (`eps` is unused).
+Per-sample-and-time arrays have shape `(n_snapshots, n_time)`, and `K` must be
+`(n_space, n_space)`. Import from the right module.
+
+## Residual indicator (linear problems)
+
+This section shows you how to estimate the error of a linear ROM without the full solution.
+
+For a linear problem $K(\mu) u = f(\mu)$, `ResidualIndicator(operator, rhs, free_dofs=None, alpha=None)`
+computes the residual of the ROM solution,
+
+$$
+r(\mu) = f(\mu) - K(\mu)\, u_r(\mu).
+$$
+
+You can compute it without the full solution, and $\lVert u - u_r\rVert \le \lVert r\rVert / \alpha(\mu)$,
+where $\alpha(\mu)$ is the smallest singular value of $K(\mu)$, the
+[stability constant](../appendix/glossary.qmd#stability-constant). The reason: the error solves
+$K(u - u_r) = r$. So a small residual means a small error, unless $K$ is close to singular.
+
+::: {.callout-warning}
+With `free_dofs`, the indicator uses only the free rows and columns. It assumes the ROM and the full
+model have the same Dirichlet values. If they differ (for example a lifted ROM that misses a
+prescribed value, see [Galerkin projection](galerkin.qmd#dirichlet-conditions-and-the-liftedgalerkinrom-mixin)),
+the bound can be zero while the error is not. Check the boundary values first.
+:::
+
+Call the indicator with `(mu, u_rom)`, where `u_rom` is a full field. It returns:
+
+- `residual`;
+- `rel_residual` $=\lVert r\rVert/\lVert f\rVert$;
+- when `alpha` is given and $\alpha(\mu)$ is finite and positive, `bound` $=\lVert r\rVert/\alpha$ and
+  `rel_bound_pct` $=100\,$`bound`$/(\lVert u_r\rVert -$ `bound`$)$.
+- when `alpha` is missing: only `residual` and `rel_residual`.
+- when $\alpha(\mu)$ cannot be computed or is not finite and positive: no `bound` and no
+  `rel_bound_pct`, and `bound_undefined` gives the reason.
+- when $\lVert u_r\rVert \le$ `bound`: `rel_bound_pct` is `inf` and `bound_undefined` says the bound
+  gives no positive lower limit for the solution norm.
+
+It assembles the full operator for each query, so it costs $O(N)$.
+
+`stability_constant(K, free_dofs=None, *, symmetric=None)` computes $\alpha$ numerically. It uses a
+dense SVD for $n \le 64$, shift-invert `eigsh` for symmetric matrices, and a sparse LU with `eigsh`
+on $(K^\top K)^{-1}$ otherwise.
+
+::: {.callout-important}
+`stability_constant` is a numerical estimate, not a certified lower bound. scikit-rom has no
+successive constraint method, the standard way to certify $\alpha$. So `bound` is an **estimate**,
+not a guarantee. Computing it can cost more than
+a full solve.
+:::
+
+Nonlinear and time-dependent residual indicators are used inside
+[residual-based greedy sampling](greedy.qmd).
+
+## Other online checks
+
+This section lists the other tools you can use at query time.
+
+- `hierarchical_indicator(u_fine, u_coarse)` returns $100\lVert u_f - u_c\rVert/\lVert u_f\rVert$.
+  This is the difference between a larger and a smaller ROM, and estimates the smaller one's error.
+- `ParameterDomain(param_range, train_params=None)` normalises the parameter box to $[0,1]^d$.
+  `check(mu)` warns when a query is outside the box or far from the nearest training point (more
+  than twice the typical spacing).
+- `RomQuery(master, V, train_ref, ...)` wraps a problem for interactive use. It offers
+  `rom_solve(mu)`, `rom_batch(params)`, `fom_solve(mu)` and `verify(mu)`. `verify` runs both
+  models and returns the relative error in percent, timings and the speed-up. Setup time is
+  reported separately (on the first call after a basis change), so `speedup` is the repeat-query
+  cost. If you pass `rom_result=`, the ROM is not run and the timed full solve includes its setup.
+
+## Further reading
+
+This section points you to sources for error norms and estimators.
+
+- [Brenner and Scott 2008](../appendix/references.qmd#brenner2008): the $L^2$, $H^1$ and energy norms of finite-element functions.
+- [Hesthaven et al. 2016](../appendix/references.qmd#hesthaven2016) and [Quarteroni et al. 2016](../appendix/references.qmd#quarteroni2016): residual-based error bounds and stability constants.

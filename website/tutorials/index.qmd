@@ -1,0 +1,16 @@
+---
+title: "Tutorials"
+description: "Worked examples, one per problem in examples/."
+listing:
+  contents: "*.qmd"
+  type: table
+  fields: [title, categories, description]
+  sort: false
+  categories: true
+---
+
+This page lists one worked example per problem folder in `examples/`.
+
+Each tutorial takes you from the [full-order model](../appendix/glossary.qmd#fom) to a validated
+[reduced-order model](../appendix/glossary.qmd#rom). Each page also links to its source folder, so
+you can run the example yourself.

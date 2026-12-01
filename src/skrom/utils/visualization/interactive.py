@@ -1,318 +1,61 @@
-"""Interactive visualization helpers for cached ROM results.
+"""Interactive and animated visualization for cached ROM results.
 
 TL;DR
 -----
-Compare precomputed FOM, ROM, and hyper-ROM fields in notebooks without
-calling any solver or regenerating high-fidelity data.
-
-This module supports four common visualization cases:
-
-* 1D scalar fields as line plots;
-* 2D scalar FEM fields as triangular color plots;
-* 3D scalar FEM fields as colored nodal scatter plots;
-* 2D/3D vector displacement fields as deformed wireframes.
-
-The widget helpers are intentionally lightweight.  They depend only on
-Matplotlib and ipywidgets; if ipywidgets is unavailable, the same functions
-fall back to static Matplotlib figures.
+Compare cached FOM, ROM, and hyper-ROM fields in a responsive Plotly viewer,
+animate parameter sweeps, and inspect POD modes without invoking a solver.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from functools import lru_cache
+from html import escape
 from itertools import combinations
 from pathlib import Path
-import base64
 import re
 import warnings
 
-from matplotlib import font_manager
 import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
 from matplotlib.collections import LineCollection
 from matplotlib.tri import Triangulation
 import numpy as np
-from matplotlib.ticker import MaxNLocator
-
-try:  # only needed for 3D wireframe plots
-    from mpl_toolkits.mplot3d.art3d import Line3DCollection
-except Exception:  # pragma: no cover
-    Line3DCollection = None
 
 
 _REFERENCE_NAMES = ("FOM", "HF", "FULL", "REFERENCE")
-
-# Matplotlib plot colors are intentionally left unchanged.  The theme system
-# below affects only the notebook widget panels and the selected font.
+_COLORS = (
+    "#0072B2",
+    "#D55E00",
+    "#009E73",
+    "#CC79A7",
+    "#E69F00",
+    "#56B4E9",
+)
 _REFERENCE_COLOR = "#202124"
-_MODEL_COLOR = "#D55E00"
-_MODEL_COLOR_ALT = "#3367D6"
+_MESH_COLOR = "#C7CCD4"
 _ERROR_COLOR = "#B2182B"
-_MESH_COLOR = "#AAB2C0"
-
-_INTERACTIVE_THEME = "pubassist"
-_PREFERRED_FONT = None
-
-_PANEL_THEMES = {
-    "pubassist": {
-        "panel": "#FFFDF7",
-        "panel_alt": "#F3EEE2",
-        "border": "#C9BA98",
-        "text": "#4A3D35",
-        "muted": "#7C7165",
-        "heading": "#15100D",
-        "accent": "#81283B",
-        "accent_dark": "#5C1A29",
-    },
-    "minimal": {
-        "panel": "#FFFFFF",
-        "panel_alt": "#F7F8FA",
-        "border": "#D8DEE8",
-        "text": "#2F3742",
-        "muted": "#667085",
-        "heading": "#111827",
-        "accent": "#4B5563",
-        "accent_dark": "#1F2937",
-    },
-}
+_FONT_FAMILY = (
+    "Lora, Latin Modern Roman, Latin Modern, STIXGeneral, "
+    "Times New Roman, serif"
+)
 
 
-def _panel_theme():
-    return _PANEL_THEMES.get(_INTERACTIVE_THEME, _PANEL_THEMES["minimal"])
+def _json_values(values):
+    """Return plain Python values safe for Plotly widget synchronization."""
+    return np.asarray(values).tolist()
 
 
-def interactive_themes():
-    """Return available notebook panel themes."""
-    return tuple(_PANEL_THEMES)
-
-
-def _default_font_dirs():
-    candidates = []
-    try:
-        here = Path(__file__).resolve().parent
-        candidates.extend(
-            (
-                here / "assets" / "fonts",
-                here.parent / "assets" / "fonts",
-                here.parent.parent / "assets" / "fonts",
-            )
-        )
-    except Exception:
-        pass
-    try:
-        candidates.append(Path.cwd() / "fonts")
-    except Exception:
-        pass
-    try:
-        candidates.append(Path.home() / ".local" / "share" / "fonts" / "skrom_fonts")
-    except Exception:
-        pass
-
-    result = []
-    seen = set()
-    for candidate in candidates:
-        try:
-            path = Path(candidate).expanduser().resolve()
-        except Exception:
-            continue
-        if path in seen or not path.exists():
-            continue
-        seen.add(path)
-        result.append(path)
-    return tuple(result)
-
-
-def register_interactive_fonts(*font_dirs):
-    """Register local/package fonts with Matplotlib for this Python session."""
-    search_dirs = tuple(Path(path) for path in font_dirs) if font_dirs else _default_font_dirs()
-    registered = []
-    for font_dir in search_dirs:
-        if not font_dir.exists():
-            continue
-        for pattern in ("*.ttf", "*.otf", "*.ttc"):
-            for font_file in font_dir.rglob(pattern):
-                try:
-                    font_manager.fontManager.addfont(str(font_file))
-                    registered.append(str(font_file))
-                except Exception as exc:
-                    warnings.warn(f"Could not register font {font_file}: {exc}", stacklevel=2)
-    return tuple(registered)
-
-
-def _available_font_names():
-    return {item.name for item in font_manager.fontManager.ttflist}
-
-
-def _select_font(preferred=None):
-    candidates = tuple(
-        font
-        for font in (
-            preferred,
-            _PREFERRED_FONT,
-            "Lora",
-            "Latin Modern Roman",
-            "Latin Modern",
-            "Roboto Slab",
-            "Roboto",
-            "Georgia",
-            "STIXGeneral",
-            "DejaVu Serif",
-        )
-        if font
+def _log_error_values(reference, approximation):
+    """Keep round-off-level errors legible on a logarithmic axis."""
+    reference = np.asarray(reference, dtype=float)
+    approximation = np.asarray(approximation, dtype=float)
+    scale = max(
+        1.0,
+        float(np.max(np.abs(reference))),
+        float(np.max(np.abs(approximation))),
     )
-    available = _available_font_names()
-    return next((font for font in candidates if font in available), "DejaVu Serif")
-
-
-def _set_font_globals(preferred=None):
-    global _FONT_FAMILY, _CSS_FONT_FAMILY
-    _FONT_FAMILY = _select_font(preferred)
-    _CSS_FONT_FAMILY = (
-        f"'{_FONT_FAMILY}', Lora, 'Latin Modern Roman', 'Latin Modern', "
-        "Georgia, 'DejaVu Serif', serif"
-    )
-
-
-def _apply_font_rcparams():
-    # Deliberately change fonts only. Plot colors, backgrounds, colormaps, and
-    # other Matplotlib styling are controlled by the user's own style file.
-    plt.rcParams.update(
-        {
-            "font.family": _FONT_FAMILY,
-            "font.serif": [
-                _FONT_FAMILY,
-                "Lora",
-                "Latin Modern Roman",
-                "Latin Modern",
-                "Georgia",
-                "DejaVu Serif",
-            ],
-            "mathtext.fontset": "cm",
-        }
-    )
-
-
-def set_interactive_theme(name="pubassist", *, font=None):
-    """Set the notebook panel theme. Matplotlib plot colors are not changed."""
-    global _INTERACTIVE_THEME, _PREFERRED_FONT
-    normalized = str(name).strip().lower()
-    if normalized not in _PANEL_THEMES:
-        raise ValueError(
-            f"Unknown theme {name!r}. Available themes: {interactive_themes()}"
-        )
-    _INTERACTIVE_THEME = normalized
-    if font is not None:
-        _PREFERRED_FONT = str(font)
-    register_interactive_fonts()
-    _set_font_globals(font)
-    _apply_font_rcparams()
-    return _panel_theme().copy()
-
-
-def set_interactive_font(font="Roboto"):
-    """Set the preferred font used by widget panels and Matplotlib text."""
-    global _PREFERRED_FONT
-    _PREFERRED_FONT = None if font is None else str(font)
-    register_interactive_fonts()
-    _set_font_globals(_PREFERRED_FONT)
-    _apply_font_rcparams()
-    return _FONT_FAMILY
-
-
-def interactive_font_status():
-    """Return selected and available interactive fonts for debugging."""
-    return {
-        "selected_font": _FONT_FAMILY,
-        "preferred_font": _PREFERRED_FONT,
-        "available_matches": sorted(
-            name
-            for name in _available_font_names()
-            if any(key in name for key in ("Lora", "Latin Modern", "Roboto"))
-        ),
-        "searched_font_dirs": tuple(str(path) for path in _default_font_dirs()),
-    }
-
-
-@lru_cache(maxsize=8)
-def _font_face_css(font_family):
-    try:
-        path = Path(font_manager.findfont(font_family, fallback_to_default=False))
-    except Exception:
-        return ""
-    if not path.exists():
-        return ""
-    suffix = path.suffix.lower()
-    if suffix == ".ttf":
-        mime = "font/ttf"
-        fmt = "truetype"
-    elif suffix == ".otf":
-        mime = "font/otf"
-        fmt = "opentype"
-    else:
-        return ""
-    try:
-        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
-    except Exception:
-        return ""
-    return (
-        "@font-face {"
-        f"font-family: '{font_family}';"
-        f"src: url(data:{mime};base64,{encoded}) format('{fmt}');"
-        "font-weight: 400 800; font-style: normal; font-display: swap;"
-        "}"
-    )
-
-
-def _widget_css():
-    theme = _panel_theme()
-    return f"""
-    <style>
-      {_font_face_css(_FONT_FAMILY)}
-      .skrom-panel, .skrom-panel * {{
-        font-family: {_CSS_FONT_FAMILY} !important;
-      }}
-      .skrom-panel {{
-        border: 1px solid {theme['border']};
-        border-left: 5px solid {theme['accent']};
-        background: {theme['panel_alt']};
-        padding: 12px 16px;
-        margin: 4px 0 12px 0;
-      }}
-      .skrom-panel-title {{
-        font-weight: 700;
-        font-size: 18px;
-        color: {theme['heading']};
-        letter-spacing: 0.1px;
-      }}
-      .skrom-panel-subtitle {{
-        font-size: 13px;
-        color: {theme['muted']};
-        margin-top: 4px;
-        line-height: 1.45;
-      }}
-      .skrom-badge {{
-        display: inline-block;
-        padding: 6px 10px;
-        border: 1px solid {theme['border']};
-        border-radius: 8px;
-        background: {theme['panel']};
-        color: {theme['text']};
-        margin-right: 6px;
-        margin-bottom: 6px;
-        font-family: {_CSS_FONT_FAMILY} !important;
-      }}
-    </style>
-    """
-
-
-register_interactive_fonts()
-_set_font_globals()
-_apply_font_rcparams()
-
-
-# ---------------------------------------------------------------------------
-# Basic validation and formatting
-# ---------------------------------------------------------------------------
+    floor = np.finfo(float).eps * scale
+    return np.maximum(np.abs(approximation - reference), floor)
 
 
 def _model_fields(fields) -> dict[str, np.ndarray]:
@@ -325,23 +68,16 @@ def _model_fields(fields) -> dict[str, np.ndarray]:
         models = {"Field": np.asarray(fields, dtype=float)}
     if not models:
         raise ValueError("fields must contain at least one model.")
-
-    sample_counts = set()
-    trailing_shapes = set()
-    for name, values in models.items():
-        if values.ndim < 2:
-            raise ValueError(
-                f"{name!r} must have a leading sample axis and a field axis."
-            )
-        if not np.all(np.isfinite(values)):
-            raise ValueError(f"{name!r} contains non-finite values.")
-        sample_counts.add(values.shape[0])
-        trailing_shapes.add(values.shape[1:])
-
+    if any(values.ndim < 2 for values in models.values()):
+        raise ValueError(
+            "Each field array must have a leading sample axis and at least "
+            "one field axis."
+        )
+    sample_counts = {values.shape[0] for values in models.values()}
     if len(sample_counts) != 1:
-        raise ValueError("All field arrays must have the same sample count.")
-    if len(trailing_shapes) != 1:
-        raise ValueError("All field arrays must have matching field shapes.")
+        raise ValueError("All field arrays must contain the same sample count.")
+    if not all(np.all(np.isfinite(values)) for values in models.values()):
+        raise ValueError("fields must contain only finite values.")
     return models
 
 
@@ -355,47 +91,161 @@ def _parameter_array(parameters, sample_count: int) -> np.ndarray:
             f"expected {sample_count} samples, got {values.shape}."
         )
     if not np.all(np.isfinite(values)):
-        raise ValueError("parameters contains non-finite values.")
+        raise ValueError("parameters must contain only finite values.")
     return values
-
-
-def _plain_label(label) -> str:
-    text = str(label).replace("$", "")
-    replacements = {
-        r"\alpha": "alpha",
-        r"\beta": "beta",
-        r"\gamma": "gamma",
-        r"\delta": "delta",
-        r"\epsilon": "epsilon",
-        r"\eta": "eta",
-        r"\kappa": "kappa",
-        r"\lambda": "lambda",
-        r"\mu": "mu",
-        r"\nu": "nu",
-        r"\theta": "theta",
-        r"\rho": "rho",
-        r"\sigma": "sigma",
-        r"\phi": "phi",
-        r"\omega": "omega",
-    }
-    for source, target in replacements.items():
-        text = text.replace(source, target)
-    text = re.sub(r"_\{([^{}]+)\}", r"_\1", text)
-    text = re.sub(r"\^\{([^{}]+)\}", r"^\1", text)
-    text = text.replace("{", "").replace("}", "")
-    return re.sub(r"\s+", " ", text).strip()
 
 
 def _parameter_labels(labels, parameter_count: int) -> tuple[str, ...]:
     if labels is None:
-        return tuple(f"mu_{index + 1}" for index in range(parameter_count))
-    result = tuple(_plain_label(label) for label in labels)
+        return tuple(
+            rf"$\mu_{index + 1}$" for index in range(parameter_count)
+        )
+    result = tuple(str(label) for label in labels)
     if len(result) != parameter_count:
-        raise ValueError("parameter_labels must match the parameter count.")
+        raise ValueError(
+            "parameter_labels must contain one label per parameter."
+        )
     return result
 
 
-def _reference_and_models(models):
+def _widget_parameter_label(label: str, index: int) -> str:
+    """Convert simple LaTeX notation to widget-safe Unicode text."""
+    greek = {
+        r"\alpha": "α",
+        r"\beta": "β",
+        r"\gamma": "γ",
+        r"\delta": "δ",
+        r"\epsilon": "ε",
+        r"\eta": "η",
+        r"\theta": "θ",
+        r"\kappa": "κ",
+        r"\lambda": "λ",
+        r"\mu": "μ",
+        r"\nu": "ν",
+        r"\rho": "ρ",
+        r"\sigma": "σ",
+        r"\tau": "τ",
+        r"\phi": "φ",
+        r"\omega": "ω",
+        r"\Gamma": "Γ",
+        r"\Delta": "Δ",
+        r"\Lambda": "Λ",
+        r"\Sigma": "Σ",
+        r"\Phi": "Φ",
+        r"\Omega": "Ω",
+    }
+    subscript = str.maketrans("0123456789+-=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎")
+    superscript = str.maketrans("0123456789+-=()", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾")
+    result = str(label).replace("$", "")
+    for command, symbol in greek.items():
+        result = result.replace(command, symbol)
+    result = re.sub(
+        r"_\{([^{}]+)\}|_([A-Za-z0-9+\-=()])",
+        lambda match: (match.group(1) or match.group(2)).translate(subscript),
+        result,
+    )
+    result = re.sub(
+        r"\^\{([^{}]+)\}|\^([A-Za-z0-9+\-=()])",
+        lambda match: (match.group(1) or match.group(2)).translate(superscript),
+        result,
+    )
+    result = re.sub(r"\\(?:mathrm|text|operatorname)\{([^{}]+)\}", r"\1", result)
+    result = result.replace(r"\,", " ").replace(r"\ ", " ")
+    result = result.replace("{", "").replace("}", "")
+    return re.sub(r"\s+", " ", result).strip()
+
+
+def _varying_parameter_indices(parameters: np.ndarray) -> np.ndarray:
+    """Return the parameter columns that vary across cached samples."""
+    if parameters.shape[0] < 2:
+        return np.arange(parameters.shape[1], dtype=int)
+    indices = np.flatnonzero(
+        np.any(
+            ~np.isclose(
+                parameters,
+                parameters[0],
+                rtol=1.0e-10,
+                atol=1.0e-12,
+            ),
+            axis=0,
+        )
+    )
+    return (
+        indices
+        if indices.size
+        else np.arange(parameters.shape[1], dtype=int)
+    )
+
+
+def _sample_order(parameters: np.ndarray, parameter_index: int) -> np.ndarray:
+    if not 0 <= parameter_index < parameters.shape[1]:
+        raise ValueError(
+            f"parameter_index must be in [0, {parameters.shape[1] - 1}]."
+        )
+    return np.argsort(parameters[:, parameter_index], kind="stable")
+
+
+def _time_count(models: Mapping[str, np.ndarray], time_values) -> int | None:
+    if time_values is None:
+        return None
+    counts = {values.shape[1] for values in models.values()}
+    if len(counts) != 1:
+        raise ValueError(
+            "Transient field arrays must share the same time-axis length."
+        )
+    count = counts.pop()
+    times = np.asarray(time_values, dtype=float).reshape(-1)
+    if times.size != count:
+        raise ValueError(
+            f"time_values contains {times.size} entries; expected {count}."
+        )
+    return count
+
+
+def _field_at(
+    values: np.ndarray,
+    sample_index: int,
+    time_index: int | None,
+) -> np.ndarray:
+    field = values[sample_index]
+    if time_index is not None:
+        field = field[time_index]
+    return np.asarray(field, dtype=float).reshape(-1)
+
+
+def _basis_dimension(basis) -> int | None:
+    if basis is None:
+        return None
+    return int(np.asarray(basis.mesh.p).shape[0])
+
+
+def _is_vector_basis(basis) -> bool:
+    if basis is None or not hasattr(basis, "nodal_dofs"):
+        return False
+    nodal_dofs = np.asarray(basis.nodal_dofs)
+    return nodal_dofs.ndim == 2 and nodal_dofs.shape[0] > 1
+
+
+def _render_kind(kind: str, field: np.ndarray, basis, coordinates) -> str:
+    normalized = str(kind).strip().lower()
+    if normalized not in {"auto", "line", "scalar", "displacement"}:
+        raise ValueError(
+            'kind must be "auto", "line", "scalar", or "displacement".'
+        )
+    if normalized != "auto":
+        return normalized
+    if coordinates is not None:
+        return "line"
+    if basis is not None and _is_vector_basis(basis):
+        return "displacement"
+    if basis is not None and field.size == basis.N:
+        if _basis_dimension(basis) == 1:
+            return "line"
+        return "scalar"
+    return "line"
+
+
+def _reference_and_approximations(models):
     names = list(models)
     reference = next(
         (
@@ -410,6 +260,153 @@ def _reference_and_models(models):
     return reference, approximations
 
 
+def _line_data(field: np.ndarray, basis, coordinates):
+    if coordinates is not None:
+        x = np.asarray(coordinates, dtype=float).reshape(-1)
+        values = field
+    elif basis is not None:
+        x = np.asarray(basis.mesh.p[0], dtype=float).reshape(-1)
+        nodal_dofs = np.asarray(basis.nodal_dofs)
+        if (
+            field.size == basis.N
+            and nodal_dofs.ndim == 2
+            and nodal_dofs.shape[0] == 1
+        ):
+            values = field[nodal_dofs[0]]
+        else:
+            values = field
+    else:
+        x = np.arange(field.size, dtype=float)
+        values = field
+    if x.size != values.size:
+        raise ValueError(
+            f"coordinates contains {x.size} points but the field has "
+            f"{values.size} values."
+        )
+    order = np.argsort(x, kind="stable")
+    if order.size > 5000:
+        order = order[np.linspace(0, order.size - 1, 5000, dtype=np.intp)]
+    return x[order], np.asarray(values)[order]
+
+
+def _nodal_scalar(field, basis):
+    values = np.asarray(field, dtype=float).reshape(-1)
+    nodal_dofs = np.asarray(basis.nodal_dofs)
+    node_count = np.asarray(basis.mesh.p).shape[1]
+    if values.size == node_count:
+        return values
+    if (
+        values.size == basis.N
+        and nodal_dofs.ndim == 2
+        and nodal_dofs.shape[0] == 1
+    ):
+        return values[nodal_dofs[0]]
+    raise ValueError(
+        f"Scalar field has {values.size} values; expected {node_count} "
+        f"nodal values or {basis.N} basis values."
+    )
+
+
+def _nodal_displacement(field, basis):
+    values = np.asarray(field, dtype=float).reshape(-1)
+    nodal_dofs = np.asarray(basis.nodal_dofs)
+    dimension = _basis_dimension(basis)
+    if values.size != basis.N:
+        raise ValueError(
+            f"Displacement field has {values.size} values; expected {basis.N}."
+        )
+    if nodal_dofs.shape[0] < dimension:
+        raise ValueError(
+            "The vector basis does not provide one nodal component per "
+            "mesh dimension."
+        )
+    return values[nodal_dofs[:dimension]]
+
+
+def _triangles(mesh):
+    connectivity = np.asarray(mesh.t, dtype=np.intp)
+    if connectivity.shape[0] == 3:
+        return connectivity.T
+    if connectivity.shape[0] == 4 and np.asarray(mesh.p).shape[0] == 2:
+        first = connectivity[[0, 1, 2]].T
+        second = connectivity[[0, 2, 3]].T
+        return np.vstack((first, second))
+    raise ValueError("Scalar plotting currently requires a 2D triangle mesh.")
+
+
+def _mesh_edges(mesh):
+    points = np.asarray(mesh.p)
+    dimension = points.shape[0]
+    if dimension == 1:
+        connectivity = np.asarray(mesh.t, dtype=np.intp)
+        edges = connectivity[:2].T
+    elif (
+        dimension == 3
+        and hasattr(mesh, "edges")
+        and hasattr(mesh, "boundary_edges")
+    ):
+        boundary_edge_indices = np.asarray(
+            mesh.boundary_edges(), dtype=np.intp
+        )
+        edges = np.asarray(mesh.edges, dtype=np.intp)[
+            :, boundary_edge_indices
+        ].T
+    elif dimension == 2 and hasattr(mesh, "facets"):
+        edges = np.asarray(mesh.facets, dtype=np.intp).T
+    elif dimension == 3 and hasattr(mesh, "facets"):
+        facets = np.asarray(mesh.facets, dtype=np.intp)
+        if hasattr(mesh, "boundary_facets"):
+            facets = facets[:, np.asarray(mesh.boundary_facets())]
+        collected = set()
+        for face in facets.T:
+            for left, right in combinations(np.asarray(face).tolist(), 2):
+                collected.add(tuple(sorted((int(left), int(right)))))
+        edges = np.asarray(sorted(collected), dtype=np.intp)
+    else:
+        connectivity = np.asarray(mesh.t, dtype=np.intp)
+        collected = {
+            tuple(sorted((int(left), int(right))))
+            for element in connectivity.T
+            for left, right in combinations(element.tolist(), 2)
+        }
+        edges = np.asarray(sorted(collected), dtype=np.intp)
+    if edges.ndim != 2 or edges.shape[1] != 2:
+        raise ValueError("Could not extract mesh edges for visualization.")
+    return edges
+
+
+def _line_segments(points, edges):
+    return np.asarray(points).T[np.asarray(edges, dtype=np.intp)]
+
+
+def _plotly_wire_coordinates(points, edges):
+    points = np.asarray(points, dtype=float)
+    edge_points = points[:, np.asarray(edges, dtype=np.intp)]
+    result = []
+    for dimension in range(points.shape[0]):
+        coordinate = []
+        for start, end in edge_points[dimension]:
+            coordinate.extend((float(start), float(end), None))
+        result.append(coordinate)
+    return result
+
+
+def _global_scalar_limits(models, basis):
+    minimum = np.inf
+    maximum = -np.inf
+    for values in models.values():
+        flattened = np.asarray(values, dtype=float).reshape(-1, values.shape[-1])
+        for field in flattened:
+            nodal = _nodal_scalar(field, basis)
+            minimum = min(minimum, float(nodal.min()))
+            maximum = max(maximum, float(nodal.max()))
+    if minimum == maximum:
+        padding = max(abs(minimum), 1.0) * 1e-9
+        minimum -= padding
+        maximum += padding
+    return minimum, maximum
+
+
 def _metric_value(metrics, model, sample_index):
     if metrics is None or model not in metrics:
         return None
@@ -419,596 +416,306 @@ def _metric_value(metrics, model, sample_index):
     return float(values[sample_index])
 
 
-def _field_at(values: np.ndarray, sample_index: int, time_index=None):
-    field = np.asarray(values[sample_index], dtype=float)
-    if time_index is not None:
-        field = field[int(time_index)]
-    return field.reshape(-1)
-
-
-def _parameter_text(parameters, labels, sample_index):
+def _parameter_text(parameters, labels, sample_index, time_values, time_index):
     entries = [
-        f"{label}: {value:.6g}"
+        f"{label} = {value:.5g}"
         for label, value in zip(labels, parameters[sample_index])
     ]
-    return " | ".join(entries)
+    if time_values is not None:
+        entries.append(
+            f"time = {np.asarray(time_values).reshape(-1)[time_index]:.5g}"
+        )
+    return "   |   ".join(entries)
 
 
 def _model_title(model, relative_errors, speedups, sample_index):
-    parts = [model]
+    details = []
     error = _metric_value(relative_errors, model, sample_index)
     speedup = _metric_value(speedups, model, sample_index)
     if error is not None:
-        parts.append(f"error {error:.3g}%")
+        details.append(f"error {error:.3g}%")
     if speedup is not None:
-        parts.append(f"speed-up {speedup:.3g}x")
-    return " | ".join(parts)
+        details.append(f"speed-up {speedup:.3g}x")
+    return model if not details else f"{model} ({', '.join(details)})"
 
 
-# def _style_axes(ax, *, hide_top_right=True):
-#     ax.grid(False)
-#     if hide_top_right:
-#         try:
-#             ax.spines["top"].set_visible(False)
-#             ax.spines["right"].set_visible(False)
-#         except Exception:
-#             pass
-
-def _style_axes(ax, *, hide_top_right=True, max_ticks=5):
-    theme = _panel_theme()
-
-    ax.grid(False)
-
-    # Limit tick crowding without changing plot colors or plot data.
-    # Keep log-scale ticks unchanged for semilogy plots.
-    try:
-        if ax.get_xscale() == "linear":
-            ax.xaxis.set_major_locator(MaxNLocator(nbins=max_ticks))
-        if ax.get_yscale() == "linear":
-            ax.yaxis.set_major_locator(MaxNLocator(nbins=max_ticks))
-        if hasattr(ax, "zaxis"):
-            ax.zaxis.set_major_locator(MaxNLocator(nbins=max_ticks))
-    except Exception:
-        pass
-
-    # try:
-    #     ax.set_facecolor(theme["panel"])
-    # except Exception:
-    #     pass
-
-    # try:
-    # ax.spines["left"].set_color(theme["border"])
-    # ax.spines["bottom"].set_color(theme["border"])
-    # ax.spines["left"].set_linewidth(0.9)
-    # ax.spines["bottom"].set_linewidth(0.9)
-    if hide_top_right:
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-    else:
-        ax.spines["top"].set_color(theme["border"])
-        ax.spines["right"].set_color(theme["border"])
-    # except Exception:
-    #     pass
-
-    # try:
-    #     ax.tick_params(colors=theme["muted"], labelsize=9)
-    #     ax.xaxis.label.set_color(theme["text"])
-    #     ax.yaxis.label.set_color(theme["text"])
-    #     if hasattr(ax, "zaxis"):
-    #         ax.zaxis.label.set_color(theme["text"])
-    # except Exception:
-    #     pass
-
-    title = ax.get_title()
-    if title:
-        ax.set_title(
-            title,
-            fontfamily=_FONT_FAMILY,
-            fontweight="bold",
-            color=theme["heading"],
-        )
-# ---------------------------------------------------------------------------
-# FEM geometry helpers
-# ---------------------------------------------------------------------------
+def _figure_size(kind, model_count, dimension):
+    if kind == "line":
+        return (8.5, 5.2)
+    if kind == "scalar":
+        return (4.2 * model_count, 6.0 if model_count > 1 else 4.5)
+    if dimension == 3:
+        return (10.5, 6.3)
+    return (9.0, 4.8)
 
 
-def _basis_dimension(basis) -> int | None:
-    if basis is None or not hasattr(basis, "mesh"):
-        return None
-    return int(np.asarray(basis.mesh.p).shape[0])
-
-
-def _node_count(basis) -> int | None:
-    if basis is None or not hasattr(basis, "mesh"):
-        return None
-    return int(np.asarray(basis.mesh.p).shape[1])
-
-
-def _nodal_dofs(basis):
-    if basis is None or not hasattr(basis, "nodal_dofs"):
-        return None
-    return np.asarray(basis.nodal_dofs)
-
-
-def _is_vector_basis(basis) -> bool:
-    nodal_dofs = _nodal_dofs(basis)
-    return nodal_dofs is not None and nodal_dofs.ndim == 2 and nodal_dofs.shape[0] > 1
-
-
-def _is_scalar_basis(basis) -> bool:
-    if basis is None or not hasattr(basis, "mesh"):
-        return False
-    nodal_dofs = _nodal_dofs(basis)
-    if nodal_dofs is None:
-        return True
-    return nodal_dofs.ndim == 2 and nodal_dofs.shape[0] == 1
-
-
-def _coordinate_array(coordinates):
-    if coordinates is None:
-        return None
-    coords = np.asarray(coordinates, dtype=float)
-    if coords.ndim == 1:
-        return coords[np.newaxis, :]
-    if coords.ndim != 2:
-        return None
-    # prefer shape (dim, n_points); allow (n_points, dim)
-    if coords.shape[0] <= 3:
-        return coords
-    if coords.shape[1] <= 3:
-        return coords.T
-    return coords
-
-
-def _render_kind(kind: str, field: np.ndarray, basis=None, coordinates=None) -> str:
-    """Choose how a field should be displayed.
-
-    Returns one of ``line``, ``scalar2d``, ``scalar3d``, or ``displacement``.
-    """
-    normalized = str(kind).strip().lower()
-    allowed = {"auto", "line", "scalar", "scalar2d", "scalar3d", "displacement"}
-    if normalized not in allowed:
-        raise ValueError(
-            'kind must be "auto", "line", "scalar", "scalar2d", '
-            '"scalar3d", or "displacement".'
-        )
-    if normalized == "scalar":
-        dimension = _basis_dimension(basis)
-        return "scalar3d" if dimension == 3 else "scalar2d"
-    if normalized != "auto":
-        return normalized
-
-    values = np.asarray(field).reshape(-1)
-    coords = _coordinate_array(coordinates)
-    if coords is not None:
-        if coords.shape[0] == 1:
-            return "line"
-        if coords.shape[0] == 2 and coords.shape[1] == values.size:
-            return "scalar2d"
-        if coords.shape[0] == 3 and coords.shape[1] == values.size:
-            return "scalar3d"
-
-    dimension = _basis_dimension(basis)
-    if basis is not None and _is_vector_basis(basis):
-        return "displacement"
-    if basis is not None and _is_scalar_basis(basis):
-        if dimension == 1:
-            return "line"
-        if dimension == 2:
-            return "scalar2d"
-        if dimension == 3:
-            return "scalar3d"
-    return "line"
-
-
-def _line_data(field: np.ndarray, basis=None, coordinates=None, max_points=5000):
-    values = np.asarray(field, dtype=float).reshape(-1)
-    coords = _coordinate_array(coordinates)
-    if coords is not None:
-        x = coords[0].reshape(-1)
-    elif basis is not None and hasattr(basis, "mesh"):
-        points = np.asarray(basis.mesh.p, dtype=float)
-        x = points[0].reshape(-1)
-        nodal_dofs = _nodal_dofs(basis)
-        if (
-            nodal_dofs is not None
-            and values.size == getattr(basis, "N", -1)
-            and nodal_dofs.ndim == 2
-            and nodal_dofs.shape[0] == 1
-        ):
-            values = values[nodal_dofs[0]]
-    else:
-        x = np.arange(values.size, dtype=float)
-
-    if x.size != values.size:
-        raise ValueError(
-            f"field has {values.size} values but coordinates has {x.size}."
-        )
-
-    order = np.argsort(x, kind="stable")
-    if order.size > max_points:
-        keep = np.linspace(0, order.size - 1, max_points, dtype=np.intp)
-        order = order[keep]
-    return x[order], values[order]
-
-
-def _nodal_scalar(field, basis=None, coordinates=None):
-    values = np.asarray(field, dtype=float).reshape(-1)
-    coords = _coordinate_array(coordinates)
-    if coords is not None:
-        if coords.shape[1] != values.size:
-            raise ValueError(
-                f"coordinates contains {coords.shape[1]} points but field has {values.size}."
-            )
-        return values
-
-    if basis is None or not hasattr(basis, "mesh"):
-        return values
-    node_count = _node_count(basis)
-    if values.size == node_count:
-        return values
-
-    nodal_dofs = _nodal_dofs(basis)
-    if (
-        nodal_dofs is not None
-        and values.size == getattr(basis, "N", -1)
-        and nodal_dofs.ndim == 2
-        and nodal_dofs.shape[0] == 1
-    ):
-        return values[nodal_dofs[0]]
-
-    raise ValueError(
-        f"Scalar field has {values.size} values; expected {node_count} "
-        f"nodal values or {getattr(basis, 'N', 'basis.N')} basis values."
-    )
-
-
-def _nodal_displacement(field, basis):
-    values = np.asarray(field, dtype=float).reshape(-1)
-    if basis is None:
-        raise ValueError("basis is required for displacement plotting.")
-    if values.size != getattr(basis, "N", -1):
-        raise ValueError(
-            f"Displacement field has {values.size} values; expected {basis.N}."
-        )
-    nodal_dofs = _nodal_dofs(basis)
-    if nodal_dofs is None or nodal_dofs.ndim != 2:
-        raise ValueError("basis.nodal_dofs is required for displacement plotting.")
-    dimension = _basis_dimension(basis)
-    if nodal_dofs.shape[0] < dimension:
-        raise ValueError(
-            "The vector basis does not provide one nodal component per mesh dimension."
-        )
-    return values[nodal_dofs[:dimension]]
-
-
-def _triangles(mesh):
-    connectivity = np.asarray(mesh.t, dtype=np.intp)
-    points = np.asarray(mesh.p)
-    if points.shape[0] != 2:
-        raise ValueError("Triangle plotting requires a 2D mesh.")
-    if connectivity.shape[0] == 3:
-        return connectivity.T
-    if connectivity.shape[0] == 4:
-        first = connectivity[[0, 1, 2]].T
-        second = connectivity[[0, 2, 3]].T
-        return np.vstack((first, second))
-    raise ValueError("2D scalar plotting requires a triangle or quadrilateral mesh.")
-
-
-def _mesh_edges(mesh):
-    points = np.asarray(mesh.p)
-    dimension = points.shape[0]
-    if dimension == 1:
-        connectivity = np.asarray(mesh.t, dtype=np.intp)
-        return connectivity[:2].T
-    if dimension == 2 and hasattr(mesh, "facets"):
-        return np.asarray(mesh.facets, dtype=np.intp).T
-    if dimension == 3 and hasattr(mesh, "edges"):
-        if hasattr(mesh, "boundary_edges"):
-            edge_indices = np.asarray(mesh.boundary_edges(), dtype=np.intp)
-            return np.asarray(mesh.edges, dtype=np.intp)[:, edge_indices].T
-        return np.asarray(mesh.edges, dtype=np.intp).T
-    if dimension == 3 and hasattr(mesh, "facets"):
-        facets = np.asarray(mesh.facets, dtype=np.intp)
-        if hasattr(mesh, "boundary_facets"):
-            facets = facets[:, np.asarray(mesh.boundary_facets(), dtype=np.intp)]
-        collected = set()
-        for face in facets.T:
-            for left, right in combinations(np.asarray(face).tolist(), 2):
-                collected.add(tuple(sorted((int(left), int(right)))))
-        return np.asarray(sorted(collected), dtype=np.intp)
-
-    connectivity = np.asarray(mesh.t, dtype=np.intp)
-    collected = {
-        tuple(sorted((int(left), int(right))))
-        for element in connectivity.T
-        for left, right in combinations(element.tolist(), 2)
-    }
-    return np.asarray(sorted(collected), dtype=np.intp)
-
-
-def _segments(points, edges):
-    points = np.asarray(points, dtype=float)
-    return points.T[np.asarray(edges, dtype=np.intp)]
-
-
-def _scalar_color_limits(values_list, symmetric=False):
-    values = np.concatenate([np.asarray(v, dtype=float).reshape(-1) for v in values_list])
-    if symmetric:
-        limit = max(float(np.max(np.abs(values))), np.finfo(float).eps)
-        return -limit, limit
-    minimum = float(values.min())
-    maximum = float(values.max())
-    if np.isclose(minimum, maximum):
-        padding = max(abs(minimum), 1.0) * 1.0e-12
-        minimum -= padding
-        maximum += padding
-    return minimum, maximum
-
-
-def _pod_displacement_scale(mode, basis):
-    displacement = _nodal_displacement(mode, basis)
-    maximum = float(np.linalg.norm(displacement, axis=0).max())
-    if maximum <= np.finfo(float).eps:
-        return 1.0
-    spans = np.ptp(np.asarray(basis.mesh.p, dtype=float), axis=1)
-    positive = spans[spans > np.finfo(float).eps]
-    length = float(positive.min()) if positive.size else float(np.linalg.norm(spans))
-    if length <= np.finfo(float).eps:
-        length = 1.0
-    return 0.15 * length / maximum
-
-
-# ---------------------------------------------------------------------------
-# Static plotting: ROM snapshots
-# ---------------------------------------------------------------------------
-
-
-def _plot_line_snapshot(
+def _plot_line_comparison(
     fig,
-    reference_field,
-    model_field,
-    reference_name,
-    model_name,
+    models,
+    reference,
+    approximations,
     basis,
     coordinates,
-    y_floor,
+    sample_index,
+    time_index,
+    relative_errors,
+    speedups,
 ):
-    grid = fig.add_gridspec(2, 1, height_ratios=(3.0, 1.1), hspace=0.08)
-    ax = fig.add_subplot(grid[0])
-    error_ax = fig.add_subplot(grid[1], sharex=ax)
-    ax.tick_params(labelbottom=False)
+    if approximations:
+        grid = fig.add_gridspec(2, 1, height_ratios=(3.2, 1), hspace=0.08)
+        ax = fig.add_subplot(grid[0])
+        error_ax = fig.add_subplot(grid[1], sharex=ax)
+        ax.tick_params(labelbottom=False)
+    else:
+        ax = fig.add_subplot(1, 1, 1)
+        error_ax = None
 
-    x_ref, y_ref = _line_data(reference_field, basis, coordinates)
-    x_model, y_model = _line_data(model_field, basis, coordinates)
-    if x_ref.shape != x_model.shape or not np.allclose(x_ref, x_model):
-        raise ValueError("Reference and model coordinates do not align.")
-
-    ax.plot(x_ref, y_ref, color=_REFERENCE_COLOR, linewidth=2.4, label=reference_name)
-    ax.plot(x_model, y_model, color=_MODEL_COLOR, linestyle="--", linewidth=2.0, label=model_name)
+    reference_field = _field_at(
+        models[reference], sample_index, time_index
+    )
+    x, reference_values = _line_data(reference_field, basis, coordinates)
+    ax.plot(
+        x,
+        reference_values,
+        color=_REFERENCE_COLOR,
+        linewidth=2.4,
+        label=reference,
+        zorder=5,
+    )
+    for index, name in enumerate(approximations):
+        field = _field_at(models[name], sample_index, time_index)
+        model_x, values = _line_data(field, basis, coordinates)
+        color = _COLORS[index % len(_COLORS)]
+        ax.plot(
+            model_x,
+            values,
+            color=color,
+            linewidth=1.8,
+            linestyle="--",
+            label=_model_title(
+                name, relative_errors, speedups, sample_index
+            ),
+        )
+        if error_ax is not None:
+            error_ax.semilogy(
+                model_x,
+                _log_error_values(reference_values, values),
+                color=color,
+                linewidth=1.5,
+                label=name,
+            )
     ax.set_ylabel("solution")
     ax.legend(loc="best", frameon=True)
-    _style_axes(ax)
+    ax.grid(True, alpha=0.25)
+    if error_ax is not None:
+        error_ax.set(xlabel="x", ylabel=r"$|e|$")
+        error_ax.grid(True, alpha=0.25)
+    else:
+        ax.set_xlabel("x")
+    return np.asarray([axis for axis in (ax, error_ax) if axis is not None])
 
-    error = np.abs(y_model - y_ref)
-    error_ax.semilogy(x_ref, np.maximum(error, y_floor), color=_ERROR_COLOR, linewidth=1.7)
-    error_ax.set_xlabel("$x$")
-    error_ax.set_ylabel("error")
-    _style_axes(error_ax)
-    return np.asarray([ax, error_ax], dtype=object)
 
-
-def _plot_scalar2d_snapshot(
+def _plot_scalar_comparison(
     fig,
-    reference_field,
-    model_field,
-    reference_name,
-    model_name,
+    models,
+    reference,
+    approximations,
     basis,
-    coordinates,
+    sample_index,
+    time_index,
+    color_limits,
+    relative_errors,
+    speedups,
 ):
-    if coordinates is not None:
-        coords = _coordinate_array(coordinates)
-        if coords is None or coords.shape[0] < 2:
-            raise ValueError("2D scalar plotting requires 2D coordinates.")
-        x, y = coords[0], coords[1]
-        triangles = None
-    else:
-        points = np.asarray(basis.mesh.p, dtype=float)
-        x, y = points[0], points[1]
-        triangles = _triangles(basis.mesh)
-
-    ref = _nodal_scalar(reference_field, basis, coordinates)
-    mod = _nodal_scalar(model_field, basis, coordinates)
-    err = np.abs(mod - ref)
-    vmin, vmax = _scalar_color_limits([ref, mod])
-    emax = max(float(err.max()), np.finfo(float).eps)
-
-    axes = np.empty(3, dtype=object)
-    for index, (name, values, cmap, limits) in enumerate(
-        (
-            (reference_name, ref, "viridis", (vmin, vmax)),
-            (model_name, mod, "viridis", (vmin, vmax)),
-            (f"|{model_name} - {reference_name}|", err, "magma", (0.0, emax)),
+    names = [reference, *approximations]
+    columns = len(names)
+    rows = 2 if approximations else 1
+    axes = np.empty((rows, columns), dtype=object)
+    points = np.asarray(basis.mesh.p)
+    triangulation = Triangulation(
+        points[0], points[1], triangles=_triangles(basis.mesh)
+    )
+    reference_field = _nodal_scalar(
+        _field_at(models[reference], sample_index, time_index), basis
+    )
+    top_mappable = None
+    errors = []
+    for column, name in enumerate(names):
+        ax = fig.add_subplot(rows, columns, column + 1)
+        axes[0, column] = ax
+        field = _nodal_scalar(
+            _field_at(models[name], sample_index, time_index), basis
         )
-    ):
-        ax = fig.add_subplot(1, 3, index + 1)
-        axes[index] = ax
-        triangulation = None if triangles is None else Triangulation(x, y, triangles)
-        if triangulation is None:
-            im = ax.tricontourf(x, y, values, levels=40, cmap=cmap, vmin=limits[0], vmax=limits[1])
-        else:
-            im = ax.tripcolor(triangulation, values, shading="gouraud", cmap=cmap, vmin=limits[0], vmax=limits[1])
-        ax.set_title(name, fontfamily=_FONT_FAMILY, fontweight="bold")
-        ax.set_xlabel("$x$")
-        ax.set_ylabel("$y$")
-        ax.set_aspect("equal", adjustable="box")
-        _style_axes(ax)
-        label = "absolute error" if index == 2 else "solution"
-        fig.colorbar(im, ax=ax, shrink=0.82, pad=0.03, label=label)
-    return axes
+        top_mappable = ax.tripcolor(
+            triangulation,
+            field,
+            shading="gouraud",
+            cmap="viridis",
+            vmin=color_limits[0],
+            vmax=color_limits[1],
+        )
+        ax.set_title(
+            name
+            if name == reference
+            else _model_title(
+                name, relative_errors, speedups, sample_index
+            )
+        )
+        ax.set_aspect("equal")
+        ax.set(xlabel="x", ylabel="y")
+        if name != reference:
+            errors.append(_log_error_values(reference_field, field))
+
+    fig.colorbar(
+        top_mappable,
+        ax=axes[0].tolist(),
+        shrink=0.82,
+        pad=0.02,
+        label="solution",
+    )
+    if approximations:
+        log_errors = [np.log10(error) for error in errors]
+        minimum_error = min(float(error.min()) for error in log_errors)
+        maximum_error = max(float(error.max()) for error in log_errors)
+        if np.isclose(minimum_error, maximum_error):
+            minimum_error -= 0.5
+            maximum_error += 0.5
+        axes[1, 0] = fig.add_subplot(rows, columns, columns + 1)
+        axes[1, 0].axis("off")
+        error_mappable = None
+        for column, (name, log_error) in enumerate(
+            zip(approximations, log_errors), start=1
+        ):
+            ax = fig.add_subplot(rows, columns, columns + column + 1)
+            axes[1, column] = ax
+            error_mappable = ax.tripcolor(
+                triangulation,
+                log_error,
+                shading="gouraud",
+                cmap="magma",
+                vmin=minimum_error,
+                vmax=maximum_error,
+            )
+            ax.set_title(f"log10(|{name} - {reference}|)")
+            ax.set_aspect("equal")
+            ax.set(xlabel="x", ylabel="y")
+        fig.colorbar(
+            error_mappable,
+            ax=axes[1, 1:].tolist(),
+            shrink=0.82,
+            pad=0.02,
+            label="log10(absolute error)",
+        )
+    return axes.reshape(-1)
 
 
-def _plot_scalar3d_snapshot(
+def _plot_displacement_comparison(
     fig,
-    reference_field,
-    model_field,
-    reference_name,
-    model_name,
+    models,
+    reference,
+    approximations,
     basis,
-    coordinates,
-):
-    if coordinates is not None:
-        coords = _coordinate_array(coordinates)
-        if coords is None or coords.shape[0] < 3:
-            raise ValueError("3D scalar plotting requires 3D coordinates.")
-        points = coords[:3]
-    else:
-        points = np.asarray(basis.mesh.p, dtype=float)
-        if points.shape[0] != 3:
-            raise ValueError("3D scalar plotting requires a 3D mesh.")
-
-    ref = _nodal_scalar(reference_field, basis, coordinates)
-    mod = _nodal_scalar(model_field, basis, coordinates)
-    err = np.abs(mod - ref)
-    vmin, vmax = _scalar_color_limits([ref, mod])
-    emax = max(float(err.max()), np.finfo(float).eps)
-
-    axes = np.empty(3, dtype=object)
-    for index, (name, values, cmap, limits) in enumerate(
-        (
-            (reference_name, ref, "viridis", (vmin, vmax)),
-            (model_name, mod, "viridis", (vmin, vmax)),
-            (f"|{model_name} - {reference_name}|", err, "magma", (0.0, emax)),
-        )
-    ):
-        ax = fig.add_subplot(1, 3, index + 1, projection="3d")
-        axes[index] = ax
-        im = ax.scatter(
-            points[0],
-            points[1],
-            points[2],
-            c=values,
-            cmap=cmap,
-            vmin=limits[0],
-            vmax=limits[1],
-            s=8,
-            depthshade=False,
-        )
-        ax.set_title(name, fontfamily=_FONT_FAMILY, fontweight="bold")
-        ax.set_xlabel("$x$")
-        ax.set_ylabel("$y$")
-        ax.set_zlabel("$z$")
-        try:
-            ax.set_box_aspect(np.maximum(np.ptp(points, axis=1), 1e-9))
-        except Exception:
-            pass
-        label = "absolute error" if index == 2 else "solution"
-        fig.colorbar(im, ax=ax, shrink=0.70, pad=0.04, label=label)
-    return axes
-
-
-def _add_wire(ax, points, edges, *, color, linewidth, label=None, alpha=1.0):
-    points = np.asarray(points, dtype=float)
-    edges = np.asarray(edges, dtype=np.intp)
-    dimension = points.shape[0]
-    if dimension == 2:
-        collection = LineCollection(
-            _segments(points, edges),
-            colors=color,
-            linewidths=linewidth,
-            alpha=alpha,
-            label=label,
-        )
-        ax.add_collection(collection)
-    elif dimension == 3:
-        if Line3DCollection is None:
-            raise RuntimeError("Line3DCollection could not be imported.")
-        collection = Line3DCollection(
-            _segments(points, edges),
-            colors=color,
-            linewidths=linewidth,
-            alpha=alpha,
-            label=label,
-        )
-        ax.add_collection3d(collection)
-    else:
-        raise ValueError("Wireframe plotting supports only 2D and 3D meshes.")
-    return collection
-
-
-def _set_equal_limits(ax, points):
-    points = np.asarray(points, dtype=float)
-    mins = points.min(axis=1)
-    maxs = points.max(axis=1)
-    spans = np.maximum(maxs - mins, 1.0e-12)
-    centers = 0.5 * (mins + maxs)
-    radius = 0.55 * float(spans.max())
-    ax.set_xlim(centers[0] - radius, centers[0] + radius)
-    if points.shape[0] >= 2:
-        ax.set_ylim(centers[1] - radius, centers[1] + radius)
-    if points.shape[0] == 3:
-        ax.set_zlim(centers[2] - radius, centers[2] + radius)
-        try:
-            ax.set_box_aspect((1, 1, 1))
-        except Exception:
-            pass
-    elif points.shape[0] == 2:
-        ax.set_aspect("equal", adjustable="box")
-
-
-def _plot_displacement_snapshot(
-    fig,
-    reference_field,
-    model_field,
-    reference_name,
-    model_name,
-    basis,
+    sample_index,
+    time_index,
     deformation_scale,
+    relative_errors,
+    speedups,
 ):
-    points = np.asarray(basis.mesh.p, dtype=float)
+    points = np.asarray(basis.mesh.p)
     edges = _mesh_edges(basis.mesh)
     dimension = points.shape[0]
     projection = "3d" if dimension == 3 else None
+    ax = fig.add_subplot(1, 1, 1, projection=projection)
 
-    ax = fig.add_subplot(1, 2, 1, projection=projection)
-    error_ax = fig.add_subplot(1, 2, 2, projection=projection)
-
-    ref_u = _nodal_displacement(reference_field, basis)
-    mod_u = _nodal_displacement(model_field, basis)
-    scale = float(deformation_scale)
-    ref_points = points + scale * ref_u
-    mod_points = points + scale * mod_u
-    combined = np.hstack((points, ref_points, mod_points))
-
-    _add_wire(ax, points, edges, color=_MESH_COLOR, linewidth=0.7, alpha=0.6, label="undeformed")
-    _add_wire(ax, ref_points, edges, color=_REFERENCE_COLOR, linewidth=1.6, label=reference_name)
-    _add_wire(ax, mod_points, edges, color=_MODEL_COLOR, linewidth=1.2, label=model_name)
-    ax.set_title(f"{reference_name} and {model_name}", fontfamily=_FONT_FAMILY, fontweight="bold")
-    ax.set_xlabel("$x$")
-    ax.set_ylabel("$y$")
-    if dimension == 3:
-        ax.set_zlabel("$z$")
-    ax.legend(loc="best", fontsize="small")
-    _set_equal_limits(ax, combined)
-    _style_axes(ax, hide_top_right=dimension != 3)
-
-    err = np.linalg.norm(mod_u - ref_u, axis=0)
+    segments = _line_segments(points, edges)
     if dimension == 2:
-        scatter = error_ax.scatter(ref_points[0], ref_points[1], c=err, cmap="magma", s=14)
-        error_ax.set_xlabel("$x$")
-        error_ax.set_ylabel("$y$")
+        ax.add_collection(
+            LineCollection(
+                segments,
+                colors=_MESH_COLOR,
+                linewidths=0.7,
+                label="undeformed",
+            )
+        )
     else:
-        scatter = error_ax.scatter(ref_points[0], ref_points[1], ref_points[2], c=err, cmap="magma", s=12, depthshade=False)
-        error_ax.set_xlabel("$x$")
-        error_ax.set_ylabel("$y$")
-        error_ax.set_zlabel("$z$")
-    error_ax.set_title("nodal displacement error", fontfamily=_FONT_FAMILY, fontweight="bold")
-    _set_equal_limits(error_ax, combined)
-    _style_axes(error_ax, hide_top_right=dimension != 3)
-    fig.colorbar(scatter, ax=error_ax, shrink=0.75, pad=0.04, label="|u error|")
-    return np.asarray([ax, error_ax], dtype=object)
+        wire = _plotly_wire_coordinates(points, edges)
+        ax.plot(
+            wire[0],
+            wire[1],
+            wire[2],
+            color=_MESH_COLOR,
+            linewidth=0.5,
+            alpha=0.65,
+        )
+
+    names = [reference, *approximations]
+    for index, name in enumerate(names):
+        displacement = _nodal_displacement(
+            _field_at(models[name], sample_index, time_index), basis
+        )
+        deformed = points + float(deformation_scale) * displacement
+        color = (
+            _REFERENCE_COLOR
+            if name == reference
+            else _COLORS[(index - 1) % len(_COLORS)]
+        )
+        linewidth = 1.6 if name == reference else 1.1
+        label = (
+            name
+            if name == reference
+            else _model_title(
+                name, relative_errors, speedups, sample_index
+            )
+        )
+        if dimension == 2:
+            ax.add_collection(
+                LineCollection(
+                    _line_segments(deformed, edges),
+                    colors=color,
+                    linewidths=linewidth,
+                    label=label,
+                )
+            )
+        else:
+            wire = _plotly_wire_coordinates(deformed, edges)
+            ax.plot(
+                wire[0],
+                wire[1],
+                wire[2],
+                color=color,
+                linewidth=linewidth,
+                label=label,
+            )
+    combined = [points]
+    for name in names:
+        displacement = _nodal_displacement(
+            _field_at(models[name], sample_index, time_index), basis
+        )
+        combined.append(points + float(deformation_scale) * displacement)
+    combined_points = np.hstack(combined)
+    padding = 0.04 * np.maximum(np.ptp(combined_points, axis=1), 1.0)
+    ax.set_xlim(
+        combined_points[0].min() - padding[0],
+        combined_points[0].max() + padding[0],
+    )
+    if dimension > 1:
+        ax.set_ylim(
+            combined_points[1].min() - padding[1],
+            combined_points[1].max() + padding[1],
+        )
+    if dimension == 3:
+        ax.set_zlim(
+            combined_points[2].min() - padding[2],
+            combined_points[2].max() + padding[2],
+        )
+        if hasattr(ax, "set_box_aspect"):
+            ax.set_box_aspect(np.maximum(np.ptp(combined_points, axis=1), 1e-9))
+        ax.set(xlabel="x", ylabel="y", zlabel="z")
+    else:
+        ax.set_aspect("equal")
+        ax.set(xlabel="x", ylabel="y")
+    ax.legend(loc="best", fontsize="small")
+    return np.asarray([ax], dtype=object)
 
 
 def plot_rom_snapshot(
@@ -1016,494 +723,634 @@ def plot_rom_snapshot(
     fields,
     *,
     sample_index=0,
-    compare=None,
+    model_names=None,
     basis=None,
     coordinates=None,
-    parameter_labels=None,
-    relative_errors=None,
-    speedups=None,
+    time_values=None,
     time_index=None,
+    parameter_labels=None,
     kind="auto",
     deformation_scale=1.0,
-    show=True,
-    y_floor=1.0e-14,
+    relative_errors=None,
+    speedups=None,
+    color_limits=None,
+    title=None,
     figsize=None,
     fig=None,
+    show=False,
 ):
-    """Plot one cached FOM-vs-ROM snapshot and its error.
-
-    Parameters
-    ----------
-    parameters : array_like
-        Parameter samples with shape ``(n_samples, n_parameters)``.
-    fields : mapping
-        Cached fields, for example ``{"FOM": fom, "ROM": rom}``.
-    sample_index : int, optional
-        Cached sample to display.
-    compare : str, optional
-        Model name compared against the reference. If omitted, the first
-        non-reference model is used.
-    basis, coordinates : optional
-        FEM basis or explicit coordinates for plotting.
-    kind : {"auto", "line", "scalar", "scalar2d", "scalar3d", "displacement"}
-        Rendering mode. ``auto`` is usually sufficient.
-    deformation_scale : float, optional
-        Scale factor for displacement plots.
-    show : bool, optional
-        If True, call ``plt.show()``.
-
-    Returns
-    -------
-    fig, axes
-        Matplotlib figure and axes.
-    """
+    """Plot one polished comparison from cached FOM and ROM fields."""
     models = _model_fields(fields)
     sample_count = next(iter(models.values())).shape[0]
-    parameters = _parameter_array(parameters, sample_count)
-    labels = _parameter_labels(parameter_labels, parameters.shape[1])
-    reference, approximations = _reference_and_models(models)
-    if compare is None:
-        if not approximations:
-            raise ValueError("At least one non-reference model is required.")
-        compare = approximations[0]
-    if compare not in models or compare == reference:
-        raise ValueError(f"compare must be one of {approximations}.")
+    params = _parameter_array(parameters, sample_count)
+    labels = _parameter_labels(parameter_labels, params.shape[1])
+    time_count = _time_count(models, time_values)
+    sample_index = int(sample_index)
+    if not 0 <= sample_index < sample_count:
+        raise ValueError(f"sample_index must be in [0, {sample_count - 1}].")
+    if time_count is not None:
+        time_index = time_count - 1 if time_index is None else int(time_index)
+        if not 0 <= time_index < time_count:
+            raise ValueError("time_index is outside the available time range.")
+    elif time_index is not None:
+        raise ValueError("time_values is required when time_index is supplied.")
 
-    sample_index = int(np.clip(sample_index, 0, sample_count - 1))
-    reference_field = _field_at(models[reference], sample_index, time_index)
-    model_field = _field_at(models[compare], sample_index, time_index)
-    selected_kind = _render_kind(kind, reference_field, basis, coordinates)
+    selected = list(models) if model_names is None else list(model_names)
+    missing = [name for name in selected if name not in models]
+    if missing:
+        raise ValueError(f"Unknown model names: {missing}.")
+    selected_models = {name: models[name] for name in selected}
+    reference, approximations = _reference_and_approximations(selected_models)
+    first_field = _field_at(
+        selected_models[reference], sample_index, time_index
+    )
+    selected_kind = _render_kind(kind, first_field, basis, coordinates)
+    if selected_kind == "scalar" and color_limits is None:
+        color_limits = _global_scalar_limits(selected_models, basis)
 
-    title = _model_title(compare, relative_errors, speedups, sample_index)
-    if figsize is None:
-        if selected_kind == "line":
-            figsize = (8.0, 5.4)
-        elif selected_kind in {"scalar2d", "scalar3d"}:
-            figsize = (13.0, 4.4)
-        else:
-            figsize = (12.5, 5.5)
+    dimension = _basis_dimension(basis)
     if fig is None:
-        fig = plt.figure(figsize=figsize)
+        fig = plt.figure(
+            figsize=figsize
+            or _figure_size(selected_kind, len(selected_models), dimension),
+            constrained_layout=True,
+        )
     else:
         fig.clear()
+        fig.set_constrained_layout(True)
         if figsize is not None:
             fig.set_size_inches(*figsize)
-    fig.patch.set_facecolor("white")
 
     if selected_kind == "line":
-        axes = _plot_line_snapshot(
+        axes = _plot_line_comparison(
             fig,
-            reference_field,
-            model_field,
+            selected_models,
             reference,
-            compare,
+            approximations,
             basis,
             coordinates,
-            y_floor,
+            sample_index,
+            time_index,
+            relative_errors,
+            speedups,
         )
-    elif selected_kind == "scalar2d":
-        axes = _plot_scalar2d_snapshot(
+    elif selected_kind == "scalar":
+        axes = _plot_scalar_comparison(
             fig,
-            reference_field,
-            model_field,
+            selected_models,
             reference,
-            compare,
+            approximations,
             basis,
-            coordinates,
-        )
-    elif selected_kind == "scalar3d":
-        axes = _plot_scalar3d_snapshot(
-            fig,
-            reference_field,
-            model_field,
-            reference,
-            compare,
-            basis,
-            coordinates,
+            sample_index,
+            time_index,
+            color_limits,
+            relative_errors,
+            speedups,
         )
     else:
-        axes = _plot_displacement_snapshot(
+        axes = _plot_displacement_comparison(
             fig,
-            reference_field,
-            model_field,
+            selected_models,
             reference,
-            compare,
+            approximations,
             basis,
+            sample_index,
+            time_index,
             deformation_scale,
+            relative_errors,
+            speedups,
         )
 
-    fig.suptitle(
-        f"Cached ROM comparison: {title}",
-        fontfamily=_FONT_FAMILY,
-        fontsize=14,
-        fontweight="bold",
-        x=0.02,
-        y=0.985,
-        ha="left",
+    parameter_text = _parameter_text(
+        params, labels, sample_index, time_values, time_index
     )
-
-    fig.text(
-        0.02,
-        0.915,
-        _parameter_text(parameters, labels, sample_index),
-        fontfamily=_FONT_FAMILY,
-        fontsize=10,
-        color="#40506A",
-    )
-
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message=".*tight_layout.*",
-            category=UserWarning,
-        )
-        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.84))
-
+    fig.suptitle(parameter_text if title is None else str(title))
     if show:
         plt.show()
     return fig, axes
 
 
-# ---------------------------------------------------------------------------
-# POD and SVD utilities
-# ---------------------------------------------------------------------------
-
-
-def _pod_basis_array(modes):
-    values = np.asarray(modes, dtype=float)
-    if values.ndim != 2 or values.size == 0:
-        raise ValueError("modes must be a non-empty 2D array.")
-    if not np.all(np.isfinite(values)):
-        raise ValueError("modes contains non-finite values.")
-    return values
-
-
-def _pod_singular_values(singular_values):
-    if singular_values is None:
-        return None
-    values = np.asarray(singular_values, dtype=float).reshape(-1)
-    if values.size == 0:
-        return None
-    if not np.all(np.isfinite(values)) or np.any(values < 0.0):
-        raise ValueError("singular_values must contain finite non-negative values.")
-    return values
-
-
-def _relative_truncation_error(singular_values):
-    values = _pod_singular_values(singular_values)
-    if values is None:
-        raise ValueError("singular_values must be supplied.")
-    total = float(np.sum(values * values))
-    if total <= 0.0:
-        return np.zeros_like(values)
-    trailing = np.cumsum(values[::-1] ** 2)[::-1]
-    error_after_k = np.concatenate((trailing[1:], np.array([0.0])))
-    return np.sqrt(error_after_k / total)
-
-
-def _selected_mode_count(relative_error, tolerance):
-    values = np.asarray(relative_error, dtype=float).reshape(-1)
-    selected = np.flatnonzero(values <= float(tolerance))
-    return int(selected[0] + 1) if selected.size else values.size
-
-
-def _pod_stats(singular_values, mode_index):
-    values = _pod_singular_values(singular_values)
-    if values is None or mode_index >= values.size:
-        return None
-    total = float(np.sum(values * values))
-    if total <= 0.0:
-        return None
-    variance = float(values[mode_index] ** 2 / total)
-    cumulative = float(np.sum(values[: mode_index + 1] ** 2) / total)
-    ratio = float(values[mode_index] / values[0]) if values[0] > 0.0 else 0.0
-    return ratio, variance, cumulative
-
-
-def _pod_stat_text(stats):
-    if stats is None:
-        return ""
-    ratio, variance, cumulative = stats
-    return (
-        f" | singular value ratio {ratio:.3e}"
-        f" | variance {100.0 * variance:.3f}%"
-        f" | cumulative {100.0 * cumulative:.3f}%"
-    )
-
-
-def _plot_scalar2d_mode(fig, field, basis, coordinates, title):
-    if coordinates is not None:
-        coords = _coordinate_array(coordinates)
-        x, y = coords[0], coords[1]
-        triangles = None
-    else:
-        points = np.asarray(basis.mesh.p, dtype=float)
-        x, y = points[0], points[1]
-        triangles = _triangles(basis.mesh)
-    values = _nodal_scalar(field, basis, coordinates)
-    limit = max(float(np.max(np.abs(values))), np.finfo(float).eps)
-    ax = fig.add_subplot(1, 1, 1)
-    triangulation = None if triangles is None else Triangulation(x, y, triangles)
-    if triangulation is None:
-        im = ax.tricontourf(x, y, values, levels=40, cmap="coolwarm", vmin=-limit, vmax=limit)
-    else:
-        im = ax.tripcolor(triangulation, values, shading="gouraud", cmap="coolwarm", vmin=-limit, vmax=limit)
-    fig.colorbar(im, ax=ax, label="mode amplitude")
-    ax.set_xlabel("$x$")
-    ax.set_ylabel("$y$")
-    ax.set_aspect("equal", adjustable="box")
-    ax.set_title(title, fontfamily=_FONT_FAMILY, fontsize=13, fontweight="bold")
-    _style_axes(ax)
-    return ax
-
-
-def _plot_scalar3d_mode(fig, field, basis, coordinates, title):
-    if coordinates is not None:
-        coords = _coordinate_array(coordinates)
-        points = coords[:3]
-    else:
-        points = np.asarray(basis.mesh.p, dtype=float)
-    values = _nodal_scalar(field, basis, coordinates)
-    limit = max(float(np.max(np.abs(values))), np.finfo(float).eps)
-    ax = fig.add_subplot(1, 1, 1, projection="3d")
-    im = ax.scatter(points[0], points[1], points[2], c=values, cmap="coolwarm", vmin=-limit, vmax=limit, s=10, depthshade=False)
-    fig.colorbar(im, ax=ax, shrink=0.75, pad=0.04, label="mode amplitude")
-    ax.set_xlabel("$x$")
-    ax.set_ylabel("$y$")
-    ax.set_zlabel("$z$")
-    ax.set_title(title, fontfamily=_FONT_FAMILY, fontsize=13, fontweight="bold")
-    try:
-        ax.set_box_aspect(np.maximum(np.ptp(points, axis=1), 1e-9))
-    except Exception:
-        pass
-    return ax
-
-
-def _plot_displacement_mode(fig, mode, basis, title, *, mean=None, scale=1.0, add_mean=False):
-    points = np.asarray(basis.mesh.p, dtype=float)
-    edges = _mesh_edges(basis.mesh)
-    dimension = points.shape[0]
-    projection = "3d" if dimension == 3 else None
-    ax = fig.add_subplot(1, 1, 1, projection=projection)
-
-    mode_scale = _pod_displacement_scale(mode, basis) * float(scale)
-    mode_u = _nodal_displacement(mode, basis)
-    if add_mean:
-        if mean is None:
-            raise ValueError("mean is required when add_mean=True.")
-        reference_u = _nodal_displacement(mean, basis)
-    else:
-        reference_u = np.zeros_like(mode_u)
-    deformed = points + reference_u + mode_scale * mode_u
-
-    _add_wire(ax, points, edges, color=_MESH_COLOR, linewidth=0.6, alpha=0.55, label="reference")
-    _add_wire(ax, deformed, edges, color=_MODEL_COLOR, linewidth=1.4, label="mode shape")
-    ax.set_xlabel("$x$")
-    ax.set_ylabel("$y$")
-    if dimension == 3:
-        ax.set_zlabel("$z$")
-    ax.set_title(title, fontfamily=_FONT_FAMILY, fontsize=13, fontweight="bold")
-    ax.legend(loc="best", fontsize="small")
-    _set_equal_limits(ax, np.hstack((points, deformed)))
-    _style_axes(ax, hide_top_right=dimension != 3)
-    return ax
-
-
-def plot_pod_mode(
-    modes,
-    *,
-    mode_index=0,
-    coordinates=None,
-    basis=None,
-    singular_values=None,
-    mean=None,
-    scale=1.0,
-    add_mean=False,
-    kind="auto",
-    show=True,
-):
-    """Plot one POD mode.
-
-    The plotting style is selected automatically: 1D scalar modes are line
-    plots, 2D scalar modes are colored fields, 3D scalar modes are nodal
-    scatter plots, and vector-valued modes are deformed wireframes.
-    """
-    mode_basis = _pod_basis_array(modes)
-    mode_count = mode_basis.shape[1]
-    mode_index = int(np.clip(mode_index, 0, mode_count - 1))
-    mode = mode_basis[:, mode_index]
-
-    mean_array = None if mean is None else np.asarray(mean, dtype=float).reshape(-1)
-    if mean_array is not None and mean_array.size != mode.size:
-        raise ValueError("mean must contain one value per spatial DOF.")
-
-    selected_kind = _render_kind(kind, mode, basis, coordinates)
-    stats = _pod_stats(singular_values, mode_index)
-    # title = f"POD mode {mode_index + 1}{_pod_stat_text(stats)}"
-    title = ""
-
-    if selected_kind == "line":
-        if add_mean:
-            if mean_array is None:
-                raise ValueError("mean is required when add_mean=True.")
-            field = mean_array + float(scale) * mode
-            ylabel = "mean + scaled mode"
-        else:
-            field = float(scale) * mode
-            ylabel = "scaled mode"
-        x, y = _line_data(field, basis=basis, coordinates=coordinates)
-        fig, ax = plt.subplots(figsize=(0.85 * 8.0, 0.85 * 4.3))
-        fig.patch.set_facecolor("white")
-        # ax.axhline(0.0, color="#AAB2C0", linewidth=0.9, zorder=1)
-        if add_mean and mean_array is not None:
-            mean_x, mean_y = _line_data(mean_array, basis=basis, coordinates=coordinates)
-            ax.plot(mean_x, mean_y, color="#7E8798", linewidth=1.6, label="mean field", alpha=0.85)
-        ax.plot(x, y, color=_MODEL_COLOR, linewidth=2.4, label="mean + mode" if add_mean else "mode shape")
-        ax.set_xlabel("$x$")
-        ax.set_ylabel(ylabel)
-        ax.legend(loc="best", frameon=True)
-        ax.set_title(title, fontfamily=_FONT_FAMILY, fontsize=13, fontweight="bold", loc="left")
-        _style_axes(ax)
-    elif selected_kind == "scalar2d":
-        field = float(scale) * mode
-        if add_mean:
-            if mean_array is None:
-                raise ValueError("mean is required when add_mean=True.")
-            field = mean_array + field
-        fig = plt.figure(figsize=(0.7*6.5, 0.7*5.2))
-        fig.patch.set_facecolor("white")
-        ax = _plot_scalar2d_mode(fig, field, basis, coordinates, title)
-    elif selected_kind == "scalar3d":
-        field = float(scale) * mode
-        if add_mean:
-            if mean_array is None:
-                raise ValueError("mean is required when add_mean=True.")
-            field = mean_array + field
-        fig = plt.figure(figsize=(0.7*7.0, 0.7*5.8))
-        fig.patch.set_facecolor("white")
-        ax = _plot_scalar3d_mode(fig, field, basis, coordinates, title)
-    else:
-        fig = plt.figure(figsize=(0.7 * 8.0, 0.7 * 5.6))
-        fig.patch.set_facecolor("white")
-        ax = _plot_displacement_mode(
-            fig,
-            mode,
-            basis,
-            title,
-            mean=mean_array,
-            scale=scale,
-            add_mean=add_mean,
-        )
-
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message=".*tight_layout.*",
-            category=UserWarning,
-        )
-        fig.tight_layout()
-    if show:
-        plt.show()
-    return fig, ax
-
-
-def plot_svd_decay(
-    singular_values,
-    *,
-    tolerance=1.0e-4,
-    y_floor=1.0e-14,
-    show=True,
-):
-    """Plot relative truncated reconstruction error versus retained modes."""
-    values = _pod_singular_values(singular_values)
-    error = _relative_truncation_error(values)
-    modes = np.arange(1, values.size + 1)
-    selected = _selected_mode_count(error, tolerance)
-
-    fig, ax = plt.subplots(figsize=(0.87 * 7.6, 0.87 * 4.3))
-    fig.patch.set_facecolor("white")
-    ax.semilogy(
-        modes,
-        np.maximum(error, y_floor),
-        color=_MODEL_COLOR_ALT,
-        marker="o",
-        markersize=4.5,
-        linewidth=2.0,
-        label="truncated reconstruction error",
-    )
-    ax.axhline(
-        tolerance,
-        color=_ERROR_COLOR,
-        linestyle="--",
-        linewidth=1.8,
-        label=f"tolerance = {tolerance:.1e}",
-    )
-    ax.axvline(
-        selected,
-        color="#009E73",
-        linestyle="-.",
-        linewidth=1.8,
-        label=f"selected modes = {selected}",
-    )
-    ax.scatter(
-        [selected],
-        [max(error[selected - 1], y_floor)],
-        color="#009E73",
-        s=56,
-        zorder=5,
-    )
-    ax.set_xlabel("retained POD modes")
-    ax.set_ylabel("relative truncated reconstruction error")
-    ax.set_title(
-        " ",
-        fontfamily=_FONT_FAMILY,
-        fontsize=14,
-        fontweight="bold",
-        loc="left",
-    )
-    ax.legend(loc="best", frameon=True)
-    ax.set_xlim(1, max(1, values.size))
-    ax.set_ylim(y_floor, 1.0)
-    _style_axes(ax)
-    fig.subplots_adjust(top=0.88)
-    if show:
-        plt.show()
-    return fig, ax, selected
-
-
-# ---------------------------------------------------------------------------
-# Widget explorers
-# ---------------------------------------------------------------------------
-
-
 def _import_widgets():
     try:
         import ipywidgets as widgets
-        from IPython.display import HTML as DisplayHTML
-        from IPython.display import clear_output, display
-        return widgets, DisplayHTML, clear_output, display
-    except Exception:
+    except ImportError:
         return None
+    return widgets
 
 
-def _widget_header(title, subtitle, *, color=None, background=None, text=None):
-    imported = _import_widgets()
-    if imported is None:
+def _import_plotly():
+    try:
+        import anywidget  # noqa: F401
+        import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
+    except ImportError:
         return None
-    widgets, _, _, _ = imported
+    return go, make_subplots
+
+
+def _widget_header(title, subtitle):
+    widgets = _import_widgets()
     return widgets.HTML(
-        value=f"""
-        {_widget_css()}
-        <div class="skrom-panel">
-          <div class="skrom-panel-title">{title}</div>
-          <div class="skrom-panel-subtitle">{subtitle}</div>
-        </div>
-        """
+        value=(
+            "<div style='padding:12px 15px;border-left:5px solid #3366CC;"
+            "background:linear-gradient(90deg,#EEF3FF,#FBFCFF);"
+            f"border-radius:7px;font-family:{_FONT_FAMILY}'>"
+            "<div style='font-size:19px;font-weight:700;color:#17233C'>"
+            f"{title}</div>"
+            f"<div style='color:#526078;margin-top:4px'>{subtitle}</div>"
+            "</div>"
+        )
     )
 
 
-def _sample_order(parameters, parameter_index):
-    return np.argsort(parameters[:, int(parameter_index)], kind="stable")
+def _widget_summary(
+    parameters,
+    labels,
+    sample_index,
+    time_values,
+    time_index,
+    *,
+    primary_index=0,
+    varying_indices=None,
+):
+    values = np.asarray(parameters[sample_index], dtype=float).reshape(-1)
+    primary_index = int(np.clip(primary_index, 0, values.size - 1))
+    varying = (
+        np.asarray(varying_indices, dtype=int).reshape(-1)
+        if varying_indices is not None
+        else np.arange(values.size, dtype=int)
+    )
+    fixed_count = max(values.size - varying.size, 0)
+    entries = [
+        (
+            "<span style='display:inline-block;padding:5px 9px;margin:2px;"
+            "border:1px solid #DADCE0;border-radius:12px;background:white'>"
+            f"{escape(label)}: <b>{value:.5g}</b></span>"
+        )
+        for label, value in zip(labels, values)
+    ]
+    if time_values is not None:
+        time = np.asarray(time_values).reshape(-1)[time_index]
+        entries.append(
+            "<span style='display:inline-block;padding:5px 9px;margin:2px;"
+            "border:1px solid #DADCE0;border-radius:12px;background:white'>"
+            f"time: <b>{time:.5g}</b></span>"
+        )
+    count_text = f"{varying.size} varying"
+    if fixed_count:
+        count_text += f" &middot; {fixed_count} fixed"
+    return (
+        f"<div style='padding:5px 0;font-family:{_FONT_FAMILY}'>"
+        "<span style='display:inline-block;padding:7px 11px;margin-right:8px;"
+        "border:1px solid #CBD5E1;border-radius:12px;background:white'>"
+        f"{escape(labels[primary_index])}: "
+        f"<b>{values[primary_index]:.5g}</b></span>"
+        f"<span style='color:#64748B;font-size:0.92em'>{count_text}</span>"
+        "<details style='display:inline-block;margin-left:12px'>"
+        "<summary style='cursor:pointer;color:#315FD4'>All parameters</summary>"
+        f"<div style='padding-top:5px'>{''.join(entries)}</div>"
+        "</details></div>"
+    )
+
+
+def _widget_metrics(model, relative_errors, speedups, sample_index):
+    cards = []
+    error = _metric_value(relative_errors, model, sample_index)
+    speedup = _metric_value(speedups, model, sample_index)
+    for label, value, suffix, color in (
+        ("Model", model, "", "#0072B2"),
+        ("Relative error", error, "%", "#B2182B"),
+        ("Speed-up", speedup, "x", "#009E73"),
+    ):
+        if value is None:
+            continue
+        formatted = value if isinstance(value, str) else f"{value:.4g}{suffix}"
+        cards.append(
+            "<div style='display:inline-block;min-width:125px;padding:8px 12px;"
+            "margin:3px;border:1px solid #E3E6EA;border-radius:7px;"
+            f"background:white;font-family:{_FONT_FAMILY}'>"
+            f"<div style='font-size:11px;color:#6B7280'>{label}</div>"
+            f"<div style='font-size:18px;font-weight:650;color:{color}'>"
+            f"{formatted}</div></div>"
+        )
+    return "".join(cards)
+
+
+def _base_plotly_layout(figure, *, height=560):
+    figure.update_layout(
+        template="plotly_white",
+        height=height,
+        margin=dict(l=55, r=35, t=70, b=45),
+        font=dict(
+            family=_FONT_FAMILY,
+            size=15,
+            color="#202124",
+        ),
+        paper_bgcolor="#FCFCFF",
+        plot_bgcolor="#F7F8FC",
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.01,
+            xanchor="left",
+            x=0.0,
+            bgcolor="rgba(255,255,255,0.75)",
+        ),
+        hoverlabel=dict(
+            font=dict(family=_FONT_FAMILY, size=13),
+            bgcolor="white",
+        ),
+        uirevision="skrom-view",
+    )
+
+
+def _new_line_figure(go, make_subplots, reference, approximation):
+    figure = go.FigureWidget(
+        make_subplots(
+            rows=2,
+            cols=1,
+            shared_xaxes=True,
+            vertical_spacing=0.08,
+            row_heights=(0.74, 0.26),
+        )
+    )
+    figure.add_trace(
+        go.Scatter(
+            mode="lines",
+            name=reference,
+            line=dict(color=_REFERENCE_COLOR, width=3),
+            hovertemplate="x=%{x:.5g}<br>FOM=%{y:.6g}<extra></extra>",
+        ),
+        row=1,
+        col=1,
+    )
+    figure.add_trace(
+        go.Scatter(
+            mode="lines",
+            name=approximation,
+            line=dict(color=_COLORS[1], width=2.5, dash="dash"),
+            hovertemplate="x=%{x:.5g}<br>model=%{y:.6g}<extra></extra>",
+        ),
+        row=1,
+        col=1,
+    )
+    figure.add_trace(
+        go.Scatter(
+            mode="lines",
+            name="absolute error",
+            line=dict(color=_ERROR_COLOR, width=1.8),
+            hovertemplate="x=%{x:.5g}<br>|error|=%{y:.3e}<extra></extra>",
+            showlegend=False,
+        ),
+        row=2,
+        col=1,
+    )
+    _base_plotly_layout(figure, height=560)
+    figure.update_yaxes(title_text="solution", row=1, col=1)
+    figure.update_yaxes(title_text="|error|", type="log", row=2, col=1)
+    figure.update_xaxes(title_text="x", row=2, col=1)
+    return figure
+
+
+def _new_scalar_figure(go, make_subplots, reference, approximation):
+    figure = go.FigureWidget(
+        make_subplots(
+            rows=1,
+            cols=3,
+            specs=[[{"type": "scene"}] * 3],
+            column_widths=(0.35, 0.35, 0.30),
+            horizontal_spacing=0.04,
+            subplot_titles=(reference, approximation, "absolute error"),
+        )
+    )
+    for column, colorscale, colorbar_x in (
+        (1, "Viridis", 0.675),
+        (2, "Viridis", 0.675),
+        (3, "Magma", 1.025),
+    ):
+        figure.add_trace(
+            go.Mesh3d(
+                flatshading=False,
+                colorscale=colorscale,
+                showscale=column in (2, 3),
+                colorbar=dict(
+                    x=colorbar_x,
+                    thickness=12,
+                    len=0.62,
+                    y=0.5,
+                    title=(
+                        "solution"
+                        if column == 2
+                        else "log10(|error|)"
+                    ),
+                ),
+                hovertemplate=(
+                    "x=%{x:.4g}<br>y=%{y:.4g}<br>"
+                    + (
+                        "value=%{intensity:.6g}<extra></extra>"
+                        if column < 3
+                        else "|error|=%{customdata:.3e}<extra></extra>"
+                    )
+                ),
+            ),
+            row=1,
+            col=column,
+        )
+    _base_plotly_layout(figure, height=520)
+    scene = dict(
+        camera=dict(
+            eye=dict(x=0.0, y=0.0, z=2.5),
+            projection=dict(type="orthographic"),
+        ),
+        aspectmode="data",
+        xaxis=dict(visible=False),
+        yaxis=dict(visible=False),
+        zaxis=dict(visible=False, range=(-0.05, 0.05)),
+        bgcolor="rgba(0,0,0,0)",
+    )
+    figure.update_layout(scene=scene, scene2=scene, scene3=scene)
+    return figure
+
+
+def _new_displacement_figure(
+    go, make_subplots, reference, approximation, dimension
+):
+    plot_type = "scene" if dimension == 3 else "xy"
+    figure = go.FigureWidget(
+        make_subplots(
+            rows=1,
+            cols=2,
+            specs=[[{"type": plot_type}, {"type": plot_type}]],
+            column_widths=(0.68, 0.32),
+            horizontal_spacing=0.06,
+            subplot_titles=(
+                f"{reference} and {approximation}",
+                "nodal displacement error",
+            ),
+        )
+    )
+    scatter = go.Scatter3d if dimension == 3 else go.Scatter
+    line_common = dict(mode="lines", hoverinfo="skip")
+    figure.add_trace(
+        scatter(
+            name="undeformed",
+            line=dict(color=_MESH_COLOR, width=1),
+            opacity=0.65,
+            **line_common,
+        ),
+        row=1,
+        col=1,
+    )
+    figure.add_trace(
+        scatter(
+            name=reference,
+            line=dict(color=_REFERENCE_COLOR, width=3),
+            **line_common,
+        ),
+        row=1,
+        col=1,
+    )
+    figure.add_trace(
+        scatter(
+            name=approximation,
+            line=dict(color=_COLORS[1], width=2),
+            **line_common,
+        ),
+        row=1,
+        col=1,
+    )
+    if dimension == 3:
+        figure.add_trace(
+            go.Scatter3d(
+                mode="lines",
+                line=dict(color="#AEB7C5", width=1),
+                opacity=0.30,
+                hoverinfo="skip",
+                showlegend=False,
+            ),
+            row=1,
+            col=2,
+        )
+        figure.add_trace(
+            go.Scatter3d(
+                mode="markers",
+                name="error",
+                marker=dict(
+                    size=3,
+                    colorscale="Magma",
+                    colorbar=dict(
+                        title="||u error||",
+                        thickness=12,
+                        tickformat=".1e",
+                    ),
+                    showscale=True,
+                ),
+                hovertemplate=(
+                    "x=%{x:.4g}<br>y=%{y:.4g}<br>z=%{z:.4g}<br>"
+                    "|u error|=%{marker.color:.3e}<extra></extra>"
+                ),
+                showlegend=False,
+            ),
+            row=1,
+            col=2,
+        )
+    else:
+        figure.add_trace(
+            go.Scatter(
+                mode="markers",
+                name="error",
+                marker=dict(
+                    size=6,
+                    colorscale="Magma",
+                    colorbar=dict(title="|u error|", thickness=12),
+                    showscale=True,
+                ),
+                hovertemplate=(
+                    "x=%{x:.4g}<br>y=%{y:.4g}<br>"
+                    "|u error|=%{marker.color:.3e}<extra></extra>"
+                ),
+                showlegend=False,
+            ),
+            row=1,
+            col=2,
+        )
+    _base_plotly_layout(figure, height=590 if dimension == 3 else 500)
+    if dimension == 3:
+        scene = dict(
+            aspectmode="data",
+            camera=dict(
+                eye=dict(x=1.55, y=1.35, z=0.90),
+                projection=dict(type="orthographic"),
+            ),
+            xaxis_title="x",
+            yaxis_title="y",
+            zaxis_title="z",
+            bgcolor="rgba(0,0,0,0)",
+        )
+        figure.update_layout(scene=scene, scene2=scene)
+    else:
+        figure.update_xaxes(title_text="x")
+        figure.update_yaxes(title_text="y")
+    return figure
+
+
+def _create_rom_figure(
+    go,
+    make_subplots,
+    kind,
+    reference,
+    approximation,
+    basis,
+):
+    if kind == "line":
+        return _new_line_figure(
+            go, make_subplots, reference, approximation
+        )
+    if kind == "scalar":
+        return _new_scalar_figure(
+            go, make_subplots, reference, approximation
+        )
+    return _new_displacement_figure(
+        go,
+        make_subplots,
+        reference,
+        approximation,
+        _basis_dimension(basis),
+    )
+
+
+def _update_rom_figure(
+    figure,
+    kind,
+    models,
+    reference,
+    approximation,
+    basis,
+    coordinates,
+    sample_index,
+    time_index,
+    deformation_scale,
+    color_limits,
+    show_undeformed,
+):
+    reference_field = _field_at(
+        models[reference], sample_index, time_index
+    )
+    approximation_field = _field_at(
+        models[approximation], sample_index, time_index
+    )
+    with figure.batch_update():
+        if kind == "line":
+            x, reference_values = _line_data(
+                reference_field, basis, coordinates
+            )
+            model_x, model_values = _line_data(
+                approximation_field, basis, coordinates
+            )
+            figure.data[0].x = _json_values(x)
+            figure.data[0].y = _json_values(reference_values)
+            figure.data[0].name = reference
+            figure.data[1].x = _json_values(model_x)
+            figure.data[1].y = _json_values(model_values)
+            figure.data[1].name = approximation
+            figure.data[2].x = _json_values(model_x)
+            figure.data[2].y = _json_values(
+                _log_error_values(reference_values, model_values)
+            )
+            return
+
+        if kind == "scalar":
+            points = np.asarray(basis.mesh.p)
+            triangles = _triangles(basis.mesh)
+            reference_values = _nodal_scalar(reference_field, basis)
+            model_values = _nodal_scalar(approximation_field, basis)
+            error = _log_error_values(reference_values, model_values)
+            log_error = np.log10(error)
+            for trace, values in zip(
+                figure.data,
+                (reference_values, model_values, log_error),
+            ):
+                trace.x = _json_values(points[0])
+                trace.y = _json_values(points[1])
+                trace.z = [0.0] * points.shape[1]
+                trace.i = _json_values(triangles[:, 0])
+                trace.j = _json_values(triangles[:, 1])
+                trace.k = _json_values(triangles[:, 2])
+                trace.intensity = _json_values(values)
+            if color_limits is None:
+                cmin = float(
+                    min(reference_values.min(), model_values.min())
+                )
+                cmax = float(
+                    max(reference_values.max(), model_values.max())
+                )
+                if np.isclose(cmin, cmax):
+                    padding = max(abs(cmin), 1.0) * 1.0e-12
+                    cmin -= padding
+                    cmax += padding
+                active_color_limits = (cmin, cmax)
+            else:
+                active_color_limits = color_limits
+            for trace in figure.data[:2]:
+                trace.cmin, trace.cmax = active_color_limits
+            figure.data[2].customdata = _json_values(error)
+            error_min = float(log_error.min())
+            error_max = float(log_error.max())
+            if np.isclose(error_min, error_max):
+                error_min -= 0.5
+                error_max += 0.5
+            figure.data[2].cmin = error_min
+            figure.data[2].cmax = error_max
+            figure.layout.annotations[1].text = approximation
+            return
+
+        points = np.asarray(basis.mesh.p)
+        edges = _mesh_edges(basis.mesh)
+        reference_displacement = _nodal_displacement(reference_field, basis)
+        model_displacement = _nodal_displacement(
+            approximation_field, basis
+        )
+        reference_points = (
+            points + float(deformation_scale) * reference_displacement
+        )
+        model_points = (
+            points + float(deformation_scale) * model_displacement
+        )
+        wires = (
+            _plotly_wire_coordinates(points, edges),
+            _plotly_wire_coordinates(reference_points, edges),
+            _plotly_wire_coordinates(model_points, edges),
+        )
+        for trace, wire in zip(figure.data[:3], wires):
+            trace.x = wire[0]
+            trace.y = wire[1]
+            if points.shape[0] == 3:
+                trace.z = wire[2]
+        figure.data[0].visible = bool(show_undeformed)
+        error = np.linalg.norm(
+            model_displacement - reference_displacement, axis=0
+        )
+        error_trace_index = 4 if points.shape[0] == 3 else 3
+        if points.shape[0] == 3:
+            error_wire = _plotly_wire_coordinates(reference_points, edges)
+            error_context = figure.data[3]
+            error_context.x = error_wire[0]
+            error_context.y = error_wire[1]
+            error_context.z = error_wire[2]
+        error_trace = figure.data[error_trace_index]
+        error_trace.x = _json_values(reference_points[0])
+        error_trace.y = _json_values(reference_points[1])
+        if points.shape[0] == 3:
+            error_trace.z = _json_values(reference_points[2])
+        error_trace.marker.color = _json_values(error)
+        error_trace.marker.cmin = 0.0
+        error_trace.marker.cmax = max(
+            float(error.max()), np.finfo(float).eps
+        )
+        figure.data[2].name = approximation
+        figure.layout.annotations[0].text = (
+            f"{reference} and {approximation}"
+        )
 
 
 def rom_explorer(
@@ -1512,364 +1359,367 @@ def rom_explorer(
     *,
     basis=None,
     coordinates=None,
+    time_values=None,
     parameter_labels=None,
-    relative_errors=None,
-    speedups=None,
+    parameter_index=0,
+    scalar_color_scale="sample",
     kind="auto",
     deformation_scale=1.0,
-    display_widget=True,
+    show_undeformed=True,
+    relative_errors=None,
+    speedups=None,
+    figsize=None,
+    display_widget=False,
 ):
-    """Create a lightweight cached ROM explorer for notebooks.
-
-    The explorer never calls a solver. It only switches among arrays already
-    present in memory, making it safe to add at the end of existing notebooks.
-    """
+    """Return a responsive cached FOM/ROM/hyper-ROM comparison viewer."""
     models = _model_fields(fields)
     sample_count = next(iter(models.values())).shape[0]
-    parameters = _parameter_array(parameters, sample_count)
-    labels = _parameter_labels(parameter_labels, parameters.shape[1])
-    reference, approximations = _reference_and_models(models)
+    params = _parameter_array(parameters, sample_count)
+    labels = _parameter_labels(parameter_labels, params.shape[1])
+    widget_labels = tuple(
+        _widget_parameter_label(label, index)
+        for index, label in enumerate(labels)
+    )
+    varying_indices = _varying_parameter_indices(params)
+    parameter_index = int(
+        np.clip(parameter_index, 0, params.shape[1] - 1)
+    )
+    if parameter_index not in varying_indices:
+        parameter_index = int(varying_indices[0])
+    if scalar_color_scale not in {"sample", "global"}:
+        raise ValueError(
+            "scalar_color_scale must be either 'sample' or 'global'."
+        )
+    time_count = _time_count(models, time_values)
+    reference, approximations = _reference_and_approximations(models)
     if not approximations:
-        raise ValueError("fields must include a reference and one model.")
+        approximations = [reference]
+    first_time = None if time_count is None else time_count - 1
+    first_field = _field_at(models[reference], 0, first_time)
+    selected_kind = _render_kind(kind, first_field, basis, coordinates)
 
-    imported = _import_widgets()
-    if imported is None:
+    widgets = _import_widgets()
+    plotly = _import_plotly()
+    if widgets is None or plotly is None:
+        warnings.warn(
+            "Plotly, anywidget, and ipywidgets are required for live notebook "
+            "controls; returning a static comparison.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
         return plot_rom_snapshot(
-            parameters,
+            params,
             models,
             sample_index=0,
-            compare=approximations[0],
             basis=basis,
             coordinates=coordinates,
+            time_values=time_values,
+            time_index=first_time,
             parameter_labels=labels,
+            kind=selected_kind,
+            deformation_scale=deformation_scale,
             relative_errors=relative_errors,
             speedups=speedups,
-            kind=kind,
-            deformation_scale=deformation_scale,
-            show=display_widget,
-        )
+            figsize=figsize,
+        )[0]
 
-    widgets, DisplayHTML, clear_output, display = imported
-    order_dropdown = widgets.Dropdown(
-        options=[(label, index) for index, label in enumerate(labels)],
-        value=0,
-        description="Order by",
-        style={"description_width": "initial"},
-        layout=widgets.Layout(width="210px"),
+    go, make_subplots = plotly
+    selected_model = approximations[0]
+    figure = _create_rom_figure(
+        go,
+        make_subplots,
+        selected_kind,
+        reference,
+        selected_model,
+        basis,
     )
-    compare_dropdown = widgets.Dropdown(
-        options=approximations,
-        value=approximations[0],
-        description="Compare",
-        style={"description_width": "initial"},
-        layout=widgets.Layout(width="210px"),
-    )
-    sample_slider = widgets.IntSlider(
+    global_color_limits = None
+    order = _sample_order(params, parameter_index)
+    sample = widgets.IntSlider(
         value=0,
         min=0,
         max=sample_count - 1,
         step=1,
         description="Sample",
         continuous_update=False,
-        style={"description_width": "initial"},
-        layout=widgets.Layout(width="420px"),
+        layout=widgets.Layout(width="360px"),
+        style={"description_width": "55px"},
     )
-    previous_button = widgets.Button(
-        description="Previous",
-        icon="chevron-left",
-        layout=widgets.Layout(width="120px"),
-    )
-    next_button = widgets.Button(
-        description="Next",
-        icon="chevron-right",
-        layout=widgets.Layout(width="120px"),
-    )
-    output = widgets.Output()
-    header = _widget_header(
-        "Cached ROM explorer",
-        "FOM comparison with cached arrays only; no solver is called.",
-        color="#3367d6",
-        background="#f1f5ff",
-        text="#17233f",
-    )
-
-    def current_index():
-        order = _sample_order(parameters, order_dropdown.value)
-        return int(order[sample_slider.value])
-
-    def render(_=None):
-        with output:
-            clear_output(wait=True)
-            sample_index = current_index()
-            badges = " ".join(
-                (
-                    "<span class='skrom-badge'>"
-                    f"{label}: <b>{parameters[sample_index, index]:.6g}</b>"
-                    "</span>"
-                )
-                for index, label in enumerate(labels)
-            )
-            display(DisplayHTML(f"{_widget_css()}<div style='margin: 2px 0 8px 0;'>{badges}</div>"))
-            fig, _ = plot_rom_snapshot(
-                parameters,
-                models,
-                sample_index=sample_index,
-                compare=compare_dropdown.value,
-                basis=basis,
-                coordinates=coordinates,
-                parameter_labels=labels,
-                relative_errors=relative_errors,
-                speedups=speedups,
-                kind=kind,
-                deformation_scale=deformation_scale,
-                show=False,
-            )
-            display(fig)
-            plt.close(fig)
-
-    def step(delta):
-        sample_slider.value = int(np.clip(sample_slider.value + delta, 0, sample_count - 1))
-
-    previous_button.on_click(lambda _: step(-1))
-    next_button.on_click(lambda _: step(1))
-    sample_slider.observe(render, names="value")
-    compare_dropdown.observe(render, names="value")
-    order_dropdown.observe(render, names="value")
-
-    controls = widgets.VBox(
-        [
-            header,
-            widgets.HBox(
-                [previous_button, next_button, sample_slider, compare_dropdown, order_dropdown],
-                layout=widgets.Layout(align_items="center", flex_flow="row wrap", gap="10px"),
-            ),
-            output,
-        ]
-    )
-    if display_widget:
-        render()
-        display(controls)
-    return controls
-
-
-def pod_mode_explorer(
-    modes,
-    *,
-    coordinates=None,
-    basis=None,
-    singular_values=None,
-    mean=None,
-    kind="auto",
-    display_widget=True,
-):
-    """Create a notebook explorer for POD modes.
-
-    The explorer automatically switches between line, 2D scalar, 3D scalar,
-    and displacement visualizations.
-    """
-    mode_basis = _pod_basis_array(modes)
-    mode_count = mode_basis.shape[1]
-    singular_values = _pod_singular_values(singular_values)
-    mean = None if mean is None else np.asarray(mean, dtype=float).reshape(-1)
-    if mean is not None and mean.size != mode_basis.shape[0]:
-        raise ValueError("mean must contain one value per spatial DOF.")
-
-    imported = _import_widgets()
-    if imported is None:
-        return plot_pod_mode(
-            mode_basis,
-            coordinates=coordinates,
-            basis=basis,
-            singular_values=singular_values,
-            mean=mean,
-            kind=kind,
-            show=display_widget,
-        )
-
-    widgets, DisplayHTML, clear_output, display = imported
-    mode_slider = widgets.IntSlider(
-        value=1,
-        min=1,
-        max=mode_count,
+    sample_play = widgets.Play(
+        value=0,
+        min=0,
+        max=sample_count - 1,
         step=1,
-        description="Mode",
-        continuous_update=False,
-        style={"description_width": "initial"},
-        layout=widgets.Layout(width="420px"),
+        interval=450,
+        description="Sweep",
     )
-    previous_button = widgets.Button(
+    widgets.jslink((sample_play, "value"), (sample, "value"))
+    previous_sample = widgets.Button(
         description="Previous",
         icon="chevron-left",
-        layout=widgets.Layout(width="120px"),
+        tooltip="Show the previous cached sample",
+        disabled=True,
+        layout=widgets.Layout(width="110px"),
     )
-    next_button = widgets.Button(
+    next_sample = widgets.Button(
         description="Next",
         icon="chevron-right",
-        layout=widgets.Layout(width="120px"),
+        tooltip="Show the next cached sample",
+        disabled=sample_count <= 1,
+        layout=widgets.Layout(width="95px"),
     )
-    scale_slider = widgets.FloatSlider(
-        value=1.0,
-        min=0.05,
-        max=5.0,
-        step=0.05,
-        description="Scale",
-        continuous_update=False,
-        readout_format=".2f",
-        style={"description_width": "initial"},
-        layout=widgets.Layout(width="300px"),
+    model = widgets.Dropdown(
+        options=approximations,
+        value=selected_model,
+        description="Compare",
+        layout=widgets.Layout(width="230px"),
+        style={"description_width": "65px"},
     )
-    add_mean_box = widgets.Checkbox(
-        value=False,
-        description="Add mean field",
-        disabled=mean is None,
-        indent=False,
-        layout=widgets.Layout(width="150px"),
+    sweep_parameter = widgets.Dropdown(
+        options=[
+            (widget_labels[index], int(index))
+            for index in varying_indices
+        ],
+        value=parameter_index,
+        description="Order by",
+        layout=widgets.Layout(width="220px"),
+        style={"description_width": "65px"},
     )
-    output = widgets.Output()
-    header = _widget_header(
-        "POD mode explorer",
-        "Inspect one POD basis vector at a time with variance diagnostics.",
-        color="#8E44AD",
-        background="#F7F0FF",
-        text="#241436",
-    )
+    color_scale = None
+    if selected_kind == "scalar":
+        color_scale = widgets.Dropdown(
+            options=(("Per sample", "sample"), ("Global", "global")),
+            value=scalar_color_scale,
+            description="Color scale",
+            layout=widgets.Layout(width="235px"),
+            style={"description_width": "80px"},
+        )
+    time = None
+    time_play = None
+    if time_count is not None:
+        time = widgets.IntSlider(
+            value=time_count - 1,
+            min=0,
+            max=time_count - 1,
+            step=1,
+            description="Time",
+            continuous_update=False,
+            layout=widgets.Layout(width="360px"),
+            style={"description_width": "55px"},
+        )
+        time_play = widgets.Play(
+            value=time_count - 1,
+            min=0,
+            max=time_count - 1,
+            step=1,
+            interval=120,
+            description="Evolve",
+        )
+        widgets.jslink((time_play, "value"), (time, "value"))
 
-    def render(_=None):
-        mode_index = mode_slider.value - 1
-        stats = _pod_stats(singular_values, mode_index)
-        with output:
-            clear_output(wait=True)
-            if stats is not None:
-                ratio, variance, cumulative = stats
-                display(
-                    DisplayHTML(
-                        f"{_widget_css()}<div style='margin: 2px 0 8px 0; "
-                        f"font-family:{_CSS_FONT_FAMILY};'>"
-                        f"<b>Mode {mode_index + 1}</b> &nbsp; "
-                        f"SV ratio: <b>{ratio:.3e}</b> &nbsp; "
-                        f"variance: <b>{100.0 * variance:.3f}%</b> &nbsp; "
-                        f"cumulative: <b>{100.0 * cumulative:.3f}%</b>"
-                        "</div>"
-                    )
-                )
-            fig, _ = plot_pod_mode(
-                mode_basis,
-                mode_index=mode_index,
-                coordinates=coordinates,
-                basis=basis,
-                singular_values=singular_values,
-                mean=mean,
-                scale=scale_slider.value,
-                add_mean=add_mean_box.value,
-                kind=kind,
-                show=False,
+    display_scale = None
+    true_aspect = None
+    undeformed = None
+    if selected_kind == "displacement":
+        initial_scale = float(deformation_scale)
+        display_scale = widgets.FloatSlider(
+            value=initial_scale,
+            min=0.0,
+            max=max(2.0, 2.0 * initial_scale),
+            step=max(0.05, initial_scale / 20.0),
+            description="Deformation",
+            continuous_update=False,
+            readout_format=".2f",
+            layout=widgets.Layout(width="330px"),
+            style={"description_width": "90px"},
+        )
+        undeformed = widgets.Checkbox(
+            value=bool(show_undeformed),
+            description="Undeformed",
+            indent=False,
+            layout=widgets.Layout(width="125px"),
+        )
+        if _basis_dimension(basis) == 2:
+            true_aspect = widgets.Checkbox(
+                value=False,
+                description="True aspect",
+                indent=False,
+                layout=widgets.Layout(width="115px"),
             )
-            display(fig)
-            plt.close(fig)
 
-    def step(delta):
-        mode_slider.value = int(np.clip(mode_slider.value + delta, 1, mode_count))
+    summary = widgets.HTML()
+    metrics = widgets.HTML()
 
-    previous_button.on_click(lambda _: step(-1))
-    next_button.on_click(lambda _: step(1))
-    mode_slider.observe(render, names="value")
-    scale_slider.observe(render, names="value")
-    add_mean_box.observe(render, names="value")
-
-    controls = widgets.VBox(
-        [
-            header,
-            widgets.HBox(
-                [previous_button, next_button, mode_slider, scale_slider, add_mean_box],
-                layout=widgets.Layout(align_items="center", flex_flow="row wrap", gap="10px"),
+    def redraw(*_):
+        nonlocal global_color_limits
+        sample_index = int(order[sample.value])
+        time_index = None if time is None else int(time.value)
+        if (
+            color_scale is not None
+            and color_scale.value == "global"
+            and global_color_limits is None
+        ):
+            global_color_limits = _global_scalar_limits(models, basis)
+        _update_rom_figure(
+            figure,
+            selected_kind,
+            models,
+            reference,
+            model.value,
+            basis,
+            coordinates,
+            sample_index,
+            time_index,
+            (
+                float(deformation_scale)
+                if display_scale is None
+                else display_scale.value
             ),
-            output,
-        ]
+            (
+                global_color_limits
+                if color_scale is not None
+                and color_scale.value == "global"
+                else None
+            ),
+            True if undeformed is None else undeformed.value,
+        )
+        summary.value = _widget_summary(
+            params,
+            widget_labels,
+            sample_index,
+            time_values,
+            time_index,
+            primary_index=int(sweep_parameter.value),
+            varying_indices=varying_indices,
+        )
+        metrics.value = _widget_metrics(
+            model.value, relative_errors, speedups, sample_index
+        )
+        previous_sample.disabled = sample.value <= sample.min
+        next_sample.disabled = sample.value >= sample.max
+
+    def update_aspect(*_):
+        anchor = "x" if true_aspect.value else None
+        anchor2 = "x2" if true_aspect.value else None
+        with figure.batch_update():
+            figure.layout.yaxis.scaleanchor = anchor
+            figure.layout.yaxis.scaleratio = 1 if anchor else None
+            figure.layout.yaxis2.scaleanchor = anchor2
+            figure.layout.yaxis2.scaleratio = 1 if anchor2 else None
+
+    def reorder(change):
+        nonlocal order
+        order = _sample_order(params, int(change["new"]))
+        sample.value = 0
+        redraw()
+
+    def select_previous(_):
+        sample.value = max(sample.min, sample.value - 1)
+
+    def select_next(_):
+        sample.value = min(sample.max, sample.value + 1)
+
+    previous_sample.on_click(select_previous)
+    next_sample.on_click(select_next)
+    sample.observe(redraw, names="value")
+    model.observe(redraw, names="value")
+    sweep_parameter.observe(reorder, names="value")
+    if color_scale is not None:
+        color_scale.observe(redraw, names="value")
+    if time is not None:
+        time.observe(redraw, names="value")
+    if display_scale is not None:
+        display_scale.observe(redraw, names="value")
+    if undeformed is not None:
+        undeformed.observe(redraw, names="value")
+    if true_aspect is not None:
+        true_aspect.observe(update_aspect, names="value")
+        update_aspect()
+    redraw()
+
+    control_items = [
+        sample_play,
+        previous_sample,
+        sample,
+        next_sample,
+        model,
+        sweep_parameter,
+    ]
+    if color_scale is not None:
+        control_items.append(color_scale)
+    controls = widgets.HBox(
+        control_items,
+        layout=widgets.Layout(
+            display="flex", flex_flow="row wrap", grid_gap="8px"
+        ),
     )
-    if display_widget:
-        render()
-        display(controls)
-    return controls
-
-
-def svd_decay_explorer(
-    singular_values,
-    *,
-    initial_tolerance=1.0e-4,
-    display_widget=True,
-):
-    """Create an interactive SVD truncation tolerance explorer."""
-    values = _pod_singular_values(singular_values)
-    error = _relative_truncation_error(values)
-    positive_error = error[error > 0.0]
-    min_exp = -14 if positive_error.size == 0 else int(
-        np.floor(np.log10(max(float(positive_error.min()) * 0.1, 1.0e-14)))
-    )
-    max_exp = 0
-    initial_tolerance = float(initial_tolerance)
-    initial_tolerance = min(max(initial_tolerance, 10.0**min_exp), 1.0)
-
-    imported = _import_widgets()
-    if imported is None:
-        return plot_svd_decay(values, tolerance=initial_tolerance, show=display_widget)
-
-    widgets, DisplayHTML, clear_output, display = imported
-    tolerance_slider = widgets.FloatLogSlider(
-        value=initial_tolerance,
-        base=10,
-        min=min_exp,
-        max=max_exp,
-        step=0.05,
-        description="Tolerance",
-        continuous_update=False,
-        readout_format=".1e",
-        style={"description_width": "initial"},
-        layout=widgets.Layout(width="520px"),
-    )
-    output = widgets.Output()
-    header = _widget_header(
-        "SVD truncation explorer",
-        "Move the tolerance to update the selected POD mode count.",
-        color="#009E73",
-        background="#EEF9F4",
-        text="#123A2B",
-    )
-
-    def render(_=None):
-        tolerance = float(tolerance_slider.value)
-        selected = _selected_mode_count(error, tolerance)
-        with output:
-            clear_output(wait=True)
-            display(
-                DisplayHTML(
-                    f"{_widget_css()}<div style='margin: 2px 0 8px 0; "
-                    f"font-family:{_CSS_FONT_FAMILY};'>"
-                    f"Tolerance: <b>{tolerance:.2e}</b> &nbsp; "
-                    f"selected modes: <b>{selected}</b> &nbsp; "
-                    f"relative error at selected modes: "
-                    f"<b>{error[selected - 1]:.2e}</b>"
-                    "</div>"
-                )
+    children = [
+        _widget_header(
+            "Cached ROM explorer",
+            "FOM comparison with live parameter controls; no solver is called.",
+        ),
+        controls,
+    ]
+    if time is not None:
+        children.append(
+            widgets.HBox(
+                [time_play, time],
+                layout=widgets.Layout(grid_gap="8px"),
             )
-            fig, _, _ = plot_svd_decay(values, tolerance=tolerance, show=False)
-            display(fig)
-            plt.close(fig)
-
-    tolerance_slider.observe(render, names="value")
-    controls = widgets.VBox([header, tolerance_slider, output])
+        )
+    if display_scale is not None:
+        display_controls = [display_scale, undeformed]
+        if true_aspect is not None:
+            display_controls.append(true_aspect)
+        children.append(
+            widgets.HBox(
+                display_controls,
+                layout=widgets.Layout(grid_gap="8px"),
+            )
+        )
+    children.extend((summary, figure, metrics))
+    result = widgets.VBox(
+        children,
+        layout=widgets.Layout(width="100%", grid_gap="7px"),
+    )
+    result._skrom_figure = figure
+    result._skrom_controls = {
+        "sample": sample,
+        "sample_play": sample_play,
+        "previous_sample": previous_sample,
+        "next_sample": next_sample,
+        "model": model,
+        "parameter": sweep_parameter,
+        "color_scale": color_scale,
+        "time": time,
+        "time_play": time_play,
+        "display_scale": display_scale,
+        "undeformed": undeformed,
+        "true_aspect": true_aspect,
+        "summary": summary,
+    }
+    result._skrom_varying_parameter_indices = varying_indices
     if display_widget:
-        render()
-        display(controls)
-    return controls
+        from IPython.display import display
+
+        display(result)
+    return result
 
 
-# ---------------------------------------------------------------------------
-# Convenience wrappers and animation helpers
-# ---------------------------------------------------------------------------
+def rom_explorer_from_problem(
+    problem,
+    *,
+    time_values=None,
+    display_widget=False,
+    **kwargs,
+):
+    """Build one explorer containing every available ROM approximation.
 
-
-def rom_explorer_from_problem(problem, *, display_widget=True, **kwargs):
-    """Build a cached ROM explorer from a problem object when possible."""
+    TL;DR
+    -----
+    Collect the cached FOM, standard ROM, and every named hyper-ROM retained
+    by the problem instance, then expose them through one model dropdown.
+    """
     fields = {"FOM": np.asarray(problem.fos_test_data)}
     errors = {}
     speedups = {}
@@ -1885,7 +1735,7 @@ def rom_explorer_from_problem(problem, *, display_widget=True, **kwargs):
             speedups["ROM"] = rom_speedups
 
     for name, result in getattr(problem, "rom_results", {}).items():
-        solutions = np.asarray(result.get("solutions", []))
+        solutions = np.asarray(result["solutions"])
         if solutions.size:
             fields[str(name)] = solutions
         if result.get("relative_errors") is not None:
@@ -1894,7 +1744,10 @@ def rom_explorer_from_problem(problem, *, display_widget=True, **kwargs):
             speedups[str(name)] = np.asarray(result["speedups"])
 
     sample_count = min(values.shape[0] for values in fields.values())
-    fields = {name: values[:sample_count] for name, values in fields.items()}
+    fields = {
+        name: values[:sample_count]
+        for name, values in fields.items()
+    }
     errors = {
         name: values[:sample_count]
         for name, values in errors.items()
@@ -1907,10 +1760,14 @@ def rom_explorer_from_problem(problem, *, display_widget=True, **kwargs):
     }
     parameters = np.asarray(problem.param_list_test)[:sample_count]
 
+    if time_values is None and fields["FOM"].ndim == 3:
+        time_values = np.arange(fields["FOM"].shape[1])
+
     return rom_explorer(
         parameters,
         fields,
         basis=getattr(problem, "basis", None),
+        time_values=time_values,
         relative_errors=errors or None,
         speedups=speedups or None,
         display_widget=display_widget,
@@ -1924,55 +1781,61 @@ def animate_parameter_sweep(
     *,
     basis=None,
     coordinates=None,
+    time_values=None,
+    time_index=None,
     parameter_labels=None,
     parameter_index=0,
-    compare=None,
     kind="auto",
     deformation_scale=1.0,
     relative_errors=None,
     speedups=None,
     interval=350,
     repeat=True,
+    ping_pong=False,
     figsize=None,
 ):
-    """Animate cached FOM/ROM fields over a parameter sweep."""
-    from matplotlib.animation import FuncAnimation
-
+    """Animate cached fields over a parameter sweep using the comparison view."""
     models = _model_fields(fields)
     sample_count = next(iter(models.values())).shape[0]
     params = _parameter_array(parameters, sample_count)
-    labels = _parameter_labels(parameter_labels, params.shape[1])
     order = _sample_order(params, int(parameter_index))
-    reference, approximations = _reference_and_models(models)
-    if compare is None:
-        compare = approximations[0]
-
-    first_field = _field_at(models[reference], int(order[0]))
+    if ping_pong and order.size > 2:
+        order = np.concatenate((order, order[-2:0:-1]))
+    time_count = _time_count(models, time_values)
+    if time_count is not None and time_index is None:
+        time_index = time_count - 1
+    first_field = _field_at(
+        next(iter(models.values())), int(order[0]), time_index
+    )
     selected_kind = _render_kind(kind, first_field, basis, coordinates)
-    if figsize is None:
-        if selected_kind == "line":
-            figsize = (8.0, 5.4)
-        elif selected_kind in {"scalar2d", "scalar3d"}:
-            figsize = (13.0, 4.4)
-        else:
-            figsize = (12.5, 5.5)
-    fig = plt.figure(figsize=figsize)
+    color_limits = (
+        _global_scalar_limits(models, basis)
+        if selected_kind == "scalar"
+        else None
+    )
+    reference, _ = _reference_and_approximations(models)
+    dimension = _basis_dimension(basis)
+    fig = plt.figure(
+        figsize=figsize
+        or _figure_size(selected_kind, len(models), dimension),
+        constrained_layout=True,
+    )
 
     def update(frame):
-        fig.clear()
-        sample_index = int(order[frame])
         plot_rom_snapshot(
             params,
             models,
-            sample_index=sample_index,
-            compare=compare,
+            sample_index=int(order[frame]),
             basis=basis,
             coordinates=coordinates,
-            parameter_labels=labels,
-            relative_errors=relative_errors,
-            speedups=speedups,
+            time_values=time_values,
+            time_index=time_index,
+            parameter_labels=parameter_labels,
             kind=selected_kind,
             deformation_scale=deformation_scale,
+            relative_errors=relative_errors,
+            speedups=speedups,
+            color_limits=color_limits,
             figsize=figsize,
             fig=fig,
             show=False,
@@ -1988,6 +1851,7 @@ def animate_parameter_sweep(
         blit=False,
     )
     animation._skrom_frame_order = order
+    animation._skrom_reference_model = reference
     return animation
 
 
@@ -2008,9 +1872,7 @@ def display_animation(animation, *, format="jshtml"):
 
 
 def save_animation(animation, output, *, fps=60, dpi=120):
-    """Save a parameter animation as a GIF or MP4."""
-    from pathlib import Path
-
+    """Save a parameter or POD animation as a smooth GIF or MP4."""
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
     suffix = path.suffix.lower()
@@ -2024,19 +1886,441 @@ def save_animation(animation, output, *, fps=60, dpi=120):
     return path
 
 
+def _pod_scale(mode, basis, amplitude):
+    if amplitude != "auto":
+        return float(amplitude)
+    if basis is None or not _is_vector_basis(basis):
+        return 1.0
+    displacement = _nodal_displacement(mode, basis)
+    maximum = float(np.linalg.norm(displacement, axis=0).max())
+    if maximum == 0.0:
+        return 1.0
+    points = np.asarray(basis.mesh.p)
+    spans = np.ptp(points, axis=1)
+    positive_spans = spans[spans > np.finfo(float).eps]
+    characteristic_length = (
+        float(positive_spans.min())
+        if positive_spans.size
+        else float(np.linalg.norm(spans))
+    )
+    return 0.15 * characteristic_length / maximum
+
+
+def _new_pod_figure(go, kind, basis):
+    dimension = _basis_dimension(basis)
+    figure = go.FigureWidget()
+    if kind == "line":
+        figure.add_trace(
+            go.Scatter(
+                mode="lines",
+                line=dict(color="#3366CC", width=4),
+                fill="tozeroy",
+                fillcolor="rgba(51,102,204,0.14)",
+                hovertemplate="x=%{x:.5g}<br>mode=%{y:.6g}<extra></extra>",
+                showlegend=False,
+            )
+        )
+    elif kind == "scalar":
+        figure.add_trace(
+            go.Mesh3d(
+                colorscale=[
+                    [0.0, "#3B4CC0"],
+                    [0.25, "#7DA0F9"],
+                    [0.5, "#F7F7F7"],
+                    [0.75, "#F08A72"],
+                    [1.0, "#B40426"],
+                ],
+                reversescale=True,
+                flatshading=False,
+                colorbar=dict(
+                    title="mode amplitude",
+                    thickness=14,
+                    len=0.72,
+                ),
+                hovertemplate=(
+                    "x=%{x:.4g}<br>y=%{y:.4g}<br>"
+                    "mode=%{intensity:.6g}<extra></extra>"
+                ),
+                showlegend=False,
+            )
+        )
+    else:
+        scatter = go.Scatter3d if dimension == 3 else go.Scatter
+        figure.add_trace(
+            scatter(
+                mode="lines",
+                line=dict(color="#B8C0CC", width=2),
+                opacity=0.8,
+                hoverinfo="skip",
+                name="undeformed",
+            )
+        )
+        figure.add_trace(
+            scatter(
+                mode="lines",
+                line=dict(color="#D55E00", width=4),
+                hoverinfo="skip",
+                name="mode shape",
+            )
+        )
+    _base_plotly_layout(figure, height=520 if dimension != 3 else 620)
+    figure.update_layout(
+        title=dict(text="POD mode 1", x=0.02, xanchor="left"),
+        margin=dict(l=60, r=45, t=75, b=55),
+    )
+    if kind == "line":
+        figure.update_xaxes(
+            title_text="Spatial coordinate",
+            gridcolor="#E4E8F0",
+            zeroline=False,
+        )
+        figure.update_yaxes(
+            title_text="Mode amplitude",
+            gridcolor="#DCE1EA",
+            zerolinecolor="#AEB8C8",
+        )
+    elif kind == "displacement" and dimension == 2:
+        figure.update_xaxes(
+            title_text="x",
+            gridcolor="#E4E8F0",
+            scaleanchor="y",
+            scaleratio=1,
+        )
+        figure.update_yaxes(title_text="y", gridcolor="#E4E8F0")
+    elif kind in {"scalar", "displacement"}:
+        scene = dict(
+            aspectmode="data",
+            xaxis_title="x",
+            yaxis_title="y",
+            zaxis_title="" if kind == "scalar" else "z",
+            bgcolor="rgba(0,0,0,0)",
+        )
+        if kind == "scalar":
+            scene.update(
+                camera=dict(
+                    eye=dict(x=0.0, y=0.0, z=2.5),
+                    projection=dict(type="orthographic"),
+                ),
+                xaxis=dict(visible=False),
+                yaxis=dict(visible=False),
+                zaxis=dict(visible=False, range=(-0.05, 0.05)),
+            )
+        figure.update_layout(scene=scene)
+    return figure
+
+
+def _update_pod_figure(
+    figure,
+    kind,
+    mode_matrix,
+    mode_index,
+    basis,
+    coordinates,
+    reference,
+    show_reference,
+    amplitude,
+    display_scale,
+):
+    mode = mode_matrix[:, mode_index]
+    if show_reference:
+        field = reference + mode
+    else:
+        field = mode
+    with figure.batch_update():
+        if kind == "line":
+            x, values = _line_data(field, basis, coordinates)
+            figure.data[0].x = _json_values(x)
+            figure.data[0].y = _json_values(values)
+            limit = max(float(np.max(np.abs(values))), np.finfo(float).eps)
+            figure.layout.yaxis.range = (-1.08 * limit, 1.08 * limit)
+        elif kind == "scalar":
+            points = np.asarray(basis.mesh.p)
+            triangles = _triangles(basis.mesh)
+            values = _nodal_scalar(field, basis)
+            limit = max(float(np.max(np.abs(values))), np.finfo(float).eps)
+            trace = figure.data[0]
+            trace.x = _json_values(points[0])
+            trace.y = _json_values(points[1])
+            trace.z = [0.0] * points.shape[1]
+            trace.i = _json_values(triangles[:, 0])
+            trace.j = _json_values(triangles[:, 1])
+            trace.k = _json_values(triangles[:, 2])
+            trace.intensity = _json_values(values)
+            trace.cmin = -limit
+            trace.cmax = limit
+        else:
+            points = np.asarray(basis.mesh.p)
+            edges = _mesh_edges(basis.mesh)
+            dimension = points.shape[0]
+            reference_displacement = (
+                _nodal_displacement(reference, basis)
+                if show_reference
+                else np.zeros_like(_nodal_displacement(mode, basis))
+            )
+            scale = (
+                _pod_scale(mode, basis, amplitude) * float(display_scale)
+            )
+            deformed = points + reference_displacement
+            deformed = (
+                deformed
+                + scale * _nodal_displacement(mode, basis)
+            )
+            for trace, wire in zip(
+                figure.data[:2],
+                (
+                    _plotly_wire_coordinates(points, edges),
+                    _plotly_wire_coordinates(deformed, edges),
+                ),
+            ):
+                trace.x = wire[0]
+                trace.y = wire[1]
+                if dimension == 3:
+                    trace.z = wire[2]
+        figure.layout.title.text = f"POD mode {mode_index + 1}"
+
+
+def pod_mode_explorer(
+    modes,
+    *,
+    basis=None,
+    coordinates=None,
+    mean=None,
+    singular_values=None,
+    kind="auto",
+    amplitude="auto",
+    show_mean=False,
+    figsize=None,
+    display_widget=False,
+):
+    """Return a stable POD mode-shape explorer with quantitative diagnostics."""
+    mode_matrix = np.asarray(modes, dtype=float)
+    if mode_matrix.ndim != 2 or mode_matrix.shape[1] == 0:
+        raise ValueError("modes must have shape (n_dofs, n_modes).")
+    if not np.all(np.isfinite(mode_matrix)):
+        raise ValueError("modes must contain only finite values.")
+    reference = (
+        np.zeros(mode_matrix.shape[0], dtype=float)
+        if mean is None
+        else np.asarray(mean, dtype=float).reshape(-1)
+    )
+    if reference.shape != (mode_matrix.shape[0],):
+        raise ValueError(
+            f"mean must have shape ({mode_matrix.shape[0]},)."
+        )
+    if show_mean and mean is None:
+        raise ValueError("show_mean=True requires a mean field.")
+    if singular_values is None:
+        spectrum = np.ones(mode_matrix.shape[1], dtype=float)
+    else:
+        spectrum = np.asarray(singular_values, dtype=float).reshape(-1)
+        if spectrum.size < mode_matrix.shape[1]:
+            raise ValueError(
+                "singular_values must contain at least one value per mode."
+            )
+        spectrum = spectrum[: mode_matrix.shape[1]]
+        if np.any(spectrum < 0.0) or not np.all(np.isfinite(spectrum)):
+            raise ValueError(
+                "singular_values must be finite and non-negative."
+            )
+    denominator = float(np.sum(spectrum**2))
+    energy = (
+        spectrum**2 / denominator
+        if denominator > 0.0
+        else np.zeros_like(spectrum)
+    )
+    selected_kind = _render_kind(
+        kind, mode_matrix[:, 0], basis, coordinates
+    )
+
+    widgets = _import_widgets()
+    plotly = _import_plotly()
+    if widgets is None or plotly is None:
+        warnings.warn(
+            "Plotly, anywidget, and ipywidgets are required for live notebook "
+            "controls; returning the first POD mode as a static plot.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        fig, _ = plot_rom_snapshot(
+            [[1.0]],
+            {"POD mode 1": [mode_matrix[:, 0]]},
+            basis=basis,
+            coordinates=coordinates,
+            kind=selected_kind,
+            figsize=figsize,
+        )
+        return fig
+
+    go, _ = plotly
+    mode = widgets.IntSlider(
+        value=1,
+        min=1,
+        max=mode_matrix.shape[1],
+        step=1,
+        description="Mode",
+        continuous_update=False,
+        layout=widgets.Layout(width="520px"),
+        style={"description_width": "70px"},
+    )
+    display_scale = widgets.FloatSlider(
+        value=1.0,
+        min=0.1,
+        max=3.0,
+        step=0.1,
+        description="Mode scale",
+        continuous_update=False,
+        readout_format=".2f",
+        disabled=selected_kind != "displacement",
+        layout=widgets.Layout(width="320px"),
+        style={"description_width": "82px"},
+    )
+    show_reference = widgets.Checkbox(
+        value=bool(show_mean),
+        description="Show about mean",
+        indent=False,
+        disabled=mean is None,
+        layout=widgets.Layout(width="150px"),
+    )
+    metrics = widgets.HTML()
+
+    def build_figure(index):
+        updated = _new_pod_figure(go, selected_kind, basis)
+        _update_pod_figure(
+            updated,
+            selected_kind,
+            mode_matrix,
+            index,
+            basis,
+            coordinates,
+            reference,
+            show_reference.value,
+            amplitude,
+            display_scale.value,
+        )
+        return updated
+
+    def update_metrics(index):
+        cumulative = float(np.sum(energy[: index + 1]))
+        relative = (
+            spectrum[index] / spectrum[0] if spectrum[0] > 0.0 else 0.0
+        )
+        contribution = float(energy[index])
+        metrics.value = (
+            "<div style='display:flex;gap:10px;flex-wrap:wrap;"
+            f"font-family:{_FONT_FAMILY}'>"
+            "<div style='min-width:145px;padding:10px 14px;border-radius:8px;"
+            "background:#EEF3FF;border:1px solid #C7D5F5'>"
+            "<div style='font-size:12px;color:#425A91'>SELECTED MODE</div>"
+            "<div style='font-size:24px;font-weight:700;color:#3366CC'>"
+            f"{index + 1}</div></div>"
+            "<div style='min-width:170px;padding:10px 14px;border-radius:8px;"
+            "background:#FFF3EA;border:1px solid #F5CFB2'>"
+            "<div style='font-size:12px;color:#845130'>SINGULAR VALUE RATIO"
+            "</div><div style='font-size:21px;font-weight:700;color:#D55E00'>"
+            f"{relative:.3e}</div></div>"
+            "<div style='min-width:170px;padding:10px 14px;border-radius:8px;"
+            "background:#F5EDFA;border:1px solid #DFC6EB'>"
+            "<div style='font-size:12px;color:#70517F'>MODE VARIANCE</div>"
+            "<div style='font-size:21px;font-weight:700;color:#9C4FB1'>"
+            f"{contribution:.3%}</div></div>"
+            "<div style='min-width:190px;padding:10px 14px;border-radius:8px;"
+            "background:#EAF8F3;border:1px solid #B7E3D4'>"
+            "<div style='font-size:12px;color:#39705F'>CUMULATIVE VARIANCE"
+            "</div><div style='font-size:21px;font-weight:700;color:#00A087'>"
+            f"{cumulative:.3%}</div></div></div>"
+        )
+
+    figure = build_figure(0)
+    figure_container = widgets.Box(
+        [figure],
+        layout=widgets.Layout(width="100%"),
+    )
+    update_metrics(0)
+
+    previous_mode = widgets.Button(
+        description="Previous",
+        icon="chevron-left",
+        tooltip="Show the previous POD mode",
+        disabled=True,
+        layout=widgets.Layout(width="110px"),
+    )
+    next_mode = widgets.Button(
+        description="Next",
+        icon="chevron-right",
+        tooltip="Show the next POD mode",
+        disabled=mode.max == 1,
+        layout=widgets.Layout(width="95px"),
+    )
+
+    result = widgets.VBox(
+        [
+            _widget_header(
+                "POD mode explorer",
+                "Inspect normalized, geometrically amplified mode directions "
+                "and their contribution to snapshot variance.",
+            ),
+            widgets.HBox(
+                [
+                    previous_mode,
+                    mode,
+                    next_mode,
+                    display_scale,
+                    show_reference,
+                ],
+                layout=widgets.Layout(
+                    display="flex",
+                    flex_flow="row wrap",
+                    align_items="center",
+                    grid_gap="8px",
+                ),
+            ),
+            metrics,
+            figure_container,
+        ],
+        layout=widgets.Layout(width="100%", grid_gap="7px"),
+    )
+    result._skrom_figure = figure
+    result._skrom_figure_container = figure_container
+
+    def redraw(*_):
+        index = mode.value - 1
+        replacement = build_figure(index)
+        figure_container.children = (replacement,)
+        result._skrom_figure = replacement
+        previous_mode.disabled = mode.value <= mode.min
+        next_mode.disabled = mode.value >= mode.max
+        update_metrics(index)
+
+    def select_previous(_):
+        mode.value = max(mode.min, mode.value - 1)
+
+    def select_next(_):
+        mode.value = min(mode.max, mode.value + 1)
+
+    previous_mode.on_click(select_previous)
+    next_mode.on_click(select_next)
+    mode.observe(redraw, names="value")
+    display_scale.observe(redraw, names="value")
+    show_reference.observe(redraw, names="value")
+
+    result._skrom_controls = {
+        "mode": mode,
+        "previous": previous_mode,
+        "next": next_mode,
+        "display_scale": display_scale,
+        "show_reference": show_reference,
+    }
+    if display_widget:
+        from IPython.display import display
+
+        display(result)
+    return result
 __all__ = [
     "animate_parameter_sweep",
     "display_animation",
-    "interactive_font_status",
-    "interactive_themes",
-    "plot_pod_mode",
     "plot_rom_snapshot",
-    "plot_svd_decay",
     "pod_mode_explorer",
     "rom_explorer",
     "rom_explorer_from_problem",
     "save_animation",
-    "set_interactive_font",
-    "set_interactive_theme",
-    "svd_decay_explorer",
 ]

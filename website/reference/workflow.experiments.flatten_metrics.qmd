@@ -1,0 +1,10 @@
+# workflow.experiments.flatten_metrics { #skrom.workflow.experiments.flatten_metrics }
+
+```python
+workflow.experiments.flatten_metrics(metrics, prefix='')
+```
+
+Scalar rows ``(name, value)`` from a metrics dict.
+
+Arrays (per-sample or per-time values) become ``mean`` and ``max``
+entries; nested dicts such as ``quantiles`` are prefixed.

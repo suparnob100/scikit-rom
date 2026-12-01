@@ -4,55 +4,91 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skrom"
-version = "1.0.0"
+version = "2.0.0"
 description = "A python toolbox for projection-based ROMs"
 readme = "README.md"
-requires-python = ">=3.11"
-license = { text = "MIT" }
+requires-python = ">=3.11,<3.13"
+license = "MIT"
 
 authors = [
   { name = "Ali Syed", email = "saabidi1@tamu.edu" },
-  { name = "Suparno Bhattacharyya", email = "suparno@iitisc.ac.in" }
+  { name = "Suparno Bhattacharyya", email = "suparno@iitism.ac.in" }
 ]
 
 dependencies = [
+  "click",
   "numpy",
   "scipy",
   "sympy",
   "matplotlib==3.8.4",
-  "scikit-fem[all]",
+  "scikit-fem[all]>=12.0",
+  "meshio",
   "pyamg",
   "pyDOE",
-  "ptitprince",
   "scikit-learn",
+  "threadpoolctl",
   "h5py",
   "gmsh",
-  "plotly",
-  "ipywidgets",
-  "nbformat",
-  "anywidget",
-  "jupyterlab_widgets",
-  "ipykernel",
-
-  # Install local style package automatically
-  "sci_mplstyle_package @ file:./src/skrom/utils/visualization/sci_mplstyle_package"
 ]
 
-# NOTE: The petsc4py wheels used by the `petsc311` extra are sourced from the simnibs/petsc4py project:
-# https://github.com/simnibs/petsc4py
+# NOTE: optional PETSc support: see petsc_installer/install_petsc.py (wheels from https://github.com/simnibs/petsc4py)
 
 [project.optional-dependencies]
-petsc311 = [
-  # Windows (x86_64)
-  "petsc4py @ file:./petsc_installer/petsc4py-3.23.2-cp311-cp311-win_amd64.whl ; python_version == '3.11' and sys_platform == 'win32' and platform_machine == 'AMD64'",
-  "mpi4py ; sys_platform == 'win32'",
-
-  # Linux (x86_64)
-  "petsc4py @ file:./petsc_installer/petsc4py-3.23.2-cp311-cp311-manylinux_2_28_x86_64.whl ; python_version == '3.11' and sys_platform == 'linux' and platform_machine == 'x86_64'",
-
-  # macOS (Apple Silicon, macOS 14+ wheel tag)
-  "petsc4py @ file:./petsc_installer/petsc4py-3.23.2-cp311-cp311-macosx_14_0_arm64.whl ; python_version == '3.11' and sys_platform == 'darwin' and platform_machine == 'arm64'",
+visualization = [
+  "anywidget",
+  "IPython",
+  "ipywidgets",
+  "pandas",
+  "pillow",
+  "plotly>=6.0",
+  "ptitprince",
 ]
+
+studio = [
+  "pyvista>=0.44",
+  "trame>=3",
+  "trame-vtk",
+  "trame-vuetify",
+  "trame-pyvista",
+]
+
+autodiff = [
+  "jax>=0.4.38,<0.5",
+]
+
+notebook = [
+  "ipykernel",
+  "jupyter_server",
+  "notebook",
+]
+
+examples = [
+  "anywidget",
+  "IPython",
+  "ipywidgets",
+  "jax>=0.4.38,<0.5",
+  "ipykernel",
+  "jupyter_server",
+  "notebook",
+  "pandas",
+  "pillow",
+  "plotly>=6.0",
+  "ptitprince",
+]
+
+test = [
+  "pytest>=7",
+]
+
+dev = [
+  "build>=1.2",
+  "pytest>=7",
+]
+
+# PETSc: the petsc4py wheels in petsc_installer/ (from the simnibs/petsc4py project) are not on PyPI and are not part
+# of the built distributions, so no extra points at them. From a source checkout run
+#     python petsc_installer/install_petsc.py
+# which installs the wheel matching this Python and platform, plus mpi4py.
 
 
 [project.scripts]
@@ -60,9 +96,11 @@ skrom = "skrom.cli:cli"
 
 [tool.setuptools]
 include-package-data = true
+py-modules = ["notebook_bootstrap"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+namespaces = true
 
 [tool.setuptools.package-dir]
 "" = "src"
@@ -71,17 +109,14 @@ where = ["src"]
 skrom = [
   "templates/problem_template/*.py",
   "templates/problem_template/*.ipynb",
-
-  "assets/fonts/lora/*.ttf",
-  "assets/fonts/lora/*.otf",
-  "assets/fonts/lora/*.txt",
-  "assets/fonts/lora/LICENSE*",
-
-  "assets/fonts/latinmodern/*.ttf",
-  "assets/fonts/latinmodern/*.otf",
-  "assets/fonts/latinmodern/*.txt",
-  "assets/fonts/latinmodern/LICENSE*",
+  "utils/visualization/*.mplstyle",
+  "studio/static/*",
+  "studio/validation/*.json",
+  "studio/validation/meshes/*",
 ]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["*.egg-info/*", "build/*", "__pycache__/*"]
+
+[tool.pytest.ini_options]
+markers = ["slow: long validation cases (SKROM_STUDIO_SLOW=1)"]

@@ -1,0 +1,36 @@
+# rom.rom_utils.collect_residuals_ecm { #skrom.rom.rom_utils.collect_residuals_ecm }
+
+```python
+rom.rom_utils.collect_residuals_ecm(
+    NLS_train_ms,
+    NLS_train_mean,
+    V_sel,
+    reconstruct_solution,
+    Residual,
+    training_params,
+    assemble_kwargs,
+    extra_kwargs=None,
+    hyper_basis=None,
+)
+```
+
+Evaluate and store ECM residual samples at the element–Gauss-point level.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Evaluate and store ECM residual samples at the element–Gauss-point level.
+
+## Notes {.doc-section .doc-section-notes}
+
+For each snapshot this routine:
+- projects the mean-shifted snapshot to reduced coordinates,
+- reconstructs the full field,
+- evaluates ``Residual.hyperreduction_ecm(**kw)``, and
+- stacks the transposed result so each snapshot contributes a block of shape
+  ``(r, n_elements * n_q)``.
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name      | Type                                                | Description                           |
+|-----------|-----------------------------------------------------|---------------------------------------|
+| q_mus_ecm | (ndarray, shape(n_snapshots * r, n_elements * n_q)) | Snapshot matrix used by ECM training. |

@@ -1,0 +1,30 @@
+# rom.problem_mixins.SecondOrderHyperROM { #skrom.rom.problem_mixins.SecondOrderHyperROM }
+
+```python
+rom.problem_mixins.SecondOrderHyperROM()
+```
+
+Second-order dynamics (generalized-alpha): ECSW / ECM on the static residual r, or on its nonlinear part with
+the linear rest projected exactly (see the module docstring for the hooks).
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [hyper_training_blocks](#skrom.rom.problem_mixins.SecondOrderHyperROM.hyper_training_blocks) | Training rows of ECSW (per element) or ECM (per quadrature point), one block per run: the contributions of |
+
+### hyper_training_blocks { #skrom.rom.problem_mixins.SecondOrderHyperROM.hyper_training_blocks }
+
+```python
+rom.problem_mixins.SecondOrderHyperROM.hyper_training_blocks(
+    method,
+    V,
+    ref,
+    histories,
+    params,
+    stride=1,
+)
+```
+
+Training rows of ECSW (per element) or ECM (per quadrature point), one block per run: the contributions of
+the sampled form, projected on the basis, at the projected states of every stride-th time step.

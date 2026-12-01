@@ -1,0 +1,260 @@
+---
+title: "Greedy sampling"
+description: "Choosing training parameters where the ROM is worst, for stationary and time-dependent problems."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.workflow.residual_greedy`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/residual_greedy.py)
+(residual-based POD-greedy) and [`skrom.workflow.greedy`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/greedy.py)
+(weak greedy on a `RomQuery`).
+:::
+
+## The idea
+
+This section gives you the greedy loop in four steps.
+
+Greedy sampling picks training parameters as it goes, instead of fixing them in advance. A fixed
+design, such as a [Sobol set](../appendix/glossary.qmd#sampling), spends full solves where the ROM
+may already be good. Greedy sampling spends each one where the ROM is worst.
+
+Start from one full solve (`residual_greedy`) or two (`greedy_sampling`), then repeat:
+
+1. Evaluate a cheap [error indicator](../appendix/glossary.qmd#error-indicator) $\eta(\mu)$ of the
+   current ROM at every candidate in the [pool](../appendix/glossary.qmd#candidate-pool). It needs
+   no full solve. In general it still assembles one full-order residual per candidate, which costs
+   $O(N)$. Only the affine path (`greedy_affine`) avoids this with small precomputed Gram matrices.
+2. Run the full model at the worst candidate.
+3. Enrich the basis with the new solution.
+4. Stop when $\max_\mu \eta(\mu)$ drops below a tolerance.
+
+You run the full model only where it is needed.
+
+## Residual-based greedy
+
+This section shows you how to call `residual_greedy` and what it computes.
+
+Call `residual_greedy` with the problem, the full-order class and a candidate pool:
+
+```python
+from skrom.workflow import residual_greedy
+
+result = residual_greedy(
+    prob, fom_cls, pool,          # pool: (n, d) array, or callable iteration -> (n, d)
+    tol=1e-3, max_iter=20,
+    modes_per_step=1, inner="h1",
+)
+V, ref = result.V, result.ref
+```
+
+The same function handles **stationary** problems (one state per solve) and **spatio-temporal**
+problems (a trajectory of $n_t$ states per solve). A problem is treated as time-dependent when its
+solutions have more than one state.
+
+### Indicator
+
+This subsection explains how greedy estimates the ROM error at a candidate without solving the full
+model there. It then gives the formula `residual_greedy` uses.
+
+#### The symbols
+
+- $A$: the full-order system matrix. For a linear problem the discrete equations are $A u = f$, and
+  $A$ is the stiffness matrix. For a nonlinear problem, $A$ is the Jacobian, the matrix of the
+  equations linearised at the current state.
+- $f$: the right-hand side, such as the loads or the heat sources.
+- $u$: the full-order solution. You do not have it at a candidate.
+- $u_r$: the ROM solution, written on the full mesh: $u_r = u_{\mathrm{ref}} + V\hat u$. Here $V$ is the
+  [reduced basis](../appendix/glossary.qmd#reduced-basis), $\hat u$ the reduced coordinates, and
+  $u_{\mathrm{ref}}$ the [reference state](../appendix/glossary.qmd#reference-state).
+- $e = u - u_r$: the error you want to know.
+- A norm $\lVert v\rVert$: one number for the size of a vector $v$. The plain one is
+  $\sqrt{v^\top v}$.
+
+#### Step 1: the residual points to the error
+
+You cannot compute $e$ at a candidate. It needs $u$, and $u$ needs a full solve. You can compute the
+**residual**
+
+$$
+r = f - A u_r .
+$$
+
+It tells you how far the ROM solution is from satisfying the full equations. It needs only $A$ and
+$f$ at that parameter, not a solve.
+
+The residual and the error are linked. Subtract $A u_r$ from both sides of $A u = f$:
+
+$$
+A\,e = r .
+$$
+
+So $e$ is what you get when you solve the full equations with $r$ as the load. A large residual
+means a large error. How large depends on $A$: a stiff structure turns a large force into a small
+displacement. For a nonlinear problem this link holds approximately, for small errors.
+
+#### Step 2: put the residual in the units of the solution
+
+The residual and the solution have different units. In elasticity, $u$ is a displacement and $r$
+is a force. In heat conduction, $u$ is a temperature and $r$ is a heat flow. So you cannot compare
+$\lVert r\rVert$ with $\lVert u\rVert$ directly.
+
+The fix has two parts.
+
+1. Pick a matrix $X$ to measure solutions: $\lVert u\rVert_X = \sqrt{u^\top X u}$. $X$ must be
+   symmetric and positive definite, that is, $u^\top X u > 0$ for every nonzero $u$, so the number
+   is a valid size. scikit-rom builds $X$ from the mesh:
+   - `inner="l2"`: the mass matrix, which integrates $u^2$ over the domain. It measures the size of
+     the field.
+   - `inner="h1"`: the mass matrix plus the matrix that integrates $\lvert\nabla u\rvert^2$. It also
+     measures the gradients.
+
+   See [error norms](../appendix/glossary.qmd#error-norms).
+2. Measure the residual with $X^{-1}$:
+
+   $$
+   \lVert r\rVert_{X^{-1}} = \sqrt{r^\top X^{-1} r} .
+   $$
+
+   This is the **dual norm**. The vector $z = X^{-1} r$ solves $X z = r$. That solve turns a
+   force-like vector into a displacement-like one, so the dual norm is in the units of the solution.
+
+A special case shows why this works. Take $X = A$, for a linear problem whose $A$ is symmetric and
+positive definite (true for most diffusion and elasticity problems). Because $A e = r$,
+
+$$
+\sqrt{r^\top A^{-1} r} = \sqrt{e^\top A\, e} .
+$$
+
+The right side is the energy norm of the error: in elasticity, the square root of twice the strain
+energy stored in the error field. So with $X = A$, the dual norm of the residual is exactly the size
+of the error, and you never solve the full model. The `"stiffness"` option below uses this.
+
+#### Step 3: divide out the size of $A$
+
+With another $X$, such as the `"h1"` matrix, the dual norm still carries the scale of $A$. For
+example, double the Young's modulus and the residual doubles for the same error. The constant $c$
+removes this scale. It is the residual size per unit of solution size, measured once on the first
+full solve $u_0$, with its system matrix $A_0$:
+
+$$
+c = \frac{\lVert A_0 u_0\rVert_{X^{-1}}}{\lVert u_0\rVert_X} .
+$$
+
+This is the default, `"action"`. Dividing the dual norm by $c$ turns a residual size into an error
+size.
+
+#### The indicator
+
+For a candidate $\mu$, scikit-rom writes the ROM solution on the full mesh,
+$U = u_{\mathrm{ref}} + V\hat u$. A time-dependent problem gives one row $u_n$ per time step $n$; a
+stationary problem gives one row. The problem's `greedy_residual(cls, mu, U)` returns the residual
+$r_n$ of each row. The indicator is
+
+$$
+\eta(\mu) = \sqrt{\frac{\tfrac1c \sum_n r_n^\top X^{-1} r_n}{c \sum_n u_n^\top X u_n}} .
+$$
+
+For one state this is $\eta = \lVert r\rVert_{X^{-1}} \big/ \big(c\,\lVert u_r\rVert_X\big)$: the residual
+in solution units (Steps 2 and 3), divided by the size of the ROM solution. So $\eta$ estimates the
+relative error $\lVert e\rVert / \lVert u\rVert$.
+
+$\eta$ is an estimate, not a guaranteed upper bound: the true error can be larger. It is close to
+the true relative error when $X$ is close to $A$. Greedy only needs it to rank the candidates, that
+is, to find where the ROM is worst.
+
+The problem attribute `greedy_norm` sets $X$ and $c$:
+
+| `greedy_norm` | $X$ | $c$ |
+|---|---|---|
+| `"action"` (default) | the mesh matrix $H$ chosen by `inner=` (`"h1"`, `"l2"` or `"h1_semi"`) | residual size per unit solution size, measured on the first solve |
+| `"stiffness"` | symmetric part of $A_0$, the system matrix at the first parameter | 1, and $\eta$ is divided by `greedy_alpha(mu, mu0)` when the problem provides it |
+| `"diagonal"` | $H$ | $\mathrm{mean}\,\lvert\mathrm{diag} A_0\rvert / \mathrm{mean}\,\mathrm{diag} H$ |
+
+The system matrix $A_0$ comes from the problem's `greedy_operator(cls, mu0, u0)`. For problems with an
+[affine decomposition](affine.qmd) (`greedy_affine = True`), the residual norm comes from small
+precomputed matrices of inner products between basis vectors (Gram matrices). Its cost does not
+depend on the mesh.
+
+### Enrichment (POD-greedy)
+
+This subsection tells you how a new solution enters the basis.
+
+1. The new solution minus $u_{\mathrm{ref}}$ is deflated against $V$: the part that $V$ already
+   captures is removed.
+2. The leading left singular vectors of the remainder are appended: up to `modes_per_step` for a
+   trajectory, at most one for a stationary solve.
+
+This is the [POD-greedy](../appendix/glossary.qmd#pod-greedy) method of
+[Haasdonk and Ohlberger 2008](../appendix/references.qmd#haasdonk2008).
+
+### Stopping
+
+This subsection lists the stop reasons and what the result holds.
+
+The full-order residual of the first solve gives a **floor** $\eta(u_0)$. It is not zero, because the
+full solver itself stops at a tolerance. Estimates below about $3\times$ floor cannot be told apart.
+To go lower, tighten the full model's Newton tolerance. With `verbose=True`, `residual_greedy` prints a note if the floor exceeds
+$0.1\,$`tol`. The floor is 0 for problems that set `greedy_rates_from_rom`. Each iteration stops with one
+`stop_reason`:
+
+- `"target"`: $\max\eta \le$ `tol` (`converged=True`);
+- `"floor"`: $\max\eta \le 3\times$ floor but above `tol`;
+- `"captured"`: the new solution added nothing to the basis;
+- `"limit"`: `max_iter` full solves after the first one (so `max_iter + 1` in total), or all
+  candidates already solved.
+
+`ResidualGreedyResult` holds:
+
+- `V`, `ref`, `params`, `solutions`;
+- `history`: one row per iteration with timings, number of modes, and maximum and median indicator;
+- `converged`, `stop_reason`, `floor`, `seconds`, `loaded`, `x_norm`, and the property
+  `n_fom_solves`;
+- `estimator(mu, U=None)`, which uses the final basis.
+
+### What the problem must provide
+
+This subsection lists the methods your problem class needs.
+
+Problem-specific code plugs in through methods on the problem class, not through the hook registry.
+
+- Required: `basis`, `free_dofs`, `fom_solver`, `rom_solver`, `greedy_residual(cls, param, U)` and
+  `greedy_operator(cls, param, u)`.
+- Optional: `greedy_norm`, `greedy_alpha`, `greedy_affine`, `greedy_rom_solver`,
+  `greedy_rates_from_rom`.
+- With `greedy_affine = True`: also `greedy_affine_parts` and `greedy_affine_rows`.
+
+Studio-generated problems provide them, except eigenproblems. No library mixin supplies them, so a
+hand-written problem must implement them.
+
+## Weak greedy on a `RomQuery`
+
+This section shows you the simpler greedy loop that works with any `RomQuery`. It is called *weak*
+because it picks the maximum of an error estimate, not of the true error.
+
+Wrap the problem in a `RomQuery` and call `greedy_sampling`:
+
+```python
+from skrom.workflow import RomQuery, greedy_sampling
+
+query = RomQuery(master, V, train_ref)
+result = greedy_sampling(query, candidates, indicator="hierarchical", tol=1e-2, max_iter=20)
+```
+
+- `greedy_sampling` works with any problem wrapped in a [`RomQuery`](error-estimation.qmd).
+- The default `"hierarchical"` indicator compares the ROM with all modes against the ROM with one
+  mode fewer, in **percent**. So the default `tol=1e-2` means 0.01 %.
+- You can pass a callable `(mu, u_rom) -> float` instead, for example one wrapping
+  `ResidualIndicator`.
+- Enrichment uses `update_basis`.
+- `monitor=(params, truths)` logs the true error per iteration for diagnostics.
+- `GreedyResult` holds `V`, `ref`, `picked`, `history` and `converged`.
+
+Note the different scales: `residual_greedy`'s `tol` is a relative fraction, `greedy_sampling`'s
+hierarchical `tol` is a percentage.
+
+## Further reading
+
+This section points you to sources for greedy sampling.
+
+- [Hesthaven et al. 2016](../appendix/references.qmd#hesthaven2016): the weak greedy algorithm and residual error bounds.
+- [Haasdonk and Ohlberger 2008](../appendix/references.qmd#haasdonk2008): POD-greedy for time-dependent problems.
+- [Error norms](../appendix/glossary.qmd#error-norms): the norms behind $X$ and `inner=`.

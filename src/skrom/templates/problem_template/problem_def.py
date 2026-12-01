@@ -11,7 +11,7 @@ It wires together domain setup, forms, properties, FOM operators, ROM operators,
 
 import numpy as np
 import os
-from skrom.problem_classes.static.master_class import register_problem, Problem
+from skrom.problem_classes.masterclass import Problem, register_problem
 
 # Derive the problem name from this file’s parent folder
 PROBLEM_NAME = os.path.basename(os.path.dirname(__file__))
@@ -39,15 +39,18 @@ class ProblemTemplate(Problem):
         
         Example
         -------
-        >>> from domain import domain_
-        >>> return domain_()
+        >>> from domain import domain_, normalise_boundary_keys
+        >>> return normalise_boundary_keys(domain_())
         
         Required keys (but not limited to) in the returned dict:
         * 'mesh', 'basis'
-        * 'free_dofs', 'dirichlet_dofs', 'dirichlet_value'
+        * 'free_dofs', 'dirichlet_boundary_dofs', 'dirichlet_boundary_value'
+
+        The older keys 'dirichlet_dofs' and 'dirichlet_value' are accepted as a
+        fallback: ``normalise_boundary_keys`` copies them to the new names.
         """
-        # TODO: from domain import domain_
-        # return domain_()
+        # TODO: from domain import domain_, normalise_boundary_keys
+        # return normalise_boundary_keys(domain_())
         raise NotImplementedError("Define domain(...)")
 
     # ------------------------------------------------------------------
@@ -141,7 +144,7 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object
+        cls : master workflow object
             Runtime-state container injected by the master class.  Provides
             simulation metadata such as **cls.cur_itr** (current sample),
             solver tolerances, logging utilities, etc.
@@ -158,7 +161,7 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object
+        cls : master workflow object
             Simulation context (see *fom_operators* docstring).
         """
         raise NotImplementedError("Define fom_rhs(...)")
@@ -176,7 +179,7 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object
+        cls : master workflow object
             Contains run-time info such as **cls.cur_itr**.
         param : ndarray or scalar
             Parameter vector/value μ at which to solve.
@@ -200,7 +203,7 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object   – simulation context  
+        cls : master workflow object
         param : ndarray or scalar   – parameter vector/value μ
         """
         raise NotImplementedError("Define reduced_operators(...)")
@@ -219,7 +222,7 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object
+        cls : master workflow object
             Gives access to run-time metadata (e.g. **cls.cur_itr**).
         param : ndarray or scalar
             Parameter vector/value μ.
@@ -232,7 +235,7 @@ class ProblemTemplate(Problem):
         raise NotImplementedError("Define rom_solver(...)")
 
     # ------------------------------------------------------------------
-    # Hyper-reduction (ECSW / DEIM)
+    # Hyper-reduction (ECSW / DEIM / GNAT / ECM)
     # ------------------------------------------------------------------
     def hyper_rom_operators_ecsw(self, cls, param):
         """Compute operators (sampling matrices, weights, …) for the ECSW method.
@@ -243,7 +246,7 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object   – simulation context  
+        cls : master workflow object
         param : ndarray or scalar   – parameter vector/value μ
         """
         raise NotImplementedError("Define hyper_rom_operators_ecsw(...)")
@@ -258,10 +261,20 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object   – simulation context  
+        cls : master workflow object
         param : ndarray or scalar   – parameter vector/value μ
         """
         raise NotImplementedError("Define hyper_rom_operators_deim(...)")
+
+    def hyper_rom_operators_gnat(self, cls, param):
+        """Compute the sampled fully discrete residual and Jacobian action.
+
+        A GNAT problem should return the quantities required by its
+        Gauss--Newton least-squares update, normally assembled through
+        ``create_hyperreduced_linear_form`` and
+        ``create_hyperreduced_bilinear_form``.
+        """
+        raise NotImplementedError("Define hyper_rom_operators_gnat(...)")
 
     def hyper_rom_solver_deim(self, cls, param):
         """Solve the DEIM hyper-reduced model.
@@ -277,7 +290,7 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object   – simulation context  
+        cls : master workflow object
         param : ndarray or scalar   – parameter vector/value μ
         """
         raise NotImplementedError("Define hyper_rom_solver_deim(...)")
@@ -296,10 +309,19 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object   – simulation context  
+        cls : master workflow object
         param : ndarray or scalar   – parameter vector/value μ
         """
         raise NotImplementedError("Define hyper_rom_solver_ecsw(...)")
+
+    def hyper_rom_solver_gnat(self, cls, param):
+        """Solve the GNAT fully discrete minimum-residual model.
+
+        Residual snapshots should be collected at nonlinear iterations across
+        training parameters and time steps before calling
+        ``train_hyperreduction('gnat', ...)``.
+        """
+        raise NotImplementedError("Define hyper_rom_solver_gnat(...)")
     
     def hyper_rom_solver_ecm(self, cls, param):
         """Solve the ECM hyper-reduced model.
@@ -315,7 +337,7 @@ class ProblemTemplate(Problem):
         
         Parameters
         ----------
-        cls : master_class object   – simulation context  
+        cls : master workflow object
         param : ndarray or scalar   – parameter vector/value μ
         """
         raise NotImplementedError("Define hyper_rom_solver_ecm(...)")

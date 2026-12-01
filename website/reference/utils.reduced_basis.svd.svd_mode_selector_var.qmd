@@ -1,0 +1,19 @@
+# utils.reduced_basis.svd.svd_mode_selector_var { #skrom.utils.reduced_basis.svd.svd_mode_selector_var }
+
+```python
+utils.reduced_basis.svd.svd_mode_selector_var(
+    data,
+    tolerance=0.001,
+    modes=False,
+    *,
+    plot=False,
+    show=False,
+    **plot_kwargs,
+)
+```
+
+Select modes using an uncaptured-variance tolerance.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Select modes using an uncaptured-variance tolerance.

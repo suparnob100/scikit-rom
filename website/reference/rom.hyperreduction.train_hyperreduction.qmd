@@ -1,0 +1,11 @@
+# rom.hyperreduction.train_hyperreduction { #skrom.rom.hyperreduction.train_hyperreduction }
+
+```python
+rom.hyperreduction.train_hyperreduction(method, training_matrix, **kwargs)
+```
+
+Train DEIM/S-OPT, GNAT, ECSW, or ECM and return one artifact.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Train DEIM/S-OPT, GNAT, ECSW, or ECM and return one common artifact.

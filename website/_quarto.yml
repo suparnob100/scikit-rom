@@ -1,0 +1,294 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - "*.qmd"
+    - "!MISSING_DOCSTRINGS.md"
+    - "!PHASE1_NOTES.md"
+    - "!STYLE.md"
+  resources:
+    - assets/videos/*.vtt
+    - assets/videos/*_poster.png
+
+website:
+  title: "scikit-rom"
+  description: "Projection-based reduced-order models for scikit-fem."
+  site-url: "https://suparnob100.github.io/scikit-rom/"
+  repo-url: "https://github.com/suparnob100/scikit-rom"
+  repo-subdir: website
+  repo-actions: [source, issue]
+  page-navigation: true
+  back-to-top-navigation: true
+  search:
+    location: navbar
+    type: overlay
+  navbar:
+    logo: assets/images/logo.png
+    title: false
+    left:
+      - text: "Get started"
+        href: get-started/install.qmd
+      - text: "Concepts"
+        href: concepts/index.qmd
+      - text: "Tutorials"
+        href: tutorials/index.qmd
+      - text: "Studio"
+        href: studio/index.qmd
+      - text: "API"
+        href: reference/index.qmd
+      - text: "Glossary"
+        href: appendix/glossary.qmd
+    right:
+      - text: "v1.0.0-beta (paper)"
+        href: "https://scikitrom.github.io/v1/"
+      - icon: github
+        href: "https://github.com/suparnob100/scikit-rom"
+        aria-label: GitHub
+  sidebar:
+    style: docked
+    collapse-level: 1
+    contents:
+      - text: "Home"
+        href: index.qmd
+      - section: "Get started"
+        contents:
+          - get-started/install.qmd
+          - get-started/first-rom.qmd
+      - section: "Concepts"
+        href: concepts/index.qmd
+        contents:
+          - concepts/pod.qmd
+          - concepts/galerkin.qmd
+          - concepts/affine.qmd
+          - concepts/hyperreduction.qmd
+          - concepts/greedy.qmd
+          - concepts/error-estimation.qmd
+          - concepts/energy-closure.qmd
+      - section: "Tutorials"
+        href: tutorials/index.qmd
+        contents:
+          - section: "Heat transfer"
+            contents:
+              - tutorials/heat-1d-piecewise.qmd
+              - tutorials/heat-star.qmd
+              - tutorials/heat-1d-nonlinear.qmd
+              - tutorials/heat-2d-transient.qmd
+          - section: "Solid mechanics"
+            contents:
+              - tutorials/elasticity-3d-linear.qmd
+              - tutorials/elasticity-plate-hole.qmd
+              - tutorials/beam-buckling-2d.qmd
+              - tutorials/hyperelasticity-3d.qmd
+              - tutorials/axial-bar-nonlinear.qmd
+          - section: "Structural dynamics"
+            contents:
+              - tutorials/beam-vibration-3d.qmd
+              - tutorials/timoshenko-eigenmodes.qmd
+              - tutorials/von-karman-beam.qmd
+          - section: "Reaction, diffusion and transport"
+            contents:
+              - tutorials/reaction-diffusion-3-material.qmd
+              - tutorials/ard-2d-gnat.qmd
+              - tutorials/burgers-1d-gnat.qmd
+          - section: "Mode selection"
+            contents:
+              - tutorials/energy-closure.qmd
+      - section: "Studio"
+        href: studio/index.qmd
+        contents:
+          - studio/index.qmd
+          - studio/first-study.qmd
+          - studio/hooks.qmd
+          - studio/workflow.qmd
+          - studio/families.qmd
+      - section: "Build your own problem"
+        href: custom-problem/index.qmd
+        contents:
+          - custom-problem/index.qmd
+      - section: "API reference"
+        href: reference/index.qmd
+        contents:
+          - reference/index.qmd
+      - section: "Appendix"
+        contents:
+          - appendix/glossary.qmd
+          - appendix/references.qmd
+  page-footer:
+    left: "scikit-rom · MIT licence"
+    right: "Built with [Quarto](https://quarto.org)"
+
+quartodoc:
+  package: skrom
+  dir: reference
+  title: "API reference"
+  style: pkgdown
+  parser: numpy
+  render_interlinks: false
+  sections:
+    - title: "Reduced bases"
+      desc: "POD and SVD mode selection (`skrom.utils.reduced_basis`)."
+      contents:
+        - utils.reduced_basis.svd.svd_mode_selector
+        - utils.reduced_basis.svd.svd_mode_selector_var
+        - utils.reduced_basis.svd.svd_tolerance_explorer
+        - utils.reduced_basis.pod.pod
+        - utils.reduced_basis.pod.weighted_pod
+        - utils.reduced_basis.pod.fem_inner_product
+        - utils.reduced_basis.pod.randomized_pod
+        - utils.reduced_basis.pod.incremental_pod
+        - utils.reduced_basis.pod.IncrementalPOD
+        - utils.reduced_basis.pod.hierarchical_pod
+    - title: "Reduced forms and solvers"
+      desc: "Galerkin projection of scikit-fem forms and ROM solvers (`skrom.rom`)."
+      contents:
+        - rom.bilinear_form_rom.BilinearFormROM
+        - rom.linear_form_rom.LinearFormROM
+        - rom.nonlinear_form_rom.NonlinearFormROM
+        - rom.linear_part.split_forms
+        - rom.linear_part.linear_rest_operator
+        - rom.linear_part.linear_rest_columns
+        - rom.linear_part.stack_row_compressed
+        - rom.rom_utils.reconstruct_solution
+        - rom.rom_utils.update_basis
+        - rom.rom_utils.solve_rom_newton
+        - rom.rom_utils.solve_linear
+        - rom.rom_utils.collect_residuals
+        - rom.rom_utils.collect_residuals_ecm
+        - rom.rom_utils.collect_residuals_t
+        - rom.rom_utils.train_test_split
+        - rom.rom_utils.latin_hypercube_train_test_split
+        - rom.rom_utils.sobol_train_test_split
+        - rom.rom_utils.generate_sobol
+        - rom.rom_utils.generate_lhs
+        - rom.rom_utils.generate_gaussian_samples
+        - rom.rom_utils.cache_rom_result
+    - title: "Problem classes"
+      desc: "The `Problem` base class, simulation drivers and ROM mixins."
+      contents:
+        - problem_classes.masterclass.Problem
+        - problem_classes.masterclass.register_problem
+        - problem_classes.masterclass.get_problem
+        - problem_classes.masterclass.fom_simulation
+        - problem_classes.masterclass.rom_simulation
+        - rom.problem_mixins.dirichlet_split
+        - rom.problem_mixins.LiftedGalerkinROM
+        - rom.problem_mixins.SampledResidualHyperROM
+        - rom.problem_mixins.EnergyECMHyperROM
+        - rom.problem_mixins.StepResidualHyperROM
+        - rom.problem_mixins.SecondOrderHyperROM
+    - title: "Hyper-reduction"
+      desc: "Common interface for DEIM, GNAT, ECSW and ECM."
+      contents:
+        - rom.hyperreduction.train_hyperreduction
+        - name: rom.hyperreduction.HyperReductionData
+          include_attributes: false   # properties are listed in the class docstring
+        - rom.hyperreduction.HyperReductionMethod
+        - rom.hyperreduction.collect_hyperreduction_snapshots
+        - rom.hyperreduction.create_hyperreduced_linear_form
+        - rom.hyperreduction.create_hyperreduced_bilinear_form
+        - rom.hyperreduction.create_hyperreduced_nonlinear_form
+        - rom.hyperreduction.normalize_hyperreduction_method
+        - rom.hyperreduction.require_hyperreduction_data
+    - title: "DEIM / S-OPT"
+      contents:
+        - rom.deim.deim.deim
+        - rom.deim.bilinear_form_hyperrom_deim.BilinearFormHYPERROM_deim
+        - rom.deim.linear_form_hyperrom_deim.LinearFormHYPERROM_deim
+    - title: "GNAT"
+      contents:
+        - rom.gnat.gnat.GNAT
+        - rom.gnat.gnat.solve_gnat_step
+        - rom.gnat.gnat.collect_gnat_snapshots
+        - rom.gnat.bilinear_form_hyperrom_gnat.BilinearFormHYPERROM_gnat
+        - rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat
+    - title: "ECSW"
+      contents:
+        - rom.ecsw.hyperreduce.hyperreduce
+        - rom.ecsw.custom_nnls.NNLSSolver
+        - rom.ecsw.bilinear_form_hyperrom_ecsw.BilinearFormHYPERROM_ecsw
+        - rom.ecsw.linear_form_hyperrom_ecsw.LinearFormHYPERROM_ecsw
+    - title: "ECM"
+      contents:
+        - rom.ecm.train_ecm.ECM
+        - rom.ecm.train_ecm.ECM_from_skrom
+        - rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod
+        - rom.ecm.helpers.dense_ecm_weights
+        - rom.ecm.helpers.flat_to_element_gauss_weights
+        - rom.ecm.helpers.active_ecm_elements
+        - rom.ecm.bilinear_form_hyperrom_ecm.BilinearFormHYPERROM_ecm
+        - rom.ecm.linear_form_hyperrom_ecm.LinearFormHYPERROM_ecm
+        - rom.ecm.nonlinear_form_hyperrom_ecm.NonlinearFormHYPERROM_ecm
+        - workflow.boundary_cubature.BoundaryCubature
+        - workflow.boundary_cubature.facet_probes
+    - title: "Error metrics"
+      desc: "Accuracy metrics and reports."
+      contents:
+        - rom.rom_error_est.compute_rom_error_metrics_flat
+        - rom.rom_error_est.generate_rom_error_report
+        - rom.rom_error_est.plot_rom_error_diagnostics_flat
+        - rom.rom_error_est_t.compute_rom_error_metrics_flat
+        - rom.rom_error_est_t.generate_rom_error_report
+        - rom.rom_error_est_t.plot_rom_param_diagnostics_t
+    - title: "Workflow: sampling and selection"
+      desc: "Splits, basis-size selection, greedy sampling and energy closure (`skrom.workflow`)."
+      contents:
+        - workflow.splits.train_val_test_split
+        - workflow.splits.Split
+        - workflow.splits.split_from_masks
+        - workflow.splits.kfold_masks
+        - workflow.selection.projection_errors
+        - workflow.selection.mode_convergence
+        - workflow.selection.rom_validation_curve
+        - workflow.selection.select_modes
+        - workflow.selection.learning_curve
+        - workflow.selection.ModeCurve
+        - workflow.residual_greedy.residual_greedy
+        - workflow.residual_greedy.ResidualGreedyResult
+        - workflow.greedy.greedy_sampling
+        - workflow.greedy.GreedyResult
+        - workflow.energy_closure.energy_closure
+        - name: workflow.energy_closure.EnergyClosure
+          include_attributes: false   # properties are listed in the class docstring
+        - workflow.energy_closure.velocity_from_displacement
+    - title: "Workflow: online use"
+      contents:
+        - workflow.online.RomQuery
+        - workflow.online.ParameterDomain
+        - workflow.online.ResidualIndicator
+        - workflow.online.stability_constant
+        - workflow.online.hierarchical_indicator
+    - title: "Workflow: experiments, hooks, export"
+      contents:
+        - workflow.experiments.ExperimentLog
+        - workflow.experiments.RomSearch
+        - workflow.experiments.compare_results
+        - workflow.experiments.evaluate_metrics
+        - workflow.experiments.export_report
+        - workflow.experiments.flatten_metrics
+        - workflow.experiments.format_table
+        - workflow.experiments.register_metric
+        - workflow.experiments.unregister_metric
+        - workflow.hooks.HookRegistry
+        - workflow.hooks.Hook
+        - workflow.notebook_export.rom_workflow_cells
+        - workflow.notebook_export.write_notebook
+
+format:
+  html:
+    theme:
+      light: [cosmo, assets/theme-light.scss]
+      dark: [darkly, assets/theme-dark.scss]
+    css: assets/styles.css
+    respect-user-color-scheme: true
+    include-after-body: assets/site-js.html
+    toc: true
+    toc-depth: 3
+    code-copy: true
+    code-overflow: wrap
+    highlight-style: a11y
+    html-math-method: katex
+    link-external-newwindow: true
+
+execute:
+  freeze: auto
+  eval: false

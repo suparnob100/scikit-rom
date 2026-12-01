@@ -1,0 +1,96 @@
+---
+title: "Studio problem families"
+description: "The equation types Studio can write, and which ROM features each one supports."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** `FAMILIES` and the `render_problem*` functions of
+[`skrom.studio.codegen`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/studio/codegen.py).
+:::
+
+The study's `equation.type` picks the family. The family decides the full-order solver Studio
+writes, and which reduction features you get.
+
+The study in [Your first study](first-study.qmd) uses `linear`.
+
+## Families
+
+This section lists the seven equation types.
+
+| `type` | Equation | Full-order solver |
+|---|---|---|
+| `linear` | $\sum_i \theta_i(\mu)\, a_i(u, v) = \sum_j \phi_j(\mu, t)\, l_j(v)$ | linear solve |
+| `transient` | $M \dot u + K u = f(t)$ | theta method |
+| `dynamic` | $M \ddot u + C \dot u + K u = f(t)$ | Newmark |
+| `eigen` | $K(\mu)\,\phi = \lambda M(\mu)\,\phi$, lowest modes | `skrom.utils.dynamics.eigen.solve_eigen` |
+| `nonlinear` | $R(u; \mu) = 0$ | Newton (optional load continuation) |
+| `nonlinear_transient` | time dependent, nonlinear | implicit Euler / theta, Newton per step |
+| `nonlinear_dynamic` | $M \ddot u + C \dot u + r(u) = 0$ | generalized-alpha, Newton per step |
+
+## What each family supports
+
+This section tells you which ROM features you can use per family.
+
+| Family | Affine projection | Residual greedy | Hyper-reduction |
+|---|---|---|---|
+| `linear` | yes | yes | none (Galerkin only) |
+| `transient` | yes | yes | none |
+| `dynamic` | yes | yes | none |
+| `eigen` | yes | **no** | none |
+| `nonlinear` | no (mixins) | yes | ECSW, ECM; DEIM when a DEIM term is set; ECM only for an energy form |
+| `nonlinear_transient` | no (mixins) | yes | ECSW, ECM; GNAT when the study has no nonlinear boundary forms and no mass correction |
+| `nonlinear_dynamic` | no (mixins) | yes | ECSW, ECM |
+
+[ECSW](../appendix/glossary.qmd#ecsw), [ECM](../appendix/glossary.qmd#ecm),
+[DEIM](../appendix/glossary.qmd#deim) and [GNAT](../appendix/glossary.qmd#gnat) are
+[hyper-reduction](../appendix/glossary.qmd#hyper-reduction) methods. For a review, read
+[Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025).
+
+For the linear families, `problem_def.py` contains `hyper_rom_solver_deim/_ecsw/_ecm` stubs that
+raise `NotImplementedError`. Affine terms are already projected once, so the Galerkin ROM does not
+touch the mesh online for them.
+
+Linear, transient and dynamic studies also set `greedy_affine = True` when every term is
+[affine](../appendix/glossary.qmd#affine) and the Dirichlet and initial values do not depend on $\mu$.
+[Greedy](../appendix/glossary.qmd#greedy) then scores candidates without full-size residuals, so
+the cost per candidate does not depend on the mesh size. See [Affine decomposition](../concepts/affine.qmd#affine-residuals-in-greedy-sampling).
+
+## Eigen studies
+
+This section lists the limits of eigenproblems in Studio.
+
+- **No greedy.** The generated class has no `greedy_residual`. The Greedy sampler stops with
+  "this problem type has no full-order residual for greedy (eigenproblems)". Use a fixed sample.
+- **No [centering](../appendix/glossary.qmd#reference-state).** The ROM solves a small eigenproblem
+  $V^\top K V a = \lambda V^\top M V a$. A centred basis misses the mode's own direction, so the Basis
+  stage offers only centering "none", and `rom_solver` raises an error otherwise.
+- **No hyper-reduction.**
+- One eigenmode per study: `equation.eigen.mode` picks it, and each mode is scaled so its largest
+  entry (in magnitude) is $+1$. Results also compares the eigenvalues.
+
+## Validation cases
+
+This section lists the shipped studies that `python -m skrom.studio.validate` runs.
+
+| Case | Family | Hyper-reduction checked | Slow |
+|---|---|---|---|
+| `star_heat` | linear | | |
+| `piecewise_heat` | linear | | |
+| `plate_hole` | linear | | |
+| `poisson_dirichlet_split` | linear | | |
+| `elasticity_3d` | linear | | yes |
+| `three_material` | linear | | yes |
+| `transient_heat` | transient | | |
+| `beam_vibration` | dynamic | | yes |
+| `eigen_default_centering` | eigen | | |
+| `timoshenko_modes` | eigen | | yes |
+| `axial_bar` | nonlinear | ECSW | |
+| `nonlinear_heat` | nonlinear | ECSW, DEIM, ECM | |
+| `beam_buckling` | nonlinear | ECM | yes |
+| `hyperelastic_twist` | nonlinear | ECSW, ECM | yes |
+| `burgers_gnat` | nonlinear_transient | GNAT | |
+| `ard_gnat` | nonlinear_transient | GNAT | yes |
+| `von_karman_beam` | nonlinear_dynamic | ECSW, ECM | |
+
+Slow cases run only with `--all`. Open any case JSON in `src/skrom/studio/validation/` as a worked
+study.

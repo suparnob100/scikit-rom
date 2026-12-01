@@ -1,0 +1,28 @@
+# problem_classes.masterclass.register_problem { #skrom.problem_classes.masterclass.register_problem }
+
+```python
+problem_classes.masterclass.register_problem(name)
+```
+
+Register a problem class under a string key.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Register a problem class under a string key.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name   | Type   | Description                         | Default    |
+|--------|--------|-------------------------------------|------------|
+| name   | str    | Registry key for the problem class. | _required_ |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type     | Description                                                           |
+|--------|----------|-----------------------------------------------------------------------|
+| deco   | callable | Decorator that adds the class to ``PROBLEM_REGISTRY`` and returns it. |
+
+## Notes {.doc-section .doc-section-notes}
+
+The registry supports dynamic selection of a problem class based on the
+working directory name.

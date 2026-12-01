@@ -1,0 +1,180 @@
+---
+title: "Plate with a hole"
+description: "Plane-stress plate with a circular hole under tension, parametrized by E and ν; affine POD-Galerkin ROM with stress post-processing."
+categories: ["Solid mechanics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/linear/problem_plate_hole_elasticity/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/linear/problem_plate_hole_elasticity/)
+· notebook `problem_2.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [affine decomposition](../concepts/affine.qmd)
+:::
+
+## The problem
+
+This section states the PDE, the domain and the parameters.
+
+You solve plane-stress linear elasticity on a plate $[0,4]\times[0,2]$ with a hole of radius $0.35$ at its centre:
+
+$$
+-\nabla\cdot\sigma(u) = 0, \qquad \sigma = \bar\lambda\,\operatorname{tr}(\varepsilon)\,I + 2\mu\,\varepsilon, \qquad \varepsilon = \tfrac12(\nabla u + \nabla u^\top).
+$$
+
+- Left edge ($x=0$): clamped, $u = 0$.
+- Right edge ($x=4$): uniform traction $t = (1, 0)$.
+- Other edges and the hole: traction-free.
+- Parameters $(E, \nu)$, Young's modulus and Poisson's ratio, with $E \in [2, 10]$ and $\nu \in [0.2, 0.45]$.
+
+The plane-stress coefficient is $\bar\lambda = 2\mu\lambda/(\lambda + 2\mu)$, computed from the Lamé parameters $\lambda$ and $\mu$.
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: builds a point cloud (grid, rings around the hole, random fill), triangulates it with Delaunay, removes triangles inside the hole, and refines twice. It uses vector P1 triangles (`ElementVector(ElementTriP1())`) and labels the edges `left`, `right`, `top`, `bottom`, `hole`.
+- `params.py`: draws 16 training and 16 test points with `generate_sobol` (seeds 0 and 1).
+- `properties.py`: returns $(\bar\lambda, \mu)$:
+
+```python
+def lame_params_plane_stress(E, nu, region=None):
+    lam, mu = lame_parameters(E, nu)
+    lam_bar = 2.0 * mu * lam / (lam + 2.0 * mu)
+    return lam_bar, mu
+```
+
+- `bilinear_forms.py`: the two parameter-free stiffness terms. The stiffness is [affine](../appendix/glossary.qmd#affine), $K(E, \nu) = \bar\lambda K_\lambda + \mu K_\mu$:
+
+```python
+@BilinearForm
+def stiffness_lam(u, v, w):
+    return trace(sym_grad(u)) * trace(sym_grad(v))
+
+@BilinearForm
+def stiffness_mu(u, v, w):
+    return 2.0 * ddot(sym_grad(u), sym_grad(v))
+```
+
+- `linear_forms.py`: the traction $\int t_0\, v_x\,ds$ on the right edge, with $t_0 = 1$.
+- `problem_def.py`: `ProblemAffinePlaneStress`. It assembles $K_\lambda$, $K_\mu$ and the load once, and combines them per parameter.
+
+## Full-order snapshots
+
+This section generates the full-order solutions.
+
+1. Set `generate_data = True` on the first run.
+2. Run the [FOM](../appendix/glossary.qmd#fom) (full-order model) sweep. `num_snapshots=16` gives 16 training and 16 test solves.
+
+```python
+if generate_data:
+    sim = master.fom_simulation(num_snapshots=16)
+    sim.run_simulation()
+
+rom_data = master.rom_simulation()
+```
+
+Split the [snapshots](../appendix/glossary.qmd#snapshot) into training and test sets, then subtract the training mean. Snapshots are rows.
+
+```python
+LS = np.asarray(rom_data.fos_solutions)
+train_mask, test_mask = rom_data.train_mask, rom_data.test_mask
+LS_train = LS[train_mask]
+LS_test = LS[test_mask]
+
+LS_train_mean = np.mean(LS_train, axis=0)
+LS_train_ms = LS_train - LS_train_mean
+```
+
+## Reduced basis
+
+This section builds the POD basis from the centred snapshots.
+
+`svd_mode_selector` keeps the smallest number of modes whose [relative truncation error](../appendix/glossary.qmd#truncation-tolerance) is below the tolerance. See [POD and SVD bases](../concepts/pod.qmd).
+
+```python
+n_sel, U = svd_mode_selector(LS_train_ms, tolerance=1e-4, modes=True, plot=visualize, show=visualize)
+V_sel = U[:, :n_sel]
+```
+
+In our run it selected **4 modes**.
+
+## Reduced model
+
+This section runs the Galerkin ROM.
+
+With $u \approx \bar u + V a$, the reduced system is
+
+$$
+\big(\bar\lambda\, V^\top K_\lambda V + \mu\, V^\top K_\mu V\big)\, a = V^\top f - \big(\bar\lambda\, V^\top K_\lambda \bar u + \mu\, V^\top K_\mu \bar u\big).
+$$
+
+`reduced_operators` projects each affine block once. `rom_solver` sums them with the parameter coefficients and solves a small dense system:
+
+```python
+self.K_r = sum(props[r][mat] * self.K_r_a[r][mat] for r in props for mat in props[r])
+self.T_k_term = sum(props[r][mat] * self.K_a_Tk[r][mat] for r in props for mat in props[r])
+g = self.f_term - self.T_k_term
+u_rom = np.linalg.solve(self.K_r, g)
+```
+
+Run it from the notebook:
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, train_ref=LS_train_mean)
+rom.run_rom_simulation()
+```
+
+No [hyper-reduction](../appendix/glossary.qmd#hyper-reduction) is needed: the problem is linear and affine, so the reduced operators are exact. See [affine decomposition](../concepts/affine.qmd).
+
+## Results
+
+This section reports one run of `problem_2.ipynb` (all cells, `generate_data = True`, 32 FOM solves).
+
+Accuracy over the 16 test points, from `generate_rom_error_report`:
+
+| Metric | Value |
+|---|---|
+| Modes | 4 |
+| Relative L2 error (global) | 8.32e-08 |
+| Relative L∞ error (global) | 2.10e-07 |
+| Average / max relative L2 per test point | 4.98e-08 / 2.85e-07 |
+
+![ROM against FOM displacements, all test points.](../assets/images/tutorials/elasticity-plate-hole/fom-vs-rom.png){width=60% fig-alt="ROM against FOM displacements, all test points."}
+
+![log10 of the ROM relative error per test point.](../assets/images/tutorials/elasticity-plate-hole/error-distribution.png){fig-alt="log10 of the ROM relative error per test point."}
+
+The online [speed-up](../appendix/glossary.qmd#speed-up) over 15 test points had a median of 1,492x, a range of 614x–2,055x and a mean of 1,436x. The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+
+![ROM speed-up per test point.](../assets/images/tutorials/elasticity-plate-hole/speedup.png){fig-alt="ROM speed-up per test point."}
+
+### Stresses
+
+This subsection compares nodal stresses from the FOM and ROM displacements.
+
+The notebook's `compute_nodal_stress_plane_stress` computes element strains from P1 gradients, applies plane stress and averages to the nodes:
+
+$$
+\sigma_{xx} = \tfrac{E}{1-\nu^2}(\varepsilon_{xx} + \nu\varepsilon_{yy}), \quad
+\sigma_{yy} = \tfrac{E}{1-\nu^2}(\nu\varepsilon_{xx} + \varepsilon_{yy}), \quad
+\sigma_{xy} = \tfrac{E}{2(1+\nu)}\gamma_{xy}.
+$$
+
+For the first test point ($E = 3.244$, $\nu = 0.347$):
+
+- Max von Mises stress: 3.55263 (FOM) and 3.55263 (ROM).
+- Relative nodal L2 error in von Mises stress: 1.62e-07.
+
+![von Mises stress, FOM (left) and ROM (right).](../assets/images/tutorials/elasticity-plate-hole/von-mises.png){fig-alt="von Mises stress, FOM (left) and ROM (right)."}
+
+## Try it
+
+This section tells you how to run the example.
+
+1. Go to the example folder:
+
+   ```bash
+   cd examples/computational_mechanics/linear/problem_plate_hole_elasticity
+   jupyter lab problem_2.ipynb
+   ```
+
+2. Set `generate_data = True` in the controls cell on the first run. The FOM sweep writes `ROM_data/`.
+3. Run all cells. Later runs can keep `generate_data = False` and reuse `ROM_data/`.
+4. Set `export_results = True` to write VTK files for ParaView.

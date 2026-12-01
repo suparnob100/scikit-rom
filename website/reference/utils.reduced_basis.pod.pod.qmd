@@ -1,0 +1,10 @@
+# utils.reduced_basis.pod.pod { #skrom.utils.reduced_basis.pod.pod }
+
+```python
+utils.reduced_basis.pod.pod(data, method='svd', tolerance=0.001, **kwargs)
+```
+
+Dispatch to a POD variant by name; returns ``(n_modes, U, singular_values)``.
+
+``method`` is one of ``svd`` (scikit-rom's ``svd_mode_selector``), ``snapshots`` (pass ``M=``), ``randomized``
+(pass ``rank=``), ``incremental`` or ``hierarchical``.

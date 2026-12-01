@@ -1,0 +1,94 @@
+# rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod { #skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod }
+
+```python
+rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod(
+    ECM_tolerance=0,
+    Filter_tolerance=0,
+    Plotting=False,
+    MaximumNumberUnsuccesfulIterations=100,
+    verbose=True,
+)
+```
+
+Select ECM points and weights for a hyper-reduced model.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Use this class to train the sparse ECM integration rule.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [Calculate](#skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Calculate) | Run the ECM selection loop. |
+| [Initialize](#skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Initialize) | Build the initial candidate and residual state. |
+| [Run](#skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Run) | Run ECM and store the selected points and weights. |
+| [SetUp](#skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.SetUp) | Attach the training matrix, weights, and candidate set. |
+| [expand_candidates_with_complement](#skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.expand_candidates_with_complement) | Expand ECM candidate indices with their complement when requested. |
+
+### Calculate { #skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Calculate }
+
+```python
+rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Calculate()
+```
+
+Run the ECM selection loop.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+This updates selected points until the tolerance is met.
+
+### Initialize { #skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Initialize }
+
+```python
+rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Initialize()
+```
+
+Build the initial candidate and residual state.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+This prepares ECM before the main selection loop runs.
+
+### Run { #skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Run }
+
+```python
+rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.Run()
+```
+
+Run ECM and store the selected points and weights.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+This fills ``self.z`` and ``self.w``.
+
+### SetUp { #skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.SetUp }
+
+```python
+rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.SetUp(
+    G,
+    Weights,
+    constrain_sum_of_weights=False,
+    InitialCandidatesSet=None,
+    use_L2_weighting=False,
+)
+```
+
+Attach the training matrix, weights, and candidate set.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+This prepares the data used by the ECM iteration.
+
+### expand_candidates_with_complement { #skrom.rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.expand_candidates_with_complement }
+
+```python
+rom.ecm.empirical_cubature_method.EmpiricalCubatureMethod.expand_candidates_with_complement(
+)
+```
+
+Expand ECM candidate indices with their complement when requested.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Expand ECM candidate indices with their complement when requested.

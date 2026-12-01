@@ -1,0 +1,34 @@
+# workflow.splits.train_val_test_split { #skrom.workflow.splits.train_val_test_split }
+
+```python
+workflow.splits.train_val_test_split(
+    params,
+    val_fraction=0.2,
+    test_fraction=0.2,
+    *,
+    method='random',
+    seed=0,
+    param_range=None,
+    n_strata=4,
+)
+```
+
+Split parameter samples into train, validation and test masks.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name          | Type                                                         | Description                                                                                                                                                                                                                                                                                                                                                                                                                | Default    |
+|---------------|--------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| params        | (array_like, shape(n_samples, n_params))                     | Parameter list, for example ``rom_data.param_list``.                                                                                                                                                                                                                                                                                                                                                                       | _required_ |
+| val_fraction  | float                                                        | Fractions of all samples assigned to validation and test.                                                                                                                                                                                                                                                                                                                                                                  | `0.2`      |
+| test_fraction | float                                                        | Fractions of all samples assigned to validation and test.                                                                                                                                                                                                                                                                                                                                                                  | `0.2`      |
+| method        | (\'random\', \'stratified\', \'extrapolation\', \'ordered\') | ``random`` draws uniformly. ``stratified`` bins every parameter into ``n_strata`` equal intervals and draws from each cell in proportion. ``extrapolation`` puts the samples farthest from the centre of the box in test, the next ring in validation, so test measures how the ROM extrapolates. ``ordered`` keeps the sample order (for example a time or load-step parameter): train first, then validation, then test. | `"random"` |
+| seed          | int                                                          | Seed for the random draws.                                                                                                                                                                                                                                                                                                                                                                                                 | `0`        |
+| param_range   | (array_like, shape(n_params, 2))                             | Box used to normalize parameters. Defaults to the sample min and max.                                                                                                                                                                                                                                                                                                                                                      | `None`     |
+| n_strata      | int                                                          | Intervals per parameter for ``stratified``.                                                                                                                                                                                                                                                                                                                                                                                | `4`        |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type   | Description   |
+|--------|--------|---------------|
+|        | Split  |               |

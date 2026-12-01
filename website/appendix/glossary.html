@@ -1,0 +1,1519 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="quarto-1.7.33" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+
+<meta name="description" content="Short definitions of the terms used on this site, each with a page to read next." />
+
+<title>Glossary – scikit-rom</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+<!-- htmldependencies:E3FAD763 -->
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+  <script defer="" src="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.js"></script>
+  <script>document.addEventListener("DOMContentLoaded", function () {
+ var mathElements = document.getElementsByClassName("math");
+ var macros = [];
+ for (var i = 0; i < mathElements.length; i++) {
+  var texText = mathElements[i].firstChild;
+  if (mathElements[i].tagName == "SPAN") {
+   katex.render(texText.data, mathElements[i], {
+    displayMode: mathElements[i].classList.contains('display'),
+    throwOnError: false,
+    macros: macros,
+    fleqn: false
+   });
+}}});
+  </script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.css" />
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../assets/styles.css" />
+</head>
+
+<body>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="/index.html" class="navbar-brand navbar-brand-logo">
+    <img src="/assets/images/logo.png" alt="" class="navbar-logo" />
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse"
+  aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation"
+  onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="/get-started/install.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="/concepts/index.html"> 
+<span class="menu-text">Concepts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="/tutorials/index.html"> 
+<span class="menu-text">Tutorials</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="/studio/index.html"> 
+<span class="menu-text">Studio</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="/reference/index.html"> 
+<span class="menu-text">API</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="/appendix/glossary.html"> 
+<span class="menu-text">Glossary</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/suparnob100/scikit-rom-v2"> <i 
+  class="bi bi-github" 
+  role="img" 
+  aria-label="GitHub" 
+>
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn"
+      data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" 
+      aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation"
+      onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs"></h1>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" role="link"
+        aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation"
+        onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Home</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1"  role="navigation" aria-expanded="false">
+ <span class="menu-text">Get started</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/get-started/install.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Install</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/get-started/first-rom.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Your first ROM</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="/concepts/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Concepts</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/concepts/pod.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">POD and SVD bases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/concepts/galerkin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Galerkin projection</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/concepts/affine.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Affine decomposition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/concepts/hyperreduction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Hyper-reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/concepts/greedy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Greedy sampling</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/concepts/error-estimation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Error metrics and estimators</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/concepts/energy-closure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Energy closure</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="/tutorials/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Tutorials</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4"  role="navigation" aria-expanded="false">
+ <span class="menu-text">Heat transfer</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/heat-1d-piecewise.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1D piecewise heat</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/heat-star.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Star-shaped heat domain</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/heat-1d-nonlinear.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1D nonlinear heat</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/heat-2d-transient.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2D transient heat</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5"  role="navigation" aria-expanded="false">
+ <span class="menu-text">Solid mechanics</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/elasticity-3d-linear.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3D linear elasticity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/elasticity-plate-hole.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Plate with a hole</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/beam-buckling-2d.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2D beam buckling</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/hyperelasticity-3d.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3D hyperelasticity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/axial-bar-nonlinear.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nonlinear axial bar</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6"  role="navigation" aria-expanded="false">
+ <span class="menu-text">Structural dynamics</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/beam-vibration-3d.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">3D transient elasticity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/timoshenko-eigenmodes.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Timoshenko eigenmodes</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/von-karman-beam.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Von Kármán beam</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7"  role="navigation" aria-expanded="false">
+ <span class="menu-text">Reaction, diffusion and transport</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/reaction-diffusion-3-material.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Three-material reaction–diffusion</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/ard-2d-gnat.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">2D advection–reaction–diffusion (GNAT)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/burgers-1d-gnat.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">1D viscous Burgers (GNAT)</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8"  role="navigation" aria-expanded="false">
+ <span class="menu-text">Mode selection</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/tutorials/energy-closure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Energy-closure experiments</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="/studio/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Studio</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/studio/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">scikit-rom Studio</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/studio/workflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Studio workflow stages</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/studio/families.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Studio problem families</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="/custom-problem/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build your own problem</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/custom-problem/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build your own problem</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="/reference/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">API reference</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/reference/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">API reference</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12"  role="navigation" aria-expanded="true">
+ <span class="menu-text">Appendix</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/appendix/glossary.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Glossary</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="/appendix/references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Further reading</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" ></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <div id="quarto-toc-target"></div>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+<script id = "quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Glossary</h1>
+</div>
+
+<div>
+  <div class="description">
+    Short definitions of the terms used on this site, each with a page to read next.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+<nav id="TOC" role="doc-toc">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#models-and-stages" id="toc-models-and-stages">Models and stages</a>
+  <ul>
+  <li><a href="#fom" id="toc-fom">Full-order model (FOM)</a></li>
+  <li><a href="#rom" id="toc-rom">Reduced-order model (ROM)</a></li>
+  <li><a href="#dofs" id="toc-dofs">Degrees of freedom (dofs)</a></li>
+  <li><a href="#parameter" id="toc-parameter">Parameter and parameter space</a></li>
+  <li><a href="#offline-online" id="toc-offline-online">Offline and online stages</a></li>
+  <li><a href="#speed-up" id="toc-speed-up">Speed-up</a></li>
+  <li><a href="#weak-form" id="toc-weak-form">Weak form</a></li>
+  </ul></li>
+  <li><a href="#bases" id="toc-bases">Bases</a>
+  <ul>
+  <li><a href="#snapshot" id="toc-snapshot">Snapshot</a></li>
+  <li><a href="#svd" id="toc-svd">Singular value decomposition (SVD)</a></li>
+  <li><a href="#pod" id="toc-pod">Proper orthogonal decomposition (POD)</a></li>
+  <li><a href="#mode" id="toc-mode">Mode</a></li>
+  <li><a href="#reduced-basis" id="toc-reduced-basis">Reduced basis</a></li>
+  <li><a href="#reference-state" id="toc-reference-state">Reference state (centring)</a></li>
+  <li><a href="#truncation-tolerance" id="toc-truncation-tolerance">Truncation tolerance</a></li>
+  <li><a href="#projection-error" id="toc-projection-error">Projection error</a></li>
+  </ul></li>
+  <li><a href="#projection" id="toc-projection">Projection</a>
+  <ul>
+  <li><a href="#residual" id="toc-residual">Residual</a></li>
+  <li><a href="#galerkin" id="toc-galerkin">Galerkin projection</a></li>
+  <li><a href="#lspg" id="toc-lspg">Least-squares Petrov–Galerkin (LSPG)</a></li>
+  <li><a href="#affine" id="toc-affine">Affine decomposition</a></li>
+  <li><a href="#newton" id="toc-newton">Newton’s method</a></li>
+  </ul></li>
+  <li><a href="#hyper-reduction-methods" id="toc-hyper-reduction-methods">Hyper-reduction methods</a>
+  <ul>
+  <li><a href="#hyper-reduction" id="toc-hyper-reduction">Hyper-reduction</a></li>
+  <li><a href="#quadrature-point" id="toc-quadrature-point">Quadrature point</a></li>
+  <li><a href="#deim" id="toc-deim">DEIM</a></li>
+  <li><a href="#s-opt" id="toc-s-opt">S-OPT</a></li>
+  <li><a href="#gappy-pod" id="toc-gappy-pod">Gappy POD</a></li>
+  <li><a href="#gnat" id="toc-gnat">GNAT</a></li>
+  <li><a href="#ecsw" id="toc-ecsw">ECSW</a></li>
+  <li><a href="#ecm" id="toc-ecm">ECM</a></li>
+  <li><a href="#nnls" id="toc-nnls">NNLS</a></li>
+  </ul></li>
+  <li><a href="#sampling-and-greedy-training" id="toc-sampling-and-greedy-training">Sampling and greedy training</a>
+  <ul>
+  <li><a href="#split" id="toc-split">Training, validation and test sets</a></li>
+  <li><a href="#sampling" id="toc-sampling">Sobol and Latin hypercube sampling</a></li>
+  <li><a href="#greedy" id="toc-greedy">Greedy sampling</a></li>
+  <li><a href="#pod-greedy" id="toc-pod-greedy">POD-greedy</a></li>
+  <li><a href="#candidate-pool" id="toc-candidate-pool">Candidate pool</a></li>
+  <li><a href="#energy-closure" id="toc-energy-closure">Energy closure</a></li>
+  </ul></li>
+  <li><a href="#errors-and-norms" id="toc-errors-and-norms">Errors and norms</a>
+  <ul>
+  <li><a href="#error-norms" id="toc-error-norms">Error norms</a></li>
+  <li><a href="#error-indicator" id="toc-error-indicator">Error indicator and error estimator</a></li>
+  <li><a href="#dual-norm" id="toc-dual-norm">Dual norm of the residual</a></li>
+  <li><a href="#stability-constant" id="toc-stability-constant">Stability constant</a></li>
+  </ul></li>
+  </ul>
+</nav>
+<p>This page defines the terms you meet on this site, in plain words. Each entry points to the page that uses the term and to an article that explains it. The full reading list is in <a href="references.qmd">Further reading</a>.</p>
+<section id="models-and-stages" class="level2">
+<h2>Models and stages</h2>
+<p>This section defines the models and the two stages of every ROM.</p>
+<section id="fom" class="level3">
+<h3>Full-order model (FOM)</h3>
+<p>The full-order model is the original finite-element model with <span class="math inline">N</span> unknowns, here built with scikit-fem. It is accurate and slow. The ROM is trained on its solutions.</p>
+</section>
+<section id="rom" class="level3">
+<h3>Reduced-order model (ROM)</h3>
+<p>A reduced-order model approximates the FOM solution with a few unknowns, <span class="math inline">r \ll N</span>. It solves an <span class="math inline">r \times r</span> system instead of an <span class="math inline">N \times N</span> one. Read: <a href="references.qmd#benner2015">Benner et al. 2015</a>.</p>
+</section>
+<section id="dofs" class="level3">
+<h3>Degrees of freedom (dofs)</h3>
+<p>The degrees of freedom are the unknowns of the discrete model, for example nodal temperatures or displacements. <span class="math inline">N</span> is their number. Free dofs are the ones not fixed by a Dirichlet condition.</p>
+</section>
+<section id="parameter" class="level3">
+<h3>Parameter and parameter space</h3>
+<p>A parameter <span class="math inline">\mu</span> is an input you vary, such as a conductivity or a load. The parameter space is the box of allowed values. A ROM is built to answer many queries over this box.</p>
+</section>
+<section id="offline-online" class="level3">
+<h3>Offline and online stages</h3>
+<p>You pay the offline stage once: full solves, the basis, and any precomputation. The online stage is each new query, and it should be cheap. A ROM is worth it when you run many online queries. See <a href="../index.qmd#offline-once-online-many-times">Home</a>.</p>
+</section>
+<section id="speed-up" class="level3">
+<h3>Speed-up</h3>
+<p>The speed-up is the full-order solve time divided by the ROM solve time for the same query. It excludes the offline cost unless a page says otherwise.</p>
+</section>
+<section id="weak-form" class="level3">
+<h3>Weak form</h3>
+<p>A weak form is the integral version of a PDE that finite elements solve. In scikit-fem you write a bilinear form (it gives a matrix) and a linear form (it gives a vector).</p>
+</section>
+</section>
+<section id="bases" class="level2">
+<h2>Bases</h2>
+<p>This section defines the terms for building a reduced basis.</p>
+<section id="snapshot" class="level3">
+<h3>Snapshot</h3>
+<p>A snapshot is one full-order solution, at one parameter or one time step. scikit-rom stacks snapshots as rows of a matrix. See <a href="../concepts/pod.qmd">POD and SVD bases</a>.</p>
+</section>
+<section id="svd" class="level3">
+<h3>Singular value decomposition (SVD)</h3>
+<p>The SVD writes a matrix as <span class="math inline">U \Sigma Z^\top</span>. The columns of <span class="math inline">U</span> are orthonormal directions, ranked by the singular values <span class="math inline">\sigma_i</span> in <span class="math inline">\Sigma</span>. A large <span class="math inline">\sigma_i</span> means its direction explains much of the data. Read: <a href="references.qmd#halko2011">Halko et al. 2011</a> for fast, randomised versions.</p>
+</section>
+<section id="pod" class="level3">
+<h3>Proper orthogonal decomposition (POD)</h3>
+<p>POD is the SVD of centred snapshots. Its leading modes form the best basis of a given size for those snapshots. Read: <a href="references.qmd#sirovich1987">Sirovich 1987</a> and <a href="references.qmd#bhattacharyya2025">Bhattacharyya et al. 2025</a>.</p>
+</section>
+<section id="mode" class="level3">
+<h3>Mode</h3>
+<p>A mode is one basis vector, a full-field pattern. The ROM writes the solution as a weighted sum of modes. The weights are the reduced coordinates <span class="math inline">a</span>.</p>
+</section>
+<section id="reduced-basis" class="level3">
+<h3>Reduced basis</h3>
+<p>The reduced basis <span class="math inline">V</span> is the <span class="math inline">N \times r</span> matrix of kept modes. Every ROM state is <span class="math inline">u \approx \bar u + V a</span>.</p>
+</section>
+<section id="reference-state" class="level3">
+<h3>Reference state (centring)</h3>
+<p>The reference state <span class="math inline">\bar u</span> is subtracted from the snapshots before POD, and added back after the ROM solve. It is usually the training mean, or the initial state for transient runs.</p>
+</section>
+<section id="truncation-tolerance" class="level3">
+<h3>Truncation tolerance</h3>
+<p>The truncation tolerance decides how many modes to keep. It bounds the fraction of the snapshot data that the dropped modes carry. A small tolerance keeps more modes. See <a href="../concepts/pod.qmd#choosing-the-number-of-modes">Choosing the number of modes</a>.</p>
+</section>
+<section id="projection-error" class="level3">
+<h3>Projection error</h3>
+<p>The projection error is the error of the best approximation of a solution in the basis, <span class="math inline">u - \bar u - V V^\top (u - \bar u)</span>. No ROM in that basis can do better, so it is a floor for the ROM error.</p>
+</section>
+</section>
+<section id="projection" class="level2">
+<h2>Projection</h2>
+<p>This section defines how the equations are reduced.</p>
+<section id="residual" class="level3">
+<h3>Residual</h3>
+<p>The residual <span class="math inline">R(u)</span> is how far a candidate solution is from satisfying the discrete equations. For <span class="math inline">K u = f</span> it is <span class="math inline">f - K u</span>. It is zero at the exact solution.</p>
+</section>
+<section id="galerkin" class="level3">
+<h3>Galerkin projection</h3>
+<p>Galerkin projection makes the residual orthogonal to the basis itself: <span class="math inline">V^\top R(\bar u + V a) = 0</span>. This gives <span class="math inline">r</span> equations for <span class="math inline">r</span> unknowns. See <a href="../concepts/galerkin.qmd">Galerkin projection</a>.</p>
+</section>
+<section id="lspg" class="level3">
+<h3>Least-squares Petrov–Galerkin (LSPG)</h3>
+<p>LSPG picks the reduced coordinates that minimise the norm of the full residual, instead of making it orthogonal to <span class="math inline">V</span>. GNAT uses this idea. Read: <a href="references.qmd#carlberg2011">Carlberg et al. 2011</a>.</p>
+</section>
+<section id="affine" class="level3">
+<h3>Affine decomposition</h3>
+<p>An operator is affine in <span class="math inline">\mu</span> when it is a sum of fixed matrices times scalar functions, <span class="math inline">K(\mu) = \sum_q \theta_q(\mu) K_q</span>. You project each <span class="math inline">K_q</span> once, so online cost does not depend on the mesh. See <a href="../concepts/affine.qmd">Affine decomposition</a>. Read: <a href="references.qmd#hesthaven2016">Hesthaven et al. 2016</a>.</p>
+</section>
+<section id="newton" class="level3">
+<h3>Newton’s method</h3>
+<p>Newton’s method solves a nonlinear residual by repeated linear solves with the Jacobian <span class="math inline">J</span>. The ROM runs the same loop on the <span class="math inline">r</span> reduced coordinates.</p>
+</section>
+</section>
+<section id="hyper-reduction-methods" class="level2">
+<h2>Hyper-reduction methods</h2>
+<p>This section defines the methods that make nonlinear ROMs cheap.</p>
+<section id="hyper-reduction" class="level3">
+<h3>Hyper-reduction</h3>
+<p>Hyper-reduction evaluates the nonlinear terms on a small, trained subset of the mesh. Without it, a nonlinear ROM still assembles over all <span class="math inline">N</span> dofs at every Newton step. See <a href="../concepts/hyperreduction.qmd">Hyper-reduction</a>. Read: <a href="references.qmd#bhattacharyya2025">Bhattacharyya et al. 2025</a>.</p>
+</section>
+<section id="quadrature-point" class="level3">
+<h3>Quadrature point</h3>
+<p>A quadrature point is a point inside an element where the integrand is evaluated. A weighted sum over these points gives the element integral.</p>
+</section>
+<section id="deim" class="level3">
+<h3>DEIM</h3>
+<p>DEIM (discrete empirical interpolation method) approximates a nonlinear vector from a few of its entries, using a POD basis of that vector. Read: <a href="references.qmd#chaturantabut2010">Chaturantabut and Sorensen 2010</a>.</p>
+</section>
+<section id="s-opt" class="level3">
+<h3>S-OPT</h3>
+<p>S-OPT is an alternative way to choose DEIM’s sampled entries. It picks them so that the sampled basis is well conditioned. In scikit-rom it is a DEIM option.</p>
+</section>
+<section id="gappy-pod" class="level3">
+<h3>Gappy POD</h3>
+<p>Gappy POD reconstructs a full vector from a few entries by a least-squares fit in a POD basis. DEIM with oversampling and GNAT both use it.</p>
+</section>
+<section id="gnat" class="level3">
+<h3>GNAT</h3>
+<p>GNAT (Gauss–Newton with approximated tensors) combines LSPG with gappy POD of the residual. Read: <a href="references.qmd#carlberg2013">Carlberg et al. 2013</a>.</p>
+</section>
+<section id="ecsw" class="level3">
+<h3>ECSW</h3>
+<p>ECSW (energy-conserving sampling and weighting) keeps a few elements and gives each a positive weight, so that the weighted sum matches the full reduced residual on training data, within a tolerance. Read: <a href="references.qmd#farhat2014">Farhat et al. 2014</a>.</p>
+</section>
+<section id="ecm" class="level3">
+<h3>ECM</h3>
+<p>ECM (empirical cubature method) does the same per quadrature point instead of per element. Read: <a href="references.qmd#hernandez2017">Hernández et al. 2017</a>.</p>
+</section>
+<section id="nnls" class="level3">
+<h3>NNLS</h3>
+<p>NNLS (non-negative least squares) solves a least-squares problem with all unknowns <span class="math inline">\ge 0</span>. ECSW uses it to find element weights. Read: <a href="references.qmd#lawson1995">Lawson and Hanson 1995</a>.</p>
+</section>
+</section>
+<section id="sampling-and-greedy-training" class="level2">
+<h2>Sampling and greedy training</h2>
+<p>This section defines how training parameters are chosen.</p>
+<section id="split" class="level3">
+<h3>Training, validation and test sets</h3>
+<p>You fit the basis on the training set. You pick settings, such as the basis size, on the validation set. You report accuracy on the test set, which the ROM has never seen.</p>
+</section>
+<section id="sampling" class="level3">
+<h3>Sobol and Latin hypercube sampling</h3>
+<p>Both are ways to spread sample points evenly over the parameter box. They cover it better than random points. Read: <a href="references.qmd#sobol1967">Sobol’ 1967</a> and <a href="references.qmd#mckay1979">McKay et al. 1979</a>.</p>
+</section>
+<section id="greedy" class="level3">
+<h3>Greedy sampling</h3>
+<p>Greedy sampling adds one training parameter at a time. At each step it estimates the ROM error at every candidate, solves the FOM where the estimate is largest, and adds that solution to the basis. It stops when the largest estimate is below a tolerance. You get a small basis with few full solves. See <a href="../concepts/greedy.qmd">Greedy sampling</a>. Read: <a href="references.qmd#hesthaven2016">Hesthaven et al. 2016</a>.</p>
+</section>
+<section id="pod-greedy" class="level3">
+<h3>POD-greedy</h3>
+<p>POD-greedy is greedy sampling for time-dependent problems. Each step adds the leading POD modes of the new trajectory’s part that the basis does not yet capture. Read: <a href="references.qmd#haasdonk2008">Haasdonk and Ohlberger 2008</a>.</p>
+</section>
+<section id="candidate-pool" class="level3">
+<h3>Candidate pool</h3>
+<p>The candidate pool is the finite set of parameters that greedy sampling searches. A pool that is too coarse can miss the worst parameter.</p>
+</section>
+<section id="energy-closure" class="level3">
+<h3>Energy closure</h3>
+<p>Energy closure picks the basis size at which the energy dissipated and the work done, computed with the projected field, stop changing. It suits dynamics with localised or impulsive forcing. See <a href="../concepts/energy-closure.qmd">Energy closure</a>. Read: <a href="references.qmd#bhattacharyya2021">Bhattacharyya and Cusumano 2021</a>.</p>
+</section>
+</section>
+<section id="errors-and-norms" class="level2">
+<h2>Errors and norms</h2>
+<p>This section defines how error is measured and estimated.</p>
+<section id="error-norms" class="level3">
+<h3>Error norms</h3>
+<p>A norm turns an error field into one number. The choice of norm decides what “small” means.</p>
+<table class="caption-top">
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Norm</th>
+<th>Formula</th>
+<th>What it measures</th>
+<th>Where you see it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Euclidean (<span class="math inline">\ell^2</span>)</td>
+<td><span class="math inline">\lVert e\rVert_2 = \sqrt{e^\top e}</span></td>
+<td>size of the dof vector</td>
+<td><code>L2_error</code> and the percent errors in the <code>Problem</code> drivers</td>
+</tr>
+<tr class="even">
+<td>Relative</td>
+<td><span class="math inline">\lVert e\rVert / \lVert u\rVert</span></td>
+<td>error as a fraction of the solution</td>
+<td><code>relative_L2_error</code>, reported in percent</td>
+</tr>
+<tr class="odd">
+<td>Frobenius</td>
+<td><span class="math inline">\lVert E\rVert_F = \sqrt{\sum_{ij} E_{ij}^2}</span></td>
+<td>Euclidean norm of a whole matrix of errors</td>
+<td><code>relative_L2_error</code>, POD truncation</td>
+</tr>
+<tr class="even">
+<td>Maximum (<span class="math inline">\ell^\infty</span>)</td>
+<td><span class="math inline">\max_i \lvert e_i\rvert</span></td>
+<td>worst single dof</td>
+<td><code>Linf_error</code></td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">L^2</span> (function)</td>
+<td><span class="math inline">\sqrt{e^\top M e}</span>, <span class="math inline">M</span> the mass matrix</td>
+<td>mean-square error over the domain</td>
+<td><code>inner="l2"</code> in greedy</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">H^1</span></td>
+<td><span class="math inline">\sqrt{e^\top (M + K) e}</span>, <span class="math inline">K</span> the Laplacian stiffness</td>
+<td>value and gradient error</td>
+<td><code>inner="h1"</code> in greedy</td>
+</tr>
+<tr class="odd">
+<td>Energy</td>
+<td><span class="math inline">\sqrt{e^\top K e}</span>, <span class="math inline">K</span> the system stiffness</td>
+<td>error in the physics’ own energy</td>
+<td><code>energy_norm_error</code> when you pass <code>K</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The metrics named <code>L2</code> in <code>rom_error_est</code> are <strong>Euclidean</strong> norms of dof vectors, not the function <span class="math inline">L^2</span> norm. To get the function <span class="math inline">L^2</span> norm, pass the mass matrix as <code>K</code> and read <code>energy_norm_error</code>.</li>
+<li>Check the units: the metric functions return fractions, and the drivers and <code>workflow.selection</code> report percent.</li>
+</ul>
+<p>See <a href="../concepts/error-estimation.qmd">Error metrics and estimators</a>. Read: <a href="references.qmd#brenner2008">Brenner and Scott 2008</a>.</p>
+</section>
+<section id="error-indicator" class="level3">
+<h3>Error indicator and error estimator</h3>
+<p>An error indicator is a cheap number that tracks the ROM error without a full solve, such as the residual norm. An error estimator or bound also scales it to an error size. scikit-rom’s bounds are numerical estimates, not certified guarantees.</p>
+</section>
+<section id="dual-norm" class="level3">
+<h3>Dual norm of the residual</h3>
+<p>The dual norm <span class="math inline">\sqrt{r^\top X^{-1} r}</span> measures a residual in the units that match the solution norm <span class="math inline">\sqrt{u^\top X u}</span>. This makes residual and error comparable. Residual-based greedy uses it.</p>
+</section>
+<section id="stability-constant" class="level3">
+<h3>Stability constant</h3>
+<p>The stability constant <span class="math inline">\alpha(\mu)</span> is the smallest singular value of the operator. It converts a residual into an error bound, <span class="math inline">\lVert u - u_r\rVert \le \lVert r\rVert / \alpha</span>. A small <span class="math inline">\alpha</span> means a small residual can still hide a large error. Read: <a href="references.qmd#quarteroni2016">Quarteroni et al. 2016</a>.</p>
+<div id="quarto-navigation-envelope" class="hidden">
+<p><span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyLXRpdGxl">scikit-rom</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXItdGl0bGU=">scikit-rom</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uZXh0">Further reading</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1wcmV2">API reference</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9pbmRleC5odG1sSG9tZQ==">Home</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tMQ==">Get started</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9nZXQtc3RhcnRlZC9pbnN0YWxsLmh0bWxJbnN0YWxs">Install</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9nZXQtc3RhcnRlZC9maXJzdC1yb20uaHRtbFlvdXItZmlyc3QtUk9N">Your first ROM</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tMg==">Concepts</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9jb25jZXB0cy9wb2QuaHRtbFBPRC1hbmQtU1ZELWJhc2Vz">POD and SVD bases</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9jb25jZXB0cy9nYWxlcmtpbi5odG1sR2FsZXJraW4tcHJvamVjdGlvbg==">Galerkin projection</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9jb25jZXB0cy9hZmZpbmUuaHRtbEFmZmluZS1kZWNvbXBvc2l0aW9u">Affine decomposition</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9jb25jZXB0cy9oeXBlcnJlZHVjdGlvbi5odG1sSHlwZXItcmVkdWN0aW9u">Hyper-reduction</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9jb25jZXB0cy9ncmVlZHkuaHRtbEdyZWVkeS1zYW1wbGluZw==">Greedy sampling</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9jb25jZXB0cy9lcnJvci1lc3RpbWF0aW9uLmh0bWxFcnJvci1tZXRyaWNzLWFuZC1lc3RpbWF0b3Jz">Error metrics and estimators</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9jb25jZXB0cy9lbmVyZ3ktY2xvc3VyZS5odG1sRW5lcmd5LWNsb3N1cmU=">Energy closure</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tMw==">Tutorials</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tNA==">Heat transfer</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvaGVhdC0xZC1waWVjZXdpc2UuaHRtbDFELXBpZWNld2lzZS1oZWF0">1D piecewise heat</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvaGVhdC1zdGFyLmh0bWxTdGFyLXNoYXBlZC1oZWF0LWRvbWFpbg==">Star-shaped heat domain</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvaGVhdC0xZC1ub25saW5lYXIuaHRtbDFELW5vbmxpbmVhci1oZWF0">1D nonlinear heat</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvaGVhdC0yZC10cmFuc2llbnQuaHRtbDJELXRyYW5zaWVudC1oZWF0">2D transient heat</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tNQ==">Solid mechanics</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvZWxhc3RpY2l0eS0zZC1saW5lYXIuaHRtbDNELWxpbmVhci1lbGFzdGljaXR5">3D linear elasticity</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvZWxhc3RpY2l0eS1wbGF0ZS1ob2xlLmh0bWxQbGF0ZS13aXRoLWEtaG9sZQ==">Plate with a hole</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvYmVhbS1idWNrbGluZy0yZC5odG1sMkQtYmVhbS1idWNrbGluZw==">2D beam buckling</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvaHlwZXJlbGFzdGljaXR5LTNkLmh0bWwzRC1oeXBlcmVsYXN0aWNpdHk=">3D hyperelasticity</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvYXhpYWwtYmFyLW5vbmxpbmVhci5odG1sTm9ubGluZWFyLWF4aWFsLWJhcg==">Nonlinear axial bar</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tNg==">Structural dynamics</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvYmVhbS12aWJyYXRpb24tM2QuaHRtbDNELXRyYW5zaWVudC1lbGFzdGljaXR5">3D transient elasticity</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvdGltb3NoZW5rby1laWdlbm1vZGVzLmh0bWxUaW1vc2hlbmtvLWVpZ2VubW9kZXM=">Timoshenko eigenmodes</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvdm9uLWthcm1hbi1iZWFtLmh0bWxWb24tS8Ohcm3DoW4tYmVhbQ==">Von Kármán beam</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tNw==">Reaction, diffusion and transport</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvcmVhY3Rpb24tZGlmZnVzaW9uLTMtbWF0ZXJpYWwuaHRtbFRocmVlLW1hdGVyaWFsLXJlYWN0aW9u4oCTZGlmZnVzaW9u">Three-material reaction–diffusion</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvYXJkLTJkLWduYXQuaHRtbDJELWFkdmVjdGlvbuKAk3JlYWN0aW9u4oCTZGlmZnVzaW9uLShHTkFUKQ==">2D advection–reaction–diffusion (GNAT)</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvYnVyZ2Vycy0xZC1nbmF0Lmh0bWwxRC12aXNjb3VzLUJ1cmdlcnMtKEdOQVQp">1D viscous Burgers (GNAT)</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tOA==">Mode selection</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi90dXRvcmlhbHMvZW5lcmd5LWNsb3N1cmUuaHRtbEVuZXJneS1jbG9zdXJlLWV4cGVyaW1lbnRz">Energy-closure experiments</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tOQ==">Studio</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9zdHVkaW8vaW5kZXguaHRtbHNjaWtpdC1yb20tU3R1ZGlv">scikit-rom Studio</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9zdHVkaW8vd29ya2Zsb3cuaHRtbFN0dWRpby13b3JrZmxvdy1zdGFnZXM=">Studio workflow stages</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9zdHVkaW8vZmFtaWxpZXMuaHRtbFN0dWRpby1wcm9ibGVtLWZhbWlsaWVz">Studio problem families</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tMTA=">Build your own problem</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9jdXN0b20tcHJvYmxlbS9pbmRleC5odG1sQnVpbGQteW91ci1vd24tcHJvYmxlbQ==">Build your own problem</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tMTE=">API reference</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9yZWZlcmVuY2UvaW5kZXguaHRtbEFQSS1yZWZlcmVuY2U=">API reference</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOnF1YXJ0by1zaWRlYmFyLXNlY3Rpb24tMTI=">Appendix</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9hcHBlbmRpeC9nbG9zc2FyeS5odG1sR2xvc3Nhcnk=">Glossary</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1zaWRlYmFyOi9hcHBlbmRpeC9yZWZlcmVuY2VzLmh0bWxGdXJ0aGVyLXJlYWRpbmc=">Further reading</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6R2V0IHN0YXJ0ZWQ=">Get started</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6L2dldC1zdGFydGVkL2luc3RhbGwuaHRtbA==">/get-started/install.html</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6Q29uY2VwdHM=">Concepts</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6L2NvbmNlcHRzL2luZGV4Lmh0bWw=">/concepts/index.html</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6VHV0b3JpYWxz">Tutorials</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6L3R1dG9yaWFscy9pbmRleC5odG1s">/tutorials/index.html</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6U3R1ZGlv">Studio</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6L3N0dWRpby9pbmRleC5odG1s">/studio/index.html</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6QVBJ">API</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6L3JlZmVyZW5jZS9pbmRleC5odG1s">/reference/index.html</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6R2xvc3Nhcnk=">Glossary</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6L2FwcGVuZGl4L2dsb3NzYXJ5Lmh0bWw=">/appendix/glossary.html</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWludC1uYXZiYXI6aHR0cHM6Ly9naXRodWIuY29tL3N1cGFybm9iMTAwL3NjaWtpdC1yb20tdjI=">https://github.com/suparnob100/scikit-rom-v2</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWJyZWFkY3J1bWJzLUFwcGVuZGl4">Appendix</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLWJyZWFkY3J1bWJzLUdsb3NzYXJ5">Glossary</span></p>
+<div class="hidden quarto-markdown-envelope-contents" data-render-id="Zm9vdGVyLWxlZnQ=">
+<p>scikit-rom · MIT licence</p>
+</div>
+<div class="hidden quarto-markdown-envelope-contents" data-render-id="Zm9vdGVyLXJpZ2h0">
+<p>Built with <a href="https://quarto.org">Quarto</a></p>
+</div>
+</div>
+<div id="quarto-meta-markdown" class="hidden">
+<p><span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLW1ldGF0aXRsZQ==">Glossary – scikit-rom</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLXR3aXR0ZXJjYXJkdGl0bGU=">Glossary – scikit-rom</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLW9nY2FyZHRpdGxl">Glossary – scikit-rom</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLW1ldGFzaXRlbmFtZQ==">scikit-rom</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLXR3aXR0ZXJjYXJkZGVzYw==">Short definitions of the terms used on this site, each with a page to read next.</span> <span class="hidden quarto-markdown-envelope-contents" data-render-id="cXVhcnRvLW9nY2FyZGRkZXNj">Short definitions of the terms used on this site, each with a page to read next.</span></p>
+</div>
+</section>
+</section>
+
+</main> <!-- /main -->
+<script>
+// Site-wide fixes that Quarto cannot express in _quarto.yml.
+document.addEventListener("DOMContentLoaded", function () {
+  // 1. Navbar: Quarto marks the first navbar link found in the single global
+  //    sidebar as active on every page. Mark the link for the current section.
+  var root = document.querySelector('meta[name="quarto:offset"]');
+  var offset = root ? root.getAttribute("content") : "./";
+  var here = new URL(location.href);
+  var links = document.querySelectorAll("#navbarCollapse .navbar-nav .nav-link");
+  links.forEach(function (a) { a.classList.remove("active"); a.removeAttribute("aria-current"); });
+  links.forEach(function (a) {
+    var u = new URL(a.getAttribute("href"), location.href);
+    if (u.origin !== here.origin) return;
+    var section = u.pathname.replace(/[^/]*$/, "");   // directory of the target
+    var base = new URL(offset, location.href).pathname;
+    if (section !== base && here.pathname.indexOf(section) === 0) {
+      a.classList.add("active");
+      a.setAttribute("aria-current", "page");
+    }
+  });
+
+  // 2. API index: let long dotted names wrap at the dots, not mid-word.
+  document.querySelectorAll(".doc-index td:first-child a, .doc-index td:first-child code").forEach(function (el) {
+    if (el.children.length) return;
+    el.innerHTML = el.textContent.replace(/\./g, ".<wbr>");
+  });
+});
+</script>
+<script id = "quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+        const codeEl = trigger.previousElementSibling.cloneNode(true);
+        for (const childEl of codeEl.children) {
+          if (isCodeAnnotation(childEl)) {
+            childEl.remove();
+          }
+        }
+        return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/suparnob100\.github\.io\/scikit-rom-v2\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+            // target, if specified
+            link.setAttribute("target", "_blank");
+            if (link.getAttribute("rel") === null) {
+              link.setAttribute("rel", "noopener");
+            }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a  href="/reference/index.html" class="pagination-link" aria-label="API reference">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">API reference</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a  href="/appendix/references.html" class="pagination-link" aria-label="Further reading">
+        <span class="nav-page-text">Further reading</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+      <div class='footer-contents'>scikit-rom · MIT licence</div>  
+    </div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <div class='footer-contents'>Built with [Quarto](https://quarto.org)</div>  
+    </div>
+  </div>
+</footer>
+
+</body>
+
+</html>

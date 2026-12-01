@@ -1,0 +1,42 @@
+# workflow.hooks.HookRegistry { #skrom.workflow.hooks.HookRegistry }
+
+```python
+workflow.hooks.HookRegistry()
+```
+
+Ordered hooks per stage.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [register](#skrom.workflow.hooks.HookRegistry.register) | Attach ``func`` to ``stage``; usable as a decorator. |
+| [run](#skrom.workflow.hooks.HookRegistry.run) | Call every enabled hook of ``stage``; errors propagate. |
+| [test](#skrom.workflow.hooks.HookRegistry.test) | Call each hook of ``stage`` and report instead of raising. |
+
+### register { #skrom.workflow.hooks.HookRegistry.register }
+
+```python
+workflow.hooks.HookRegistry.register(stage, func=None, *, name=None)
+```
+
+Attach ``func`` to ``stage``; usable as a decorator.
+
+### run { #skrom.workflow.hooks.HookRegistry.run }
+
+```python
+workflow.hooks.HookRegistry.run(stage, **ctx)
+```
+
+Call every enabled hook of ``stage``; errors propagate.
+
+### test { #skrom.workflow.hooks.HookRegistry.test }
+
+```python
+workflow.hooks.HookRegistry.test(stage, **ctx)
+```
+
+Call each hook of ``stage`` and report instead of raising.
+
+Returns a list of ``{"name", "ok", "seconds", "result" | "error"}``,
+the data behind the Test button in the workbench.

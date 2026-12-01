@@ -1,0 +1,89 @@
+# rom.linear_form_rom.LinearFormROM { #skrom.rom.linear_form_rom.LinearFormROM }
+
+```python
+rom.linear_form_rom.LinearFormROM(
+    form,
+    ubasis,
+    lob,
+    free_dofs=None,
+    mean=None,
+    nthreads=0,
+    dtype=np.float64,
+)
+```
+
+Project element linear-form contributions onto a reduced basis.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Project element linear-form contributions onto a reduced basis.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [assemble](#skrom.rom.linear_form_rom.LinearFormROM.assemble) | Assemble the reduced load or residual vector. |
+| [extract_element_vector](#skrom.rom.linear_form_rom.LinearFormROM.extract_element_vector) | Return local vectors using scikit-fem's public elemental API. |
+| [extract_element_vector_qp](#skrom.rom.linear_form_rom.LinearFormROM.extract_element_vector_qp) | Return local vectors resolved at quadrature points. |
+| [hyperreduction](#skrom.rom.linear_form_rom.LinearFormROM.hyperreduction) | Return per-element reduced contributions in mesh element order. |
+| [hyperreduction_ecm](#skrom.rom.linear_form_rom.LinearFormROM.hyperreduction_ecm) | Return reduced contributions ordered by element then quadrature point. |
+
+### assemble { #skrom.rom.linear_form_rom.LinearFormROM.assemble }
+
+```python
+rom.linear_form_rom.LinearFormROM.assemble(**kwargs)
+```
+
+Assemble the reduced load or residual vector.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Assemble the reduced load or residual vector.
+
+### extract_element_vector { #skrom.rom.linear_form_rom.LinearFormROM.extract_element_vector }
+
+```python
+rom.linear_form_rom.LinearFormROM.extract_element_vector(basis, **kwargs)
+```
+
+Return local vectors using scikit-fem's public elemental API.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return local vectors using scikit-fem's public elemental API.
+
+### extract_element_vector_qp { #skrom.rom.linear_form_rom.LinearFormROM.extract_element_vector_qp }
+
+```python
+rom.linear_form_rom.LinearFormROM.extract_element_vector_qp(basis, **kwargs)
+```
+
+Return local vectors resolved at quadrature points.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return local vectors resolved at quadrature points.
+
+### hyperreduction { #skrom.rom.linear_form_rom.LinearFormROM.hyperreduction }
+
+```python
+rom.linear_form_rom.LinearFormROM.hyperreduction(**kwargs)
+```
+
+Return per-element reduced contributions in mesh element order.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return one reduced contribution for each mesh element.
+
+### hyperreduction_ecm { #skrom.rom.linear_form_rom.LinearFormROM.hyperreduction_ecm }
+
+```python
+rom.linear_form_rom.LinearFormROM.hyperreduction_ecm(**kwargs)
+```
+
+Return reduced contributions ordered by element then quadrature point.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return reduced contributions ordered by element then quadrature point.

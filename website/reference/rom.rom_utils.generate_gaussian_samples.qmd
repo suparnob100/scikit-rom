@@ -1,0 +1,36 @@
+# rom.rom_utils.generate_gaussian_samples { #skrom.rom.rom_utils.generate_gaussian_samples }
+
+```python
+rom.rom_utils.generate_gaussian_samples(
+    dimensions,
+    num_points,
+    bounds,
+    seed=None,
+)
+```
+
+Generate samples from normal draws based on bounds.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Generate samples from normal draws based on bounds.
+
+## Notes {.doc-section .doc-section-notes}
+
+Mean is (lower+upper)/2.
+Std is (upper-lower)/5.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name       | Type                          | Description                                                                                                                                                           | Default    |
+|------------|-------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| dimensions | int                           | Count of parameters.                                                                                                                                                  | _required_ |
+| num_points | int                           | Count of samples.                                                                                                                                                     | _required_ |
+| bounds     | list\[tuple\[float, float\]\] | (lower, upper) for each parameter.                                                                                                                                    | _required_ |
+| seed       | int                           | Seed of the generator (numpy.random.default_rng): the same seed gives the same samples. None keeps the previous behaviour and draws from NumPy's global random state. | `None`     |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name    | Type                                     | Description                                        |
+|---------|------------------------------------------|----------------------------------------------------|
+| samples | (ndarray, shape(num_points, dimensions)) | Samples from normal draws. No clipping is applied. |

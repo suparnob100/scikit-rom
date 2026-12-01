@@ -1,0 +1,32 @@
+# rom.linear_part.linear_rest_columns { #skrom.rom.linear_part.linear_rest_columns }
+
+```python
+rom.linear_part.linear_rest_columns(
+    fn,
+    base,
+    directions,
+    cases,
+    *,
+    rtol=1e-08,
+    project=None,
+    full=None,
+)
+```
+
+Projected columns of the affine map ``x -> fn(base + x, *case) - fn(base, *case)``.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+For a rest residual that depends affinely on a second argument without its own Jacobian form (the state of the
+previous time step, say): one assembly per direction, checked to be linear and the same in every case.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name       | Type                   | Description                                                                                | Default    |
+|------------|------------------------|--------------------------------------------------------------------------------------------|------------|
+| fn         | callable               | ``fn(x, *case)`` returns a full residual vector.                                           | _required_ |
+| base       | ndarray                | Point of evaluation.                                                                       | _required_ |
+| directions | (ndarray, shape(N, r)) | Directions (full-length columns, e.g. the reduced basis on the free dofs, zero elsewhere). | _required_ |
+| cases      | sequence of tuple      | Argument tuples to compare.                                                                | _required_ |
+| project    | callable               | Applied to every residual vector (e.g. ``lambda r: W.T @ r``). Identity by default.        | `None`     |
+| full       | callable               | The whole equation's residual, same signature: the scale of the round-off in the rest.     | `None`     |

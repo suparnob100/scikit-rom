@@ -1,0 +1,101 @@
+WEBVTT
+
+1
+00:00:03.784 --> 00:00:12.753
+Step 1: Create a study named mwe_diffusion (start from the plain Poisson example and replace every part)
+
+2
+00:00:12.754 --> 00:00:19.997
+Step 2: Mesh: MeshLine1.init_tensor(np.linspace(0, 1, 201)), 200 elements on [0, 1]
+
+3
+00:00:19.999 --> 00:00:23.443
+Step 3: Element: ElementLineP1 (linear Lagrange, 201 dofs)
+
+4
+00:00:23.444 --> 00:00:34.962
+Step 4: Name the two ends: left (x = 0) and right (x = 1)
+
+5
+00:00:34.964 --> 00:00:43.484
+Step 5: Dirichlet condition u = 0 on both named ends
+
+6
+00:00:43.486 --> 00:00:52.852
+Step 6: One parameter mu in [0, 10] (params.py)
+
+7
+00:00:52.852 --> 00:01:13.824
+Step 7: Weak form (1 + mu x) grad u . grad v = v, written as affine terms: 1.0 * grad u.grad v + mu * x grad u.grad v
+
+8
+00:01:13.825 --> 00:01:20.856
+Step 8: Check: scikit-fem assembles the system and solves once at mu = 5
+
+9
+00:01:20.861 --> 00:01:26.609
+Step 8: load_domain builds the mesh and draws it
+
+10
+00:01:26.610 --> 00:01:32.693
+Step 9: Python functions: open the hooks editor (problem_def.py)
+
+11
+00:01:32.700 --> 00:01:42.619
+Step 9: Add after_snapshot, after_basis and derived_quantities hooks
+
+12
+00:01:42.621 --> 00:01:51.563
+Step 10: Check hooks builds the problem and lists the registered hooks
+
+13
+00:01:51.571 --> 00:02:06.051
+Step 11: Snapshots: 16 full-model runs, split 60/20/20 (10/3/3) into training, validation and test
+
+14
+00:02:06.055 --> 00:02:14.191
+Step 11: Run full model (after_snapshot checks every solution is non-negative)
+
+15
+00:02:14.200 --> 00:02:38.493
+Step 12: Basis: POD with variance tolerance 1e-6, centred on the training mean
+
+16
+00:02:38.494 --> 00:02:46.162
+Step 12: 7 modes kept; after_basis prints 'kept 7 modes' in Messages
+
+17
+00:02:46.168 --> 00:02:54.618
+Step 13: Hyper-reduction: None (Galerkin only); the problem is linear and affine
+
+18
+00:02:54.622 --> 00:03:02.247
+Step 14: Online query at mu = 7.5, with the full model run too for comparison
+
+19
+00:03:02.254 --> 00:03:06.894
+Step 14: ROM vs full model at mu = 7.5: relative error, solve times, speed-up
+
+20
+00:03:06.899 --> 00:03:13.013
+Step 15: Results: Evaluate Galerkin ROM on the 3 held-out test runs
+
+21
+00:03:13.021 --> 00:03:17.450
+Step 15: Accuracy report, including the derived quantity 'max u' (full model vs ROM)
+
+22
+00:03:17.452 --> 00:03:28.593
+Step 15: Parity, error distribution and speed-up over the test runs
+
+23
+00:03:28.595 --> 00:03:38.277
+Step 16: The generated scikit-rom problem folder: problem_def.py in the code pane
+
+24
+00:03:38.281 --> 00:03:48.248
+Step 17: Export the whole study as a Jupyter notebook
+
+25
+00:03:48.250 --> 00:03:51.743
+Done: a reduced model of the README example, built and checked entirely in Studio

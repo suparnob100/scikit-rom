@@ -1,0 +1,26 @@
+# rom.nonlinear_form_rom.NonlinearFormROM { #skrom.rom.nonlinear_form_rom.NonlinearFormROM }
+
+```python
+rom.nonlinear_form_rom.NonlinearFormROM(
+    form,
+    basis,
+    reduced_basis,
+    free_dofs=None,
+)
+```
+
+Extract quadrature-resolved reduced residual contributions.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [hyperreduction_ecm](#skrom.rom.nonlinear_form_rom.NonlinearFormROM.hyperreduction_ecm) | Return projected residual contributions by element and Gauss point. |
+
+### hyperreduction_ecm { #skrom.rom.nonlinear_form_rom.NonlinearFormROM.hyperreduction_ecm }
+
+```python
+rom.nonlinear_form_rom.NonlinearFormROM.hyperreduction_ecm(x, **kwargs)
+```
+
+Return projected residual contributions by element and Gauss point.

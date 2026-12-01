@@ -1,0 +1,310 @@
+---
+title: "Build your own problem"
+description: "Write a problem folder by hand: the template, the Problem class, the ROM mixins, hooks and greedy methods."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.problem_classes.masterclass`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/problem_classes/masterclass.py)
+(`Problem`, `register_problem`), [`skrom.rom.problem_mixins`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/problem_mixins.py),
+[`skrom.workflow.hooks`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/hooks.py) and
+[`skrom.workflow.residual_greedy`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/residual_greedy.py).
+:::
+
+A problem is a folder named `problem_<name>` with a `problem_def.py` that registers a `Problem`
+subclass. scikit-rom reads the active problem from the name of the working directory. Studio writes
+the same kind of folder; this page shows you how to write one yourself.
+
+The library is generic. It serves whole groups of problems (stationary, transient, nonlinear, ...).
+Code that only one problem needs belongs in that problem's folder: its forms, its solvers and its
+[hooks](#stage-hooks). Do not add it to the library.
+
+## Create the folder
+
+This section gives you a starter folder.
+
+1. Run:
+
+   ```bash
+   skrom create-problem demo
+   ```
+
+2. You get `problem_demo/` in the current directory:
+
+   ```
+   problem_demo/
+   ├── __init__.py
+   ├── bilinear_forms.py
+   ├── domain.py
+   ├── linear_forms.py
+   ├── params.py
+   ├── problem_def.py
+   ├── problem_demo.ipynb
+   └── properties.py
+   ```
+
+3. Run your notebook or scripts from inside `problem_demo/`.
+
+If the folder exists, the command prints `[!] problem_demo already exists.` and does nothing.
+
+## What the template files hold
+
+This section tells you what to fill in, file by file.
+
+Every file is a stub with `TODO` comments. None of them runs until you fill it in.
+
+| File | What you write |
+|---|---|
+| `domain.py` | `domain_()`: build the scikit-fem mesh and `Basis`, find the Dirichlet dofs and the free dofs, return them in a dict |
+| `bilinear_forms.py` | scikit-fem `BilinearForm`s (in a Newton solve: the Jacobian). Starter: `a(u, v, w)` |
+| `linear_forms.py` | scikit-fem `LinearForm`s (load, or residual in a Newton solve). Starter: `l(v, w)` |
+| `properties.py` | coefficient functions of the parameters. Starter: `property_fn(param)` |
+| `params.py` | `parameters(N_snap)`: returns `params, param_ranges, train_mask, test_mask`. The comments show `generate_sobol` for a train set and a test set |
+| `problem_def.py` | `ProblemTemplate(Problem)`, registered under the folder name; see below |
+| `problem_<name>.ipynb` | notebook skeleton: `from skrom.notebook_bootstrap import notebook`, `from skrom.notebook import *`, control flags, empty sections for data, basis, ROM and post-processing |
+
+Every entry of the dict `domain_()` returns becomes an attribute of the problem when you call
+`skrom.fom.fem_utils.load_domain(self)`. Name the Dirichlet keys `dirichlet_boundary_dofs` and
+`dirichlet_boundary_value`, as the template, the examples, the mixins and Studio do. The template's
+`normalise_boundary_keys()` also accepts the older `dirichlet_dofs` / `dirichlet_value`.
+
+## Subclass Problem
+
+This section shows you the methods scikit-rom calls on your class.
+
+`Problem` is an abstract class. You must define these methods, or the class cannot be created:
+
+| Method | Returns |
+|---|---|
+| `domain()` | the dict from `domain_()`: at least `mesh` and `basis` |
+| `bilinear_forms()` | list of bilinear forms (the affine components) |
+| `linear_forms()` | list of linear forms |
+| `properties()` | list of coefficient functions |
+| `parameters(n)` | `(param_list, param_range, train_mask, test_mask)` |
+| `fom_solver(cls, param)` | the full-order solution: shape `(N,)`, or `(n_t, N)` for a trajectory |
+| `rom_solver(cls, param)` | the reduced coordinates; the driver lifts them with `reconstruct_solution(a, V_sel, ref)` |
+
+`hyper_rom_solver_deim`, `hyper_rom_solver_ecsw`, `hyper_rom_solver_ecm` and
+`hyper_rom_solver_gnat` (all `(cls, param)`) solve the
+[hyper-reduced](../appendix/glossary.qmd#hyper-reduction) ROM and are optional. Define the ones you
+use; the base class raises `NotImplementedError` for the others.
+
+The `cls` argument is the driver object, the simulation that calls your method. In `fom_solver` it is the `fom_simulation`; in
+`rom_solver` it is the `rom_simulation`. Use it to:
+
+- read `cls.cur_itr`, the index of the current sample (0 on the first one);
+- read `cls.V_sel` (basis) and `cls.train_ref` (reference) in `rom_solver`;
+- cache operators across samples, for example `cls.K = asm(a, self.basis)`.
+
+The template also has `fom_operators(cls)`, `fom_rhs(cls)` and `reduced_operators(cls, param)`.
+The drivers never call these; they are a suggested place for assembly and projection, called from
+your own solvers.
+
+A minimal linear problem, from `examples/heat_transfer/linear/problem_star_heat/problem_def.py`
+(shortened):
+
+```python
+import os
+import numpy as np
+from skfem import asm, condense, solve
+from skrom.fom.fem_utils import load_domain
+from skrom.problem_classes.masterclass import register_problem, Problem
+
+PROBLEM_NAME = os.path.basename(os.path.dirname(__file__))
+
+@register_problem(PROBLEM_NAME)
+class ProblemMixed(Problem):
+    def domain(self):
+        from domain import domain_
+        return domain_()
+
+    def bilinear_forms(self):
+        from bilinear_forms import a
+        return [a]
+
+    def linear_forms(self):
+        from linear_forms import l
+        return [l]
+
+    def properties(self):
+        from properties import q
+        return [q]
+
+    def parameters(self, n_samples):
+        from params import parameters
+        return parameters(n_samples)
+
+    def fom_operators(self, cls):
+        if cls.cur_itr == 0:                       # assemble K once
+            load_domain(self)
+            if not hasattr(cls, "K_bilinear"):
+                cls.K_bilinear = asm(self.bilinear_forms()[0], self.basis)
+        return cls.K_bilinear
+
+    def fom_rhs(self, cls, param):
+        return asm(self.linear_forms()[0], self.basis, q_param=param[0])
+
+    def fom_solver(self, cls, param):
+        K, f = self.fom_operators(cls), self.fom_rhs(cls, param)
+        u = self.basis.zeros()
+        u[self.dirichlet_boundary_dofs] = self.dirichlet_boundary_value
+        return solve(*condense(K, f, x=u, I=self.free_dofs))
+
+    def reduced_operators(self, cls):
+        V, ref = cls.V_sel, cls.train_ref
+        self.K_r = V.T @ (self.K_bilinear @ V)          # K_r = V^T K V
+        self.A = np.linalg.solve(self.K_r, V.T @ (self.K_bilinear @ ref))
+
+    def rom_solver(self, cls, param):
+        self.K_bilinear = self.fom_operators(cls)
+        f = np.asarray(self.fom_rhs(cls, param)).ravel()
+        if cls.cur_itr == 0:
+            self.reduced_operators(cls)
+        return np.linalg.solve(self.K_r, cls.V_sel.T @ f) - self.A   # a = K_r^-1 V^T (f - K ref)
+```
+
+Do not define `hyper_rom_solver_<method>` unless you implement it. The base class raises
+`NotImplementedError` for methods you leave out. If you implement one, use the signature
+`hyper_rom_solver_ecsw(self, cls, param)`.
+
+The reduced solve is $K_r a = V^\top (f - K\bar u)$ with $K_r = V^\top K V$. See
+[Galerkin projection](../concepts/galerkin.qmd) and, to avoid re-assembling per query,
+[Affine decomposition](../concepts/affine.qmd).
+
+## Use the ROM mixins
+
+This section shows you how to reuse the ROM and hyper-ROM solvers that Studio problems use.
+
+A mixin is a class that adds ready-made methods to yours. Add a mixin before `Problem` in the bases,
+and supply the hooks it lists, that is, the methods and attributes the mixin calls on your class:
+
+```python
+from skrom.rom.problem_mixins import LiftedGalerkinROM, SampledResidualHyperROM
+
+@register_problem(PROBLEM_NAME)
+class MyProblem(SampledResidualHyperROM, LiftedGalerkinROM, Problem):
+    rom_start_mode = "reference"
+    rom_newton_options = {}
+    ...
+```
+
+| Mixin | Gives you | Use for |
+|---|---|---|
+| `LiftedGalerkinROM` | `rom_solver` (Newton on the reduced residual, Dirichlet lifting) and `_hyper_solve` | stationary nonlinear |
+| `SampledResidualHyperROM` | ECSW / ECM on the residual (or its nonlinear part), DEIM on a separate term | with `LiftedGalerkinROM` |
+| `EnergyECMHyperROM` | ECM on an energy | with `LiftedGalerkinROM` |
+| `StepResidualHyperROM` | `hyper_rom_solver_ecsw/_ecm` on the step residual | first-order time stepping |
+| `SecondOrderHyperROM` | `hyper_rom_solver_ecsw/_ecm/_gnat` on the static residual | second-order dynamics (generalized-alpha) |
+
+Hooks every mixin needs: `basis`, `free_dofs`, `dirichlet_boundary_dofs`, `_setup()` (assembles
+the forms once), `R` / `J` (residual `LinearForm` and its Jacobian `BilinearForm`), and
+`R_nonlinear` / `J_nonlinear`, `R_rest` / `J_rest` from `skrom.rom.linear_part.split_forms`
+(`None` when the residual is not split).
+
+Extra hooks per mixin:
+
+- **`LiftedGalerkinROM`:** `dirichlet_vector(param)`, `tangent_residual(u, param) -> (K, R)`,
+  `fom_residual(u, param)`, `fom_jacobian(u, param)`, `has_nonlinear_boundary_forms`; class
+  attributes `rom_start_mode` (`"reference"` or `"nearest"`) and `rom_newton_options` (keywords of
+  `solve_rom_newton`).
+- **`SampledResidualHyperROM`:** `assemble_kwargs(field, param)`; for DEIM, `deim_form()`
+  returning the `LinearForm` DEIM was trained on.
+- **`EnergyECMHyperROM`:** `E` (the energy `NonlinearForm`) and `form_kwargs(param)`.
+- **`StepResidualHyperROM`:** `fields(basis, u, uprev, param, step)`,
+  `assemble_step(form, boundary_forms, u, uprev, param, step)`,
+  `_boundary_sum(forms, u, uprev, param, step)`, `boundary_residuals` / `boundary_jacobians`,
+  `mass_correction` (sparse matrix or `None`), `_rom_setup(cls)` (sets `Uf`, `gram_f`, `u_ref`),
+  `_start(param) -> (a0, u0)`, `_state(a)`; class attributes `n_time_states`, `step_newton_tol`,
+  `step_newton_maxit`.
+- **`SecondOrderHyperROM`:** `fields(basis, u, param, t)`, `_rom_setup(cls)`, `_coords(H)`,
+  `_start(param) -> (q0, qdot0)`, `_state(q)`, `_reduced_mass(param, K0) -> (M_r, C_r)`; class
+  attributes `n_time_states`, `time_grid`, `gen_alpha_rho_inf`, `rayleigh_coefficients`
+  (mass, stiffness), `step_newton_rtol`, `step_newton_maxit`.
+
+The trained hyper-reduction arrives as `cls.hyperreduction_data` (a `HyperReductionData`).
+
+`SampledResidualHyperROM` and `EnergyECMHyperROM` do not define `hyper_rom_solver_*`. Route them
+through `LiftedGalerkinROM._hyper_solve`, as Studio's generated code does:
+
+```python
+def hyper_rom_solver_ecsw(self, cls, param):
+    return self._hyper_solve(cls, param, "ecsw")
+```
+
+See [Hyper-reduction](../concepts/hyperreduction.qmd). For a review of the methods, read
+[Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025). For a complete example, generate a
+nonlinear study in [Studio](../studio/index.qmd) and read its `problem_def.py`.
+
+## Stage hooks
+
+This section shows you how to run your own code at fixed points of the workflow.
+
+Register a function for a stage with `skrom.workflow.hooks.register`:
+
+```python
+from skrom.workflow import hooks
+
+@hooks.register("after_snapshot")
+def check_positive(index, param, solution, **_):
+    assert solution.min() > -1e-9, f"negative temperature at {param}"
+```
+
+| Stage | Keywords | Who calls it |
+|---|---|---|
+| `after_mesh` | `mesh, basis, problem` | `fom_simulation` |
+| `after_snapshot` | `index, param, solution, seconds, problem` | `fom_simulation.run_simulation` |
+| `after_basis` | `V, singular_values, n_modes` | Studio, or you with `hooks.run` |
+| `after_hyperreduction` | `method, data` | Studio, or you with `hooks.run` |
+| `after_online` | `param, solution, seconds` | Studio, or you with `hooks.run` |
+| `after_results` | `metrics, rom` | Studio, or you with `hooks.run` |
+
+A hook receives only the keywords it names, or all of them with `**kwargs`. Errors propagate: an
+error in a hook stops the caller.
+`hooks.test(stage, **ctx)` calls each hook and reports `ok`, `seconds` and the result or error
+instead of raising. `hooks.registry.list()`, `hooks.registry.remove(stage, name)` and
+`hooks.registry.clear()` manage the registry.
+
+## Support residual greedy
+
+This section lists the methods your class needs for `residual_greedy`.
+
+[Residual greedy](../concepts/greedy.qmd) adds one full-order solve at a time, where a residual-based
+error estimate is largest ([greedy sampling](../appendix/glossary.qmd#greedy)). It calls methods on
+your problem directly. No mixin supplies the greedy methods; write them yourself.
+
+Required:
+
+| Member | What it must do |
+|---|---|
+| `basis`, `free_dofs` | set by the first `fom_solver` call (for example through `load_domain`) |
+| `fom_solver(cls, param)` | the full-order solve |
+| `rom_solver(cls, param)` | reduced coordinates; `cls` gives `V_sel`, `train_ref`, `n_sel`, `cur_itr` |
+| `greedy_residual(cls, param, U)` | full-order residual rows `(n_rows, n_free)` of the full-space state `U` (`(N,)` or `(n_t, N)`), with your own time scheme, so a full-order solution has zero residual |
+| `greedy_operator(cls, param, u)` | the matrix your full-order solver inverts (stiffness, step matrix or Jacobian at `u`). Used for the norm scale |
+
+Optional:
+
+| Member | Effect |
+|---|---|
+| `greedy_norm` | `"action"` (default), `"stiffness"` or `"diagonal"`: the norm $X$ of the estimate |
+| `greedy_alpha(param, param0)` | with `greedy_norm = "stiffness"`: divides the estimate by this coercivity constant (ignored if `None` or $\le 0$) |
+| `greedy_affine = True` + `greedy_affine_parts(cls, ref, V)` + `greedy_affine_rows(cls, param, red, r)` | mesh-independent scoring. `greedy_affine_parts` returns $P$ (free dofs × m) once per basis; `greedy_affine_rows` returns `(W, A)`: the coefficient rows $w_n$ and the reduced states |
+| `greedy_rom_solver(cls, param)` | used instead of `rom_solver` during greedy |
+| `greedy_rates_from_rom = True` | skips the estimate of the full model's own residual (the resolution floor) |
+
+Then call:
+
+```python
+from skrom.problem_classes import masterclass as master
+from skrom.workflow import residual_greedy
+
+prob = master.get_problem(master.PROBLEM)
+sim = master.fom_simulation(num_snapshots=8)          # domain and parameter ranges
+result = residual_greedy(prob, sim, pool, tol=1e-3, max_iter=20)
+```
+
+`tol` is the error tolerance: greedy stops once the largest estimate over the pool is at or below it.
+`max_iter` caps the full-order solves after the first one. See
+[error norms](../appendix/glossary.qmd#error-norms) for the norms that turn an error into one number.
+
+The Studio-generated `problem_def.py` of any non-eigen family is a working reference for these
+methods.

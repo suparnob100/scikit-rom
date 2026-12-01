@@ -1,0 +1,21 @@
+# rom.problem_mixins.LiftedGalerkinROM { #skrom.rom.problem_mixins.LiftedGalerkinROM }
+
+```python
+rom.problem_mixins.LiftedGalerkinROM()
+```
+
+Stationary nonlinear Galerkin ROM with Dirichlet lifting (see the module docstring for the hooks).
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [rom_start](#skrom.rom.problem_mixins.LiftedGalerkinROM.rom_start) | Start of the reduced Newton (in the b coordinates of _lift). |
+
+### rom_start { #skrom.rom.problem_mixins.LiftedGalerkinROM.rom_start }
+
+```python
+rom.problem_mixins.LiftedGalerkinROM.rom_start(param)
+```
+
+Start of the reduced Newton (in the b coordinates of _lift).

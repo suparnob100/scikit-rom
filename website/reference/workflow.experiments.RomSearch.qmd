@@ -1,0 +1,40 @@
+# workflow.experiments.RomSearch { #skrom.workflow.experiments.RomSearch }
+
+```python
+workflow.experiments.RomSearch(
+    evaluate,
+    grid,
+    *,
+    score_key='val_mean_pct',
+    log=None,
+    name='search',
+)
+```
+
+Grid search over ROM settings, scored on validation data.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name      | Type                           | Description                                                                                | Default          |
+|-----------|--------------------------------|--------------------------------------------------------------------------------------------|------------------|
+| evaluate  | callable(config: dict) -> dict | Must return at least ``score_key`` (lower is better), computed on the validation set only. | _required_       |
+| grid      | dict of name -> list           | Every combination is evaluated.                                                            | _required_       |
+| score_key | str                            |                                                                                            | `'val_mean_pct'` |
+| log       | ExperimentLog                  |                                                                                            | `None`           |
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [promote](#skrom.workflow.experiments.RomSearch.promote) | Evaluate the best configuration on the test set, once. |
+
+### promote { #skrom.workflow.experiments.RomSearch.promote }
+
+```python
+workflow.experiments.RomSearch.promote(test_evaluate, *, force=False)
+```
+
+Evaluate the best configuration on the test set, once.
+
+A second call raises unless ``force=True``: re-testing after looking
+at test error turns the test set into a second validation set.

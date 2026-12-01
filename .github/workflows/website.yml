@@ -1,0 +1,60 @@
+name: website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "src/skrom/**"
+      - ".github/workflows/website.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install quartodoc
+        # griffe 2.x is not yet compatible with quartodoc 0.11 (parse_numpy keyword error).
+        run: |
+          pip install "quartodoc==0.11.1" "griffe<1.15"
+          pip install --no-deps -e .   # makes skrom findable by griffe; no heavy deps needed
+
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.7.33
+
+      - name: Generate API reference
+        working-directory: website
+        run: quartodoc build
+
+      - name: Render site
+        run: quarto render website
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,19 @@
+# workflow.experiments.compare_results { #skrom.workflow.experiments.compare_results }
+
+```python
+workflow.experiments.compare_results(source, *, sort_by='mean_error_pct')
+```
+
+Rank results stored by ``cache_rom_result``.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name    | Type                                           | Description                                                                                                      | Default            |
+|---------|------------------------------------------------|------------------------------------------------------------------------------------------------------------------|--------------------|
+| source  | object with ``rom_results`` or the dict itself |                                                                                                                  | _required_         |
+| sort_by | str                                            | Column to sort on (ascending), for example ``"max_error_pct"`` or ``"-median_speedup"`` for descending speed-up. | `'mean_error_pct'` |
+
+## Notes {.doc-section .doc-section-notes}
+
+Errors are the mean and max of the per-run relative errors (in %, as stored);
+the headline speed-up is the median of the per-run speed-ups.

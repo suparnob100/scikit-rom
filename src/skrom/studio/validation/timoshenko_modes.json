@@ -1,0 +1,162 @@
+{
+ "name": "timoshenko_modes",
+ "title": "Timoshenko cantilever, two thicknesses: first bending mode",
+ "category": "solid",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshLine1",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0.0, 1.0, 25601)"
+ },
+ "domains": [
+  {
+   "name": "region_1",
+   "rule": "centroid",
+   "expr": "x[0] <= 0.5"
+  },
+  {
+   "name": "region_2",
+   "rule": "complement",
+   "expr": "region_1"
+  }
+ ],
+ "element": {
+  "name": "ElementLineP1",
+  "fields": [
+   "w",
+   "theta"
+  ],
+  "tests": [
+   "v",
+   "phi"
+  ]
+ },
+ "parameters": [
+  {
+   "name": "h1",
+   "low": 0.01,
+   "high": 0.03
+  },
+  {
+   "name": "h2",
+   "low": 0.01,
+   "high": 0.03
+  }
+ ],
+ "definitions": "def beam_coeffs(h, E=210e9, nu=0.30, rho=7800.0, b=0.05, kappa=5.0 / 6.0):\n    \"\"\"EI, kGA, rho A, rho I of a rectangular section of height h.\"\"\"\n    A, I = b * h, b * h**3 / 12.0\n    G = E / (2.0 * (1.0 + nu))\n    return E * I, kappa * G * A, rho * A, rho * I",
+ "equation": {
+  "type": "eigen",
+  "terms": [
+   {
+    "id": "shear_1",
+    "form": "bilinear",
+    "role": "stiffness",
+    "on": "domain:region_1",
+    "coef": "beam_coeffs(h1)[1]",
+    "integrand": "dot(grad(w), grad(v)) - theta * grad(v)[0] - grad(w)[0] * phi + theta * phi",
+    "label": "kGA (w' - theta)(v' - phi)"
+   },
+   {
+    "id": "bend_1",
+    "form": "bilinear",
+    "role": "stiffness",
+    "on": "domain:region_1",
+    "coef": "beam_coeffs(h1)[0]",
+    "integrand": "dot(grad(theta), grad(phi))",
+    "label": "EI theta' phi'"
+   },
+   {
+    "id": "mtrans_1",
+    "form": "bilinear",
+    "role": "mass",
+    "on": "domain:region_1",
+    "coef": "beam_coeffs(h1)[2]",
+    "integrand": "w * v",
+    "label": "rho A w v"
+   },
+   {
+    "id": "mrot_1",
+    "form": "bilinear",
+    "role": "mass",
+    "on": "domain:region_1",
+    "coef": "beam_coeffs(h1)[3]",
+    "integrand": "theta * phi",
+    "label": "rho I theta phi"
+   },
+   {
+    "id": "shear_2",
+    "form": "bilinear",
+    "role": "stiffness",
+    "on": "domain:region_2",
+    "coef": "beam_coeffs(h2)[1]",
+    "integrand": "dot(grad(w), grad(v)) - theta * grad(v)[0] - grad(w)[0] * phi + theta * phi",
+    "label": "kGA (w' - theta)(v' - phi)"
+   },
+   {
+    "id": "bend_2",
+    "form": "bilinear",
+    "role": "stiffness",
+    "on": "domain:region_2",
+    "coef": "beam_coeffs(h2)[0]",
+    "integrand": "dot(grad(theta), grad(phi))",
+    "label": "EI theta' phi'"
+   },
+   {
+    "id": "mtrans_2",
+    "form": "bilinear",
+    "role": "mass",
+    "on": "domain:region_2",
+    "coef": "beam_coeffs(h2)[2]",
+    "integrand": "w * v",
+    "label": "rho A w v"
+   },
+   {
+    "id": "mrot_2",
+    "form": "bilinear",
+    "role": "mass",
+    "on": "domain:region_2",
+    "coef": "beam_coeffs(h2)[3]",
+    "integrand": "theta * phi",
+    "label": "rho I theta phi"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "lambda x: np.isclose(x[0], 0.0)",
+    "value": "0.0"
+   }
+  ],
+  "eigen": {
+   "n_eig": 1,
+   "mode": 0,
+   "normalize_field": 0
+  }
+ },
+ "rom": {
+  "reference": "zero",
+  "tolerance": 1e-08
+ },
+ "run": {
+  "n_snapshots": 16
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 16
+  },
+  "basis": {
+   "tolerance": 1e-08,
+   "centering": "zero"
+  }
+ },
+ "_uploads": [],
+ "_expected": {
+  "modes": 9,
+  "rom.relative_L2_error": 5.3596e-07,
+  "rtol": 0.2,
+  "source": "studio (no notebook)"
+ },
+ "_slow": true,
+ "sampling": {
+  "design": "separate"
+ }
+}

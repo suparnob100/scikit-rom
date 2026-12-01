@@ -1,0 +1,110 @@
+---
+title: "Affine decomposition"
+description: "Precomputing parameter-independent operators so that online assembly does not touch the mesh."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** Studio's code generator,
+[`skrom.studio.codegen`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/studio/codegen.py)
+(the `fom_operators`, `reduced_operators` and `reduced_matrices` functions it writes into the
+`problem_def.py` of linear, eigen, transient and dynamic studies), and the affine fast path of
+[`skrom.workflow.residual_greedy`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/residual_greedy.py).
+There is no stand-alone affine-decomposition class in `skrom.rom`.
+:::
+
+## The idea
+
+This section shows you how an affine decomposition removes the mesh from the online cost.
+
+In [Your first ROM](../get-started/first-rom.qmd) you assemble the full matrix $K(\mu)$ for every
+query and then project it. So the online cost still scales with $N$, the number of full-order dofs.
+
+An operator is *affine* in the parameters when you can write it as a sum of fixed matrices times
+scalar coefficients:
+
+$$
+K(\mu) = \sum_{q} \theta_q(\mu)\, K_q, \qquad f(\mu, t) = \sum_q \theta^f_q(\mu, t)\, f_q .
+$$
+
+Here $K_q$ are parameter-independent matrices and $\theta_q$ are scalar coefficients. You then do
+the projections once, offline:
+
+$$
+K_{q,r} = W^\top K_q V, \qquad K_{q,\mathrm{ref}} = W^\top K_q \bar u, \qquad f_{q,r} = W^\top f_q .
+$$
+
+Online, the reduced system is a weighted sum of small matrices,
+$K_r(\mu) = \sum_q \theta_q(\mu) K_{q,r}$. Its cost does not depend on the mesh.
+
+## How Studio-generated problems do it
+
+This section tells you what the generated `problem_def.py` does with each weak-form term. It applies
+to the linear families (linear, eigen, transient, dynamic). Nonlinear studies use other generated code.
+
+A study's weak form is a list of terms. Each term has a coefficient expression and a form body, and
+has a role: bilinear terms are `"stiffness"`, `"mass"` or `"damping"`, linear terms are `"load"`. The generated code works in four steps:
+
+1. It marks a term as affine (assembled *once*) when its **form body** reads no parameter and no
+   time `t`. Parameter dependence is then allowed only in the coefficient $\theta_q$. The Studio
+   editor shows this status for each term.
+2. `fom_operators(cls)` assembles every affine term once with scikit-fem and caches it on the
+   problem class (`cls._terms`). This is why sample 0 is always solved first, also on resume: it
+   fills the cache. Non-affine terms are re-assembled for each parameter.
+3. `reduced_operators(cls)` projects the cached terms once per basis and stores them in
+   `cls._rom_terms`. $W$ is $V$ with its Dirichlet rows zeroed.
+4. `reduced_matrices(cls, p)` sums $\theta_q(\mu) K_{q,r}$ online for the bilinear terms, and returns a
+   pair $(\sum\theta_q W^\top A_q V,\ \sum\theta_q W^\top A_q \bar u)$ per role. Load terms go through
+   `reduced_load`. It re-projects automatically
+   when the basis object changes. So basis updates during [greedy sampling](greedy.qmd) or
+   `RomQuery.set_basis` stay consistent. Non-affine terms are assembled and projected per call.
+
+For linear stiffness terms with positive scalar coefficients and positive semidefinite matrices
+$K_q$, the generated code also gives you a "min-theta" coercivity lower bound, $\alpha(\mu) = \min_q \theta_q(\mu)/\theta_q(\mu_0)$. It is a
+cheap lower bound on the [stability constant](../appendix/glossary.qmd#stability-constant), relative
+to its value at $\mu_0$. The residual error estimate uses it. It returns `None` when a coefficient is not positive. It does not check that each $K_q$ is
+positive semidefinite: you must ensure this, or the bound can be wrong. For example, $K_1 = 2I$ and
+$K_2 = -I$ with $\theta$ going from $(1, 1)$ to $(1, 1.5)$ give a ratio of 1, but the stiffness drops
+from $I$ to $0.5I$.
+
+## Affine residuals in greedy sampling
+
+This section explains how affine problems make the greedy residual cheap.
+
+Generated linear, transient and dynamic problems set `greedy_affine = True` when two things hold:
+
+- every term is affine;
+- the Dirichlet and initial values do not depend on $\mu$.
+
+The residual of a ROM state is then $P\,w(\mu)$, with $P$ built once per basis. The residual norm
+comes from a small Gram matrix $G = P^\top X^{-1} P$. It costs $O(m^2)$ per stored state,
+independent of the mesh. See [residual-based greedy sampling](greedy.qmd).
+
+## In a hand-written problem
+
+This section gives you the convention to copy when you write a problem without Studio.
+
+Nothing is automatic outside Studio. Copy this convention:
+
+1. Assemble parameter-independent blocks once and keep them on the class. The generated code does
+   this when the cache is missing; in a hand-written problem `cls.cur_itr == 0` works too.
+2. Project them once per basis. Key the cache on the basis object.
+3. Combine them with $\theta_q(\mu)$ in `rom_solver`.
+
+The `Problem` interface documents `bilinear_forms()` and `linear_forms()` as returning the affine
+components, with `properties()` supplying the parameter-dependent coefficients. How you combine
+them is up to your `fom_solver` and `rom_solver`. The template from `skrom create-problem` has
+`fom_operators(cls)` and `reduced_operators(cls, param)` stubs for steps 1 and 2; you call them
+from your own solvers. For a worked example, see `examples/heat_transfer/linear/problem_star_heat`
+and [Build your own problem](../custom-problem/index.qmd).
+
+You cannot precompute non-affine dependence this way. An example is $\kappa = e^{\mu x}$ inside the
+form. (The first-ROM example, $\kappa = 1 + \mu x$, puts $\mu$ inside the form but is still affine:
+$K = K_0 + \mu K_1$. Studio would still mark it non-affine, because the form body reads $\mu$.) For those terms use
+[hyper-reduction](hyperreduction.qmd) (DEIM or ECSW/ECM on the operator).
+
+## Further reading
+
+This section points you to sources for affine decomposition.
+
+- [Hesthaven et al. 2016](../appendix/references.qmd#hesthaven2016): affine decomposition and the offline–online split.
+- [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025): why linear problems without an affine decomposition need hyper-reduction.

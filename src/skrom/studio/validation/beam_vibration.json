@@ -1,0 +1,143 @@
+{
+ "title": "3D beam vibration (Newmark, Rayleigh damping)",
+ "category": "solid",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshHex",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0, 10, 41), np.linspace(0, 1, 5), np.linspace(0, 1, 5)"
+ },
+ "boundaries": [
+  {
+   "name": "left",
+   "expr": "np.isclose(x[0], 0)"
+  },
+  {
+   "name": "right",
+   "expr": "np.isclose(x[0], 10)"
+  }
+ ],
+ "domains": [
+  {
+   "name": "region_1",
+   "rule": "all_nodes",
+   "expr": "x[0] <= 5"
+  },
+  {
+   "name": "region_2",
+   "rule": "complement",
+   "expr": "region_1"
+  }
+ ],
+ "element": {
+  "name": "ElementHex1",
+  "vector": true
+ },
+ "parameters": [
+  {
+   "name": "E",
+   "low": 3000000.0,
+   "high": 10000000.0
+  },
+  {
+   "name": "nu",
+   "low": 0.2,
+   "high": 0.4
+  }
+ ],
+ "definitions": "from skfem.models.elasticity import lame_parameters",
+ "equation": {
+  "type": "dynamic",
+  "terms": [
+   {
+    "id": "Klam_1",
+    "form": "bilinear",
+    "integrand": "trace(sym_grad(u)) * trace(sym_grad(v))",
+    "on": "domain:region_1",
+    "role": "stiffness",
+    "coef": "50 * lame_parameters(E, nu)[0]"
+   },
+   {
+    "id": "Kmu_1",
+    "form": "bilinear",
+    "integrand": "2.0 * ddot(sym_grad(u), sym_grad(v))",
+    "on": "domain:region_1",
+    "role": "stiffness",
+    "coef": "50 * lame_parameters(E, nu)[1]"
+   },
+   {
+    "id": "Klam_2",
+    "form": "bilinear",
+    "integrand": "trace(sym_grad(u)) * trace(sym_grad(v))",
+    "on": "domain:region_2",
+    "role": "stiffness",
+    "coef": "lame_parameters(E, nu)[0]"
+   },
+   {
+    "id": "Kmu_2",
+    "form": "bilinear",
+    "integrand": "2.0 * ddot(sym_grad(u), sym_grad(v))",
+    "on": "domain:region_2",
+    "role": "stiffness",
+    "coef": "lame_parameters(E, nu)[1]"
+   },
+   {
+    "id": "mass",
+    "form": "bilinear",
+    "integrand": "7850.0 * dot(u, v)",
+    "role": "mass",
+    "coef": "1.0"
+   },
+   {
+    "id": "traction",
+    "form": "linear",
+    "integrand": "-1e5 * v[1]",
+    "on": "boundary:right",
+    "coef": "np.sin(3 * np.pi * t)"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "left",
+    "value": "0.0"
+   }
+  ],
+  "initial": "0.0",
+  "time": {
+   "t_end": 120.0,
+   "n_steps": 1999,
+   "beta": 0.25,
+   "gamma": 0.5,
+   "rayleigh_mass": 0.001,
+   "rayleigh_stiffness": 0.1
+  }
+ },
+ "rom": {
+  "reference": "initial",
+  "tolerance": 1e-13
+ },
+ "run": {
+  "n_snapshots": 8
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 8
+  },
+  "basis": {
+   "tolerance": 1e-13,
+   "centering": "initial"
+  }
+ },
+ "name": "beam_vibration",
+ "_uploads": [],
+ "_expected": {
+  "modes": 91,
+  "rom.relative_L2_error": 0.0015733,
+  "rtol": 0.5,
+  "source": "studio (round-off sensitive modes at tol 1e-13)"
+ },
+ "_slow": true,
+ "sampling": {
+  "design": "separate"
+ }
+}

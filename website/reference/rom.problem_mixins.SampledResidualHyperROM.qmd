@@ -1,0 +1,22 @@
+# rom.problem_mixins.SampledResidualHyperROM { #skrom.rom.problem_mixins.SampledResidualHyperROM }
+
+```python
+rom.problem_mixins.SampledResidualHyperROM()
+```
+
+Stationary ECSW / ECM on the (nonlinear part of the) residual, DEIM on a separate term (see the module
+docstring for the hooks).
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [rest_residual](#skrom.rom.problem_mixins.SampledResidualHyperROM.rest_residual) | R minus its nonlinear part, assembled on the whole mesh. |
+
+### rest_residual { #skrom.rom.problem_mixins.SampledResidualHyperROM.rest_residual }
+
+```python
+rom.problem_mixins.SampledResidualHyperROM.rest_residual(u, param)
+```
+
+R minus its nonlinear part, assembled on the whole mesh.

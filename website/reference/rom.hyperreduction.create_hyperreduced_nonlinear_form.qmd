@@ -1,0 +1,15 @@
+# rom.hyperreduction.create_hyperreduced_nonlinear_form { #skrom.rom.hyperreduction.create_hyperreduced_nonlinear_form }
+
+```python
+rom.hyperreduction.create_hyperreduced_nonlinear_form(
+    form,
+    data,
+    basis,
+    reduced_basis,
+    *,
+    free_dofs=None,
+    dtype=np.float64,
+)
+```
+
+Construct an ECM-weighted reduced ``NonlinearForm``.

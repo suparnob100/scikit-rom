@@ -1,0 +1,86 @@
+{
+ "title": "Two-material membrane, lowest mode (default centering)",
+ "category": "solid",
+ "name": "eigen_default_centering",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshTri",
+  "constructor": "init_sqsymmetric",
+  "refine": 4
+ },
+ "element": {
+  "name": "ElementTriP1"
+ },
+ "domains": [
+  {
+   "name": "left",
+   "rule": "centroid",
+   "expr": "x[0] < 0.5"
+  },
+  {
+   "name": "right",
+   "rule": "complement",
+   "expr": "left"
+  }
+ ],
+ "parameters": [
+  {
+   "name": "k",
+   "low": 1,
+   "high": 4
+  }
+ ],
+ "equation": {
+  "type": "eigen",
+  "terms": [
+   {
+    "id": "a1",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "coef": "k",
+    "on": "domain:left",
+    "role": "stiffness"
+   },
+   {
+    "id": "a2",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "coef": "1.0",
+    "on": "domain:right",
+    "role": "stiffness"
+   },
+   {
+    "id": "m",
+    "form": "bilinear",
+    "integrand": "u * v",
+    "coef": "1.0",
+    "on": "all",
+    "role": "mass"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "whole boundary",
+    "value": "0.0"
+   }
+  ],
+  "eigen": {
+   "n_eig": 1,
+   "mode": 0
+  }
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 1e-06
+ },
+ "run": {
+  "n_runs": 16
+ },
+ "_expected": {
+  "rom.relative_L2_error": {
+   "max": 0.001
+  },
+  "source": "studio: the study asks for mean centering; eigen studies run uncentred (codegen.normalize)"
+ },
+ "_slow": false
+}

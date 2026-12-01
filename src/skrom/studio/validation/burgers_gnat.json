@@ -1,0 +1,86 @@
+{
+ "title": "1D viscous Burgers (implicit Euler, GNAT)",
+ "category": "fluid",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshLine1",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0.0, 1.0, 4001)"
+ },
+ "element": {
+  "name": "ElementLineP1"
+ },
+ "parameters": [
+  {
+   "name": "nu",
+   "low": 0.008,
+   "high": 0.022
+  }
+ ],
+ "equation": {
+  "type": "nonlinear_transient",
+  "residual": "(u - uprev) * v + dt * nu * dot(grad(u), grad(v)) + dt * u * grad(u)[0] * v",
+  "jacobian": "du * v + dt * nu * dot(grad(du), grad(v)) + dt * (du * grad(u)[0] + u * grad(du)[0]) * v",
+  "dirichlet": [
+   {
+    "on": "lambda x: np.isclose(x[0], 0.0) | np.isclose(x[0], 1.0)",
+    "value": "0.0"
+   }
+  ],
+  "initial": "np.sin(np.pi * x[0])",
+  "time": {
+   "t_end": 0.5,
+   "dt": 0.005
+  },
+  "newton": {
+   "tol": 1e-11,
+   "maxit": 20
+  }
+ },
+ "rom": {
+  "reference": "initial",
+  "tolerance": 1e-14
+ },
+ "hyper": {
+  "gnat": {
+   "train": {
+    "n_modes": 40,
+    "n_samples": 160,
+    "normalize_snapshots": true
+   }
+  }
+ },
+ "run": {
+  "n_snapshots": 16
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 16
+  },
+  "basis": {
+   "tolerance": 1e-14,
+   "centering": "initial"
+  },
+  "hyper:gnat": {
+   "method": "gnat",
+   "train": {
+    "n_modes": 40,
+    "n_samples": 160,
+    "normalize_snapshots": true
+   }
+  }
+ },
+ "name": "burgers_gnat",
+ "_uploads": [],
+ "_expected": {
+  "modes": 30,
+  "rom.relative_L2_error": 2.0247e-15,
+  "hyper:gnat.relative_L2_error": {"max": 2.49335e-05},
+  "rtol": 0.1,
+  "source": "studio (notebook basis gives the notebook values exactly)"
+ },
+ "_slow": false,
+ "sampling": {
+  "design": "separate"
+ }
+}

@@ -1,0 +1,28 @@
+---
+title: "Concepts"
+description: "The ideas behind each stage of a scikit-rom workflow, each linked to the module that implements it."
+---
+
+This page maps each stage of a ROM (reduced-order model) workflow to the page that explains it and
+the module that implements it.
+
+A projection-based ROM in scikit-rom goes through the stages below. Each page explains the method
+as the code implements it and points you to the module.
+
+| Stage | Page | Main module |
+|---|---|---|
+| Compress snapshots into a basis | [POD and SVD bases](pod.qmd) | `skrom.utils.reduced_basis`, `skrom.workflow.selection` |
+| Project the equations | [Galerkin projection](galerkin.qmd) | `skrom.rom` (forms, `problem_mixins`, `rom_utils`) |
+| Precompute parameter-independent operators | [Affine decomposition](affine.qmd) | Studio code generation, `skrom.workflow.residual_greedy` |
+| Make nonlinear assembly cheap | [Hyper-reduction](hyperreduction.qmd) | `skrom.rom.hyperreduction`, `rom/deim`, `gnat`, `ecsw`, `ecm` |
+| Choose where to sample | [Greedy sampling](greedy.qmd) | `skrom.workflow.residual_greedy`, `skrom.workflow.greedy` |
+| Measure and estimate errors | [Error metrics and estimators](error-estimation.qmd) | `skrom.rom.rom_error_est`, `skrom.workflow.online` |
+| Choose the basis size for dynamics | [Energy closure](energy-closure.qmd) | `skrom.workflow.energy_closure` |
+
+The library is generic. Everything specific to one problem (its mesh, forms, residual, solver)
+lives in the problem folder and its hooks. The modules above see only matrices, vectors and
+callbacks.
+
+If a term is new to you, look it up in the [Glossary](../appendix/glossary.qmd). For one review of
+projection-based ROMs and hyper-reduction, read
+[Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025).

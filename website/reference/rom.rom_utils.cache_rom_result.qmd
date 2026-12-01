@@ -1,0 +1,18 @@
+# rom.rom_utils.cache_rom_result { #skrom.rom.rom_utils.cache_rom_result }
+
+```python
+rom.rom_utils.cache_rom_result(
+    problem,
+    name,
+    solutions,
+    errors=None,
+    speedups=None,
+)
+```
+
+Store one completed ROM result without retaining mutable aliases.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Preserve named ROM and hyper-ROM outputs so later runs do not overwrite
+data needed by comparison and visualization utilities.

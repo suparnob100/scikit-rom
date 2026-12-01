@@ -10,14 +10,13 @@ It extracts selected element vectors and reconstructs the reduced contribution t
 """
 
 from typing import Optional
-from threading import Thread
 import numpy as np
 from numpy import ndarray
 from skfem.assembly.basis import Basis
-from skfem.assembly.form.form import FormExtraParams
 from skfem.assembly.form.linear_form import LinearForm  # Import the full-order linear form class
-from skfem.assembly.basis import AbstractBasis
 from numpy.typing import DTypeLike 
+
+from .._assembly import cache_basis_split_indices, form_parameters
 
 
 class LinearFormHYPERROM_deim(LinearForm):
@@ -25,7 +24,8 @@ class LinearFormHYPERROM_deim(LinearForm):
     
     TL;DR
     -----
-    Dramatically accelerates linear form assembly by ~1000x through strategic element sampling and DEIM interpolation, essential for real-time ROM applications with parameter-dependent forcing terms.
+    Evaluate selected element vectors and accumulate only the residual entries
+    required by DEIM.
     
     Notes
     -----
@@ -37,8 +37,8 @@ class LinearFormHYPERROM_deim(LinearForm):
        which finite elements must be assembled for load vector construction, 
        dramatically reducing the active element count.
     
-    2. **Sparse Assembly**: Assembles only the selected elements using efficient 
-       vector assembly techniques, avoiding computation over the entire domain.
+    2. **Direct Sampled Assembly**: Accumulates only the requested residual
+       entries instead of creating a full global vector.
     
     3. **DEIM Reconstruction**: Reconstructs the full reduced-order load vector 
        using the DEIM interpolation matrix, enabling accurate approximation from 
@@ -116,6 +116,8 @@ class LinearFormHYPERROM_deim(LinearForm):
         Flattened element-DOF indices for efficient vector assembly operations.
     """
 
+    method = "deim"
+
     def __init__(self, form, elem_weight, ubasis: Basis, lob,
                  sampled_rows, deim_mat,
                  free_dofs: Optional[np.ndarray] = None,
@@ -154,30 +156,72 @@ class LinearFormHYPERROM_deim(LinearForm):
         super().__init__(form)
         
         # ---------------- core members ----------------
-        self.r_basis   = lob                  # (N_free, r)
+        self.r_basis = np.asarray(lob)
+        if self.r_basis.ndim != 2:
+            raise ValueError("lob must be a two-dimensional array.")
 
         # ------------- weights / element subset --------
-        self.weight           = np.array(elem_weight)
+        self.weight = np.asarray(elem_weight)
+        if self.weight.ndim != 1 or self.weight.size != ubasis.nelems:
+            raise ValueError("elem_weight must contain one value per element.")
         self.nonzero_elements = np.nonzero(self.weight)[0]
+        self.weights          = self.weight
+        self.active_elements  = self.nonzero_elements
         self.ubasis           = ubasis
-        self.ubasis_rom       = ubasis.with_elements(self.nonzero_elements)
+        self.ubasis_rom       = cache_basis_split_indices(
+            ubasis.with_elements(self.nonzero_elements)
+        )
 
         # --------- DEIM sets (rows) ----------
         self.sampled_rows      = np.asarray(sampled_rows, dtype=int)     # len = n_samp
         self.n_samp            = self.sampled_rows.size
-        self.deim_mat = deim_mat  # (r, n_samp)
+        self.deim_mat = np.asarray(deim_mat)
+        if self.deim_mat.ndim != 2:
+            raise ValueError("deim_mat must be a two-dimensional array.")
+        if self.deim_mat.shape[1] != self.n_samp:
+            raise ValueError("deim_mat columns must match sampled_rows.")
+        if self.deim_mat.shape[0] != self.r_basis.shape[1]:
+            raise ValueError(
+                "deim_mat rows must match the reduced test-basis dimension."
+            )
+        if self.sampled_rows.size and (
+            self.sampled_rows.min() < 0
+            or self.sampled_rows.max() >= ubasis.N
+        ):
+            raise ValueError("sampled_rows contains an invalid global DOF.")
+        active_dofs = np.unique(
+            ubasis.element_dofs[:, self.nonzero_elements]
+        )
+        if not np.all(np.isin(self.sampled_rows, active_dofs)):
+            raise ValueError(
+                "Every sampled row must belong to an active DEIM element."
+            )
+        self.sample_indices = self.sampled_rows
+        self.interpolation_matrix = self.deim_mat
 
         ### Element-DOF connectivity for vector assembly
         self.edofs = self.ubasis_rom.element_dofs   # (n_elems, n_local_dofs)
-        self.n_dofs = self.ubasis_rom.nodal_dofs.max()+1
+        self.n_dofs = ubasis.N
         self.rows = self.edofs.ravel()                   # length = n_elems * n_loc
+        sample_mapping = np.full(self.n_dofs, -1, dtype=np.intp)
+        sample_mapping[self.sampled_rows] = np.arange(
+            self.n_samp,
+            dtype=np.intp,
+        )
+        local_samples = sample_mapping[self.edofs]
+        self._direct_mask = local_samples >= 0
+        self._direct_sample_rows = local_samples[self._direct_mask]
+
+    def assemble(self, **kwargs):
+        """Assemble the DEIM-reduced linear form."""
+        return self.assemble_deim(**kwargs)
 
     def assemble_deim(self, **kwargs):
         """Assemble the hyperreduced load vector using DEIM reconstruction.
         
         TL;DR
         -----
-        Main assembly method that combines sparse element assembly with DEIM interpolation to produce the reduced-order load vector.
+        Assemble sampled residual entries directly and apply DEIM interpolation.
         
         Notes
         -----
@@ -186,12 +230,10 @@ class LinearFormHYPERROM_deim(LinearForm):
         1. **Parameter Setup**: Combines default finite element parameters with 
            user-provided kwargs for element-level load evaluation.
         
-        2. **Sparse Assembly**: Calls `deim_elem_assembly()` to build the sparse 
-           full-order load vector using only selected elements, dramatically 
-           reducing computational cost.
+        2. **Element Evaluation**: Integrates only elements touching sampled
+           degrees of freedom.
         
-        3. **DEIM Sampling**: Extracts values at DEIM-selected rows from the 
-           sparse vector, providing the minimal information needed for reconstruction.
+        3. **Direct Sampling**: Accumulates only DEIM-selected residual entries.
         
         4. **Vector Reconstruction**: Uses the DEIM interpolation matrix to 
            reconstruct the full reduced-order load vector from the sampled values.
@@ -204,9 +246,7 @@ class LinearFormHYPERROM_deim(LinearForm):
         Parameters
         ----------
         **kwargs : dict
-            Keyword arguments passed through to `deim_elem_assembly` for 
-            element-level assembly control, such as material parameters or 
-            time-dependent loading conditions.
+            Keyword arguments passed to selected-element integration.
         
         Returns
         -------
@@ -215,18 +255,29 @@ class LinearFormHYPERROM_deim(LinearForm):
             This is the hyperreduced approximation of the full-order load
             projected onto the reduced test basis.
         """
-        # Combine default parameters with any additional keyword arguments.
-        wdict = FormExtraParams({
-            **self.ubasis_rom.default_parameters(),
-            **self._normalize_asm_kwargs(kwargs, self.ubasis_rom),
-        })
+        return self.deim_mat @ self.sampled_assembly(**kwargs)
 
-        wdict['elem_indices'] = self.nonzero_elements
-
-        Sampled_assembly = self.deim_elem_assembly(**kwargs)
-        Reduced_vector = self.deim_mat @ Sampled_assembly[self.sampled_rows]
-
-        return Reduced_vector
+    def sampled_assembly(self, **kwargs):
+        """Assemble only the residual entries requested by DEIM."""
+        element_vectors = self.extract_element_vector_rom(
+            self.ubasis_rom,
+            elem_indices=self.nonzero_elements,
+            **kwargs,
+        )
+        local_values = element_vectors.T
+        sampled = np.zeros(
+            self.n_samp,
+            dtype=np.result_type(
+                element_vectors.dtype,
+                self.deim_mat.dtype,
+            ),
+        )
+        np.add.at(
+            sampled,
+            self._direct_sample_rows,
+            local_values[self._direct_mask],
+        )
+        return sampled
     
     def deim_elem_assembly(self, **kwargs):
         """Assemble sparse load vector over hyperreduced element set.
@@ -326,76 +377,9 @@ class LinearFormHYPERROM_deim(LinearForm):
         ValueError
             If no valid basis is provided for the load vector extraction.
         """
-        # Fallback: ensure basis is defined.
         if basis is None:
             raise ValueError("A valid basis must be provided.")
-
-        nt = basis.nelems  # number of (restricted) elements
-        dx = basis.dx      # quadrature weights per element (already restricted)
-
-        # Build the extra parameters dictionary.
-        wdict = FormExtraParams({
-            **basis.default_parameters(),
-            **self._normalize_asm_kwargs(kwargs, basis),
-        })
-
-        wdict['elem_indices'] = elem_indices
-
-        # Allocate an array for local load vectors.
-        # local_data has shape (Nbfun, nt)
-        local_data = np.zeros((basis.Nbfun, nt), dtype=self.dtype)
-
-        # Serial computation if no threading is requested.
-        if self.nthreads <= 0:
-            for i in range(basis.Nbfun):
-                local_data[i, :] = self._kernel(basis.basis[i], wdict, dx)
-        else:
-            # Prepare indices for threaded computation.
-            indices = np.arange(basis.Nbfun)
-            # Define a helper for threaded computation.
-            def threaded_kernel_vector(data, idx_chunk, basis_list, wdict, dx):
-                """Assemble vector contributions inside a worker thread.
-                
-                TL;DR
-                -----
-                Assemble vector contributions inside a worker thread.
-                
-                Parameters
-                ----------
-                data : object
-                    Value supplied as `data` for this helper.
-                idx_chunk : object
-                    Value supplied as `idx_chunk` for this helper.
-                basis_list : object
-                    Value supplied as `basis_list` for this helper.
-                wdict : object
-                    Value supplied as `wdict` for this helper.
-                dx : object
-                    Value supplied as `dx` for this helper.
-                
-                Returns
-                -------
-                None
-                    This function updates state or performs work in place.
-                
-                Notes
-                -----
-                This helper is part of the surrounding workflow and keeps behavior local to the caller.
-                """
-                for i in idx_chunk:
-                    data[i, :] = self._kernel(basis_list[i], wdict, dx)
-            idx_chunks = np.array_split(indices, self.nthreads)
-            threads = [
-                Thread(target=threaded_kernel_vector,
-                       args=(local_data, chunk, basis.basis, wdict, dx))
-                for chunk in idx_chunks
-            ]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
-
-        # Rearrange data from shape (Nbfun, nt) to (nt, Nbfun)
-        element_vectors = local_data.transpose(1, 0)
-
-        return element_vectors
+        return self.elemental(
+            basis,
+            **form_parameters(kwargs, element_indices=elem_indices),
+        ).tolocal()

@@ -1,0 +1,192 @@
+---
+title: "2D beam buckling"
+description: "Post-buckled 2D beam under axial shortening, parametrized by Poisson's ratio; Newton POD-Galerkin ROM and ECM hyper-reduction of an autodiff energy."
+categories: ["Solid mechanics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/non_linear/problem_2d_beam_buckling/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/non_linear/problem_2d_beam_buckling/)
+· notebook `problem_beam_buckling.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [ECM hyper-reduction](../concepts/hyperreduction.qmd)
+:::
+
+## The problem
+
+This section states the model, the loading and the parameter.
+
+A beam $[0,10]\times[-0.25, 0.25]$ is compressed past its buckling load. You minimize the Saint Venant–Kirchhoff energy
+
+$$
+\Pi(u) = \int_\Omega \tfrac12\, S(E) : E \,dx - \int_\Omega q\, u_y \,dx,
+\qquad E = \tfrac12(\nabla u + \nabla u^\top + \nabla u^\top \nabla u),
+\qquad S = 2\mu E + \lambda \operatorname{tr}(E) I .
+$$
+
+Here $E$ is the Green–Lagrange strain and $S$ the second Piola–Kirchhoff stress.
+
+- Left end: clamped, $u = 0$.
+- Right end: $u_x = -0.12$ (axial shortening), $u_y = 0$.
+- A small lateral load $q = 5\times10^{-6}$ breaks the symmetry so the beam buckles upward.
+- Parameter: Poisson's ratio $\nu \in [0.15, 0.45]$. Young's modulus is fixed at 1.
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: a $40 \times 4$ `MeshQuad` with vector Q1 elements and quadrature order 3 (`intorder=3`). Both ends are Dirichlet.
+- `params.py`: Sobol samples of $\nu$, seeds 0 (train) and 1 (test).
+- `properties.py`: converts $\nu$ to plane-strain Lamé parameters and holds `LATERAL_IMPERFECTION_LOAD = 5e-06`.
+- `nonlinear_forms.py`: the energy as a scikit-fem autodiff `NonlinearForm`. The tangent and residual come from automatic differentiation:
+
+```python
+@NonlinearForm(hessian=True)
+def buckling_energy(u, w):
+    displacement_gradient = grad(u)
+    strain = 0.5 * (
+        displacement_gradient
+        + transpose(displacement_gradient)
+        + mul(transpose(displacement_gradient), displacement_gradient)
+    )
+    stress = 2.0 * w.mu * strain + w.lmbda * eye(trace(strain), 2)
+    return 0.5 * ddot(stress, strain) - w.lateral_load * u[1]
+```
+
+- `problem_def.py`: `ProblemBeamBuckling`. The FOM uses `solve_newton_continuation` with 16 load steps on the end shortening and a PETSc LU solve. The ROM and ECM solvers use `solve_rom_newton`, started from the projection of the nearest training snapshot.
+
+## Full-order snapshots
+
+This section generates the full-order solutions, the [snapshots](../appendix/glossary.qmd#snapshot).
+
+Set `generate_data = True` on the first run. `n_snapshots = 16` gives 16 training and 16 test solves.
+
+```python
+if generate_data:
+    fom = master.fom_simulation(num_snapshots=n_snapshots)
+    fom.run_simulation(force=True)
+
+rom_data = master.rom_simulation()
+snapshots = np.asarray(rom_data.fos_solutions)
+training_snapshots = snapshots[rom_data.train_mask]
+centered_training = training_snapshots - rom_data.train_ref
+```
+
+The mesh has 410 displacement DOFs. The midpoint deflection stays near 0.36 up to $\nu \approx 0.33$ and falls to about 0.32 at $\nu = 0.44$:
+
+![Midpoint transverse displacement against ν, all 32 FOM solves.](../assets/images/tutorials/beam-buckling-2d/midpoint-deflection.png){width=60% fig-alt="Midpoint transverse displacement against ν, all 32 FOM solves."}
+
+## Reduced basis
+
+This section builds the POD basis.
+
+```python
+n_sel, modes = svd_mode_selector(
+    centered_training,
+    tolerance=svd_tolerance,   # 1e-7
+    modes=True,
+    plot=visualize,
+    show=visualize,
+)
+V_sel = modes[:, :n_sel]
+```
+
+In our run it selected **7 modes**. See [POD and SVD bases](../concepts/pod.qmd).
+
+## Reduced model
+
+This section runs the Newton–Galerkin ROM.
+
+With $u = \bar u + V a$, each [Newton](../appendix/glossary.qmd#newton) step solves the projected system on the [free DOFs](../appendix/glossary.qmd#dofs) $f$, the ones not fixed by a Dirichlet condition:
+
+$$
+V_f^\top K_{ff}(u)\, V_f\, \delta a = -V_f^\top r_f(u).
+$$
+
+`reduced_operators` implements exactly this:
+
+```python
+def reduced_operators(self, u_rom, param):
+    u_full = reconstruct_solution(u_rom, self.U, self.reference)
+    tangent, residual = self._assemble(u_full, param)
+    U_free = self.U[self.free_dofs]
+    tangent_free = tangent[self.free_dofs][:, self.free_dofs]
+    return U_free.T @ (tangent_free @ U_free), U_free.T @ residual[self.free_dofs]
+```
+
+Run it:
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=rom_data.train_ref)
+rom_error, rom_speed_up = rom.run_rom_simulation()
+```
+
+The ROM still assembles the full tangent at every step, so its cost still grows with the mesh size. See [Galerkin projection](../concepts/galerkin.qmd).
+
+### ECM hyper-reduction
+
+This subsection replaces full assembly with a sparse quadrature (ECM, empirical cubature method). Read [Hernández et al. 2017](../appendix/references.qmd#hernandez2017) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
+
+ECM picks a few [Gauss points](../appendix/glossary.qmd#quadrature-point) $g$ and weights $w_g$ so that the reduced residual is reproduced on the training states. See [Hyper-reduction](../concepts/hyperreduction.qmd).
+
+1. Collect the training matrix from the reduced residual:
+
+```python
+ecm_residual = NonlinearFormROM(
+    ecm_problem.linear_forms()[0], ecm_domain["basis"], V_sel, ecm_domain["free_dofs"],
+)
+ecm_training_matrix = collect_hyperreduction_snapshots(
+    "ecm", centered_training, rom_data.train_ref, V_sel,
+    reconstruct_solution, ecm_residual,
+    np.asarray(rom_data.param_list)[rom_data.train_mask],
+    ecm_problem.assemble_kwargs,
+)
+```
+
+2. Train the cubature:
+
+```python
+ecm_data = train_hyperreduction(
+    "ecm", ecm_training_matrix,
+    n_elements=rom_data.basis.nelems,
+    n_gauss_points=rom_data.basis.dx.shape[1],
+    n_components=min(32, ecm_training_matrix.shape[0]),
+    plot=False, verbose=False,
+)
+```
+
+3. Run the hyper-ROM. `hyper_rom_solver_ecm` builds the reduced form with `create_hyperreduced_nonlinear_form`:
+
+```python
+ecm_error, ecm_speed_up = rom.run_hyper_rom_simulation(ecm_data)
+```
+
+## Results
+
+This section reports one run of `problem_beam_buckling.ipynb` (all cells, `generate_data = True`, 32 FOM solves, about 15 minutes wall time).
+
+| | ROM (7 modes) | ECM |
+|---|---|---|
+| Relative L2 error (global) | 3.82e-09 | 1.74e-03 |
+| Max relative L2 per test point | 1.53e-08 | 2.96e-03 |
+| Mean speed-up | 14.21x | 13.17x |
+
+ECM training matrix: 112 × 640, one row per training state and mode (16 × 7), one column per Gauss point (160 elements × 4). ECM selected 32 Gauss points in 26 of 160 elements.
+
+On this small mesh (410 DOFs) ECM gives no extra [speed-up](../appendix/glossary.qmd#speed-up) over the ROM: the full assembly is already cheap, and ECM adds a quadrature error of about 0.2 %. Expect ECM to pay off on larger meshes.
+
+![Relative error (left) and speed-up (right) per test point.](../assets/images/tutorials/beam-buckling-2d/error-speedup.png){fig-alt="Relative error (left) and speed-up (right) per test point."}
+
+![Deformed mesh for test point ν = 0.255 (`index = -4`): FOM, ROM and ECM.](../assets/images/tutorials/beam-buckling-2d/deformed.png){fig-alt="Deformed mesh for test point ν = 0.255 (index = -4): FOM, ROM and ECM."}
+
+## Try it
+
+This section tells you how to run the example.
+
+1. Go to the example folder:
+
+   ```bash
+   cd examples/computational_mechanics/non_linear/problem_2d_beam_buckling
+   jupyter lab problem_beam_buckling.ipynb
+   ```
+
+2. Set `generate_data = True` on the first run. The FOM sweep writes `ROM_data/` and needs PETSc (`petsc4py`).
+3. Run all cells. Later runs can keep `generate_data = False`.
+4. Open `vtk_files/beam_buckling_ecm_points.vtk` in ParaView to see the ECM points.

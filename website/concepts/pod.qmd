@@ -1,0 +1,132 @@
+---
+title: "POD and SVD bases"
+description: "Compressing snapshots into a reduced basis, and choosing how many modes to keep."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.utils.reduced_basis`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/utils/reduced_basis/)
+(`svd.py`, `pod.py`), [`skrom.workflow.selection`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/selection.py)
+and `update_basis` in [`skrom.rom.rom_utils`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/rom_utils.py).
+:::
+
+## The idea
+
+This section shows you how a set of full-order solutions becomes a reduced basis.
+
+1. Solve the full-order model at training parameters $\mu_1,\dots,\mu_n$.
+2. Stack the solutions ([snapshots](../appendix/glossary.qmd#snapshot)) as **rows** of a snapshot matrix $X \in \mathbb{R}^{n \times N}$.
+   Every selector in scikit-rom uses this convention.
+3. Subtract a reference state $\bar u$.
+4. Take the thin SVD (singular value decomposition) of the centred snapshots:
+
+$$
+(X - \mathbf{1}\bar u^\top)^\top = U \Sigma Z^\top, \qquad \sigma_1 \ge \sigma_2 \ge \dots \ge 0 .
+$$
+
+The first $k$ columns of $U$ are the POD (proper orthogonal decomposition) modes. The first mode is
+the pattern that appears most strongly across the snapshots, the second is the next strongest, and so
+on. Among all $k$-dimensional subspaces, they give the smallest snapshot
+[projection error](../appendix/glossary.qmd#projection-error) in the
+[Frobenius norm](../appendix/glossary.qmd#error-norms).
+The reduced basis is $V = U_{:,1:k}$, and every ROM state is $u \approx \bar u + V a$.
+
+The selectors do **not** centre for you. In the `Problem` workflow the reference is `train_ref`:
+
+- For stationary data, it is the mean of the training snapshots.
+- For time-dependent data, it is the first time step of the first training run (not a mean).
+
+Studio's basis stage has its own `centering` option: `"mean"` (default, also for transient data),
+`"initial"` or `"zero"`.
+
+## Choosing the number of modes
+
+This section explains how `svd_mode_selector` turns a tolerance into a mode count.
+
+[`svd_mode_selector(data, tolerance=1e-3, ...)`](../reference/utils.reduced_basis.svd.svd_mode_selector.qmd) returns
+`(n_modes, U)`, and also `s` if `return_singular_values=True`. Its tolerance is a relative
+truncation error in the Frobenius norm:
+
+$$
+\varepsilon(k) = \sqrt{\frac{\sum_{i \ge k} \sigma_i^2}{\sum_i \sigma_i^2}},
+$$
+
+`n_modes` is the smallest $k$ with $\varepsilon(k) <$ `tolerance`. Two details matter:
+
+- The tail in $\varepsilon(k)$ *starts at the last kept mode*. So the rule is one mode more
+  conservative than the textbook "discarded energy" rule.
+- If the tolerance is never reached, the function returns **1**. `U` always holds all computed
+  modes, so slice `U[:, :n_modes]` yourself.
+
+Two related tools:
+
+- `svd_mode_selector_var` uses the uncaptured variance $1 - \sum_{i\le k}\sigma_i^2 / \sum_i\sigma_i^2$ instead.
+- `svd_tolerance_explorer` gives you an interactive slider over the same decay curve.
+
+## POD variants
+
+This section lists the POD variants in `skrom.utils.reduced_basis.pod`.
+
+All of them return `(n_modes, U, singular_values)`. Except for `pod(method="svd")`, which forwards to
+`svd_mode_selector`, they return all computed modes when the tolerance is not reached.
+
+| Function | What it does |
+|---|---|
+| `weighted_pod(data, M=None, tolerance=1e-3, *, algorithm="qr")` | POD in the inner product $\langle u, v\rangle_M = u^\top M v$; modes satisfy $U^\top M U = I$. `algorithm="snapshots"` uses the method of snapshots (accuracy limited to about $10^{-8}\sigma_1$). |
+| `fem_inner_product(basis, kind="l2", *, free_dofs=None)` | The Gram matrix $M$ for `weighted_pod`: `"l2"` mass, `"h1_semi"` stiffness, `"h1"` both. |
+| `randomized_pod(data, rank, tolerance=1e-3, ...)` | Randomised range finder with power iterations; mode count judged against the exact $\lVert X\rVert_F^2$. |
+| `IncrementalPOD` / `incremental_pod` | One snapshot at a time (Brand's incremental SVD). **Uncentred**: no mean is subtracted. |
+| `hierarchical_pod(samples, tolerance=1e-3, *, local_tolerance=1e-6, M=None)` | For trajectories `(n_params, n_times, n_dofs)`: POD per trajectory, then a global POD of the scaled local modes. |
+| `pod(data, method="svd", ...)` | Dispatcher over `svd`, `snapshots`, `randomized` (default `rank=50`), `incremental`, `hierarchical`. `"snapshots"` calls `weighted_pod` (QR by default); pass `algorithm="snapshots"` for the classical method. |
+
+## Choosing the size on validation data
+
+This section shows you how to pick the basis size from held-out data instead of a tolerance.
+
+A truncation tolerance controls how well the basis *represents* the training data. It does not
+control how accurate the ROM is on new parameters. `skrom.workflow.selection` picks the size from
+held-out data. Errors here are in **percent**: $100\,\lVert u - u_r\rVert_2 / \lVert u\rVert_2$
+per sample.
+
+- `projection_errors(V, samples, ref=None, weight=None)`: projection error with
+  $u_r = \bar u + V V^\top (u - \bar u)$, the best approximation in the Euclidean norm. With
+  `weight=M` it projects with $V V^\top M$, the best approximation in the $M$-norm, but still
+  reports the Euclidean relative error. That number can be larger than the Euclidean best
+  approximation in the same subspace.
+- `mode_convergence(U, train_samples, val_samples, ...)` returns a `ModeCurve` of projection error
+  against basis size (about 20 log-spaced sizes by default).
+- `rom_validation_curve(master, U, train_ref, val_mask, ...)` runs the actual ROM for each size.
+- `select_modes(curve, rule="1se", target=None)` picks a size:
+  - `"min"`: smallest error.
+  - `"1se"`: smallest size within one standard error of the minimum.
+  - `"target"`: smallest size with mean error at or below `target` percent (errors are floored at $10^{-8}$ %).
+- `learning_curve(train_samples, val_samples, ...)` shows how error falls as you add training runs.
+
+For dynamical problems, [energy closure](energy-closure.qmd) is an alternative criterion. It is
+based on the energy budget rather than variance.
+
+## Enriching a basis
+
+This section shows you how to add new snapshots to an existing basis.
+
+`update_basis(V, W_mu, max_modes=5)` does three things:
+
+1. Deflates the new snapshots against $V$: $W' = W_\mu - V V^\top W_\mu$.
+2. Appends up to `max_modes` left singular vectors of $W'$. `max_modes` is a cap: one new
+   snapshot adds at most one vector.
+3. Re-orthonormalises the result.
+
+Note two differences from the selectors:
+
+- `W_mu` has snapshots as **columns**, the opposite of the selectors.
+- It appends at most `max_modes` vectors, and at most one per new snapshot. There is no tolerance.
+
+`greedy_sampling` ([weak greedy](greedy.qmd#weak-greedy-on-a-romquery)) uses `update_basis`. Residual-based
+greedy uses its own, similar POD-greedy step.
+
+## Further reading
+
+This section points you to sources for POD.
+
+- [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025): SVD and POD bases for projection-based ROMs.
+- [Sirovich 1987](../appendix/references.qmd#sirovich1987): the method of snapshots.
+- [Halko et al. 2011](../appendix/references.qmd#halko2011): the randomised SVD behind `randomized_pod`.

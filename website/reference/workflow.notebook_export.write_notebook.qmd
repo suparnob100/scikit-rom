@@ -1,0 +1,6 @@
+# workflow.notebook_export.write_notebook { #skrom.workflow.notebook_export.write_notebook }
+
+```python
+workflow.notebook_export.write_notebook(path, cells, *, kernel='python3')
+```
+

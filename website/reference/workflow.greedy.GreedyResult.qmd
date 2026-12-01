@@ -1,0 +1,6 @@
+# workflow.greedy.GreedyResult { #skrom.workflow.greedy.GreedyResult }
+
+```python
+workflow.greedy.GreedyResult(V, ref, picked, history=list(), converged=False)
+```
+

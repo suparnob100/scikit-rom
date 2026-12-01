@@ -1,0 +1,170 @@
+---
+title: "1D piecewise heat"
+description: "Steady 1D heat conduction in a two-material rod, with conductivity and source offsets as parameters; shows POD, Galerkin projection and an affine ROM."
+categories: ["Heat transfer"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/heat_transfer/linear/problem_1d_piecewise_heat/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/heat_transfer/linear/problem_1d_piecewise_heat/)
+· notebook `problem_2.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [affine decomposition](../concepts/affine.qmd)
+:::
+
+## The problem
+
+This section states the PDE and its parameters.
+
+You solve steady heat conduction on $x \in [0, 0.5]$:
+
+$$
+-\frac{d}{dx}\Big(k(x;\mu)\,\frac{dT}{dx}\Big) = q(x;\beta), \qquad T(0.5) = 573.15, \qquad k\,\frac{dT}{dx}\Big|_{x=0} = 0 .
+$$
+
+The left end, $x = 0$, is insulated (zero flux). The weak form imposes this naturally: it has no
+boundary term there.
+
+The rod has two materials, split at $x = 0.4$. Both coefficients are piecewise constant:
+
+| Region | $k$ | $q$ |
+|---|---|---|
+| region 1 ($x < 0.4$) | $16 + \mu$ | $35000 + \beta$ |
+| region 2 | $30 + \mu$ | $5000 + 10\beta$ |
+
+- $\mu \in [-4, 4]$ is the conductivity offset (`k_param`).
+- $\beta \in [-1000, 1000]$ is the source offset (`q_param`).
+
+![Problem schematic (from the example folder).](../assets/images/tutorials/heat-1d-piecewise/schematic.png){width=70% fig-alt="Problem schematic (from the example folder)."}
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: a uniform `MeshLine` with $2^{17}$ P1 elements, the Dirichlet DOF at $x = 0.5$, and two element regions built with `element2location` and `compute_basis_regions`.
+- `params.py`: 32 training and 32 test samples from `generate_sobol` (seeds 0 and 1).
+- `properties.py`: `k(k_param, region)` and `q(q_param, region)` from the table above.
+- `bilinear_forms.py`, `linear_forms.py`: the forms $\int k\,T'v'\,dx$ and $\int q\,v\,dx$.
+- `problem_def.py`: the `ProblemAffine` class, registered with `@register_problem`.
+
+The [weak forms](../appendix/glossary.qmd#weak-form) read the parameters from the assembly context, the argument `w`:
+
+```python
+@BilinearForm
+def a(T, v, w):
+    k_param = w.get('k_param', None)
+    if k_param is None:
+        conductivity = 1
+    else:
+        conductivity = k(k_param)
+    return conductivity * dot(grad(T), grad(v))
+```
+
+In `problem_def.py` you assemble each form once per region (with `k_param` unset, so the coefficient is 1). The full stiffness and load are then weighted sums, so a new parameter only changes the weights:
+
+$$
+K(\mu) = \sum_{r} k_r(\mu)\,K_r, \qquad b(\beta) = \sum_r q_r(\beta)\,b_r .
+$$
+
+```python
+cls.K_list = {r: asm(a, b) for r, b in self.basis_regions.items()}
+...
+K = sum(self.properties()[0](param[0], region) * Kmat
+        for region, Kmat in self.K_list.items())
+rhs = sum(self.properties()[1](param[1], region) * bmat
+          for region, bmat in self.rhs_list.items())
+```
+
+## Full-order snapshots
+
+This section generates and loads the [snapshots](../appendix/glossary.qmd#snapshot), the full-order solutions.
+
+Set `generate_data = True` on the first run. `fom_simulation()` uses the default 32 training samples.
+
+```python
+if generate_data:
+    sim = master.fom_simulation()
+    sim.run_simulation()
+
+rom_data = master.rom_simulation()
+LS = np.asarray(rom_data.fos_solutions)
+LS_train = LS[rom_data.train_mask]
+LS_test = LS[rom_data.test_mask]
+```
+
+![All 64 full-order temperature profiles.](../assets/images/tutorials/heat-1d-piecewise/snapshots.png){fig-alt="All 64 full-order temperature profiles."}
+
+## Reduced basis
+
+This section builds the POD basis from the centred training snapshots.
+
+Subtract the training mean $\bar T$, so the basis only has to capture how the solutions vary. Then pick [modes](../appendix/glossary.qmd#mode) with `svd_mode_selector`. See [POD and SVD bases](../concepts/pod.qmd).
+
+```python
+LS_train_mean = np.mean(LS_train, axis=0)
+LS_train_ms = LS_train - LS_train_mean
+
+n_sel, U = svd_mode_selector(LS_train_ms, tolerance=1e-5, modes=True)
+n_sel = n_sel + 1
+V_sel = U[:, :n_sel]
+```
+
+At `tolerance=1e-5` the selector returned 4 modes. The notebook adds one more, so the ROM uses 5.
+
+![The POD modes used by the ROM.](../assets/images/tutorials/heat-1d-piecewise/modes.png){fig-alt="The POD modes used by the ROM."}
+
+## Reduced model
+
+This section projects the affine pieces once and solves a small system per parameter.
+
+With $T \approx \bar T + V a$, where $a$ holds the mode weights, Galerkin projection gives
+
+$$
+\Big(\sum_r k_r V^\top K_r V\Big) a = \sum_r \big(q_r V^\top b_r - k_r V^\top K_r \bar T\big).
+$$
+
+`reduced_operators` precomputes each term per region once, [offline](../appendix/glossary.qmd#offline-online). `rom_solver` sums them for each parameter:
+
+```python
+self.K_r_a  = {r: self.U.T @ (Kc @ self.U) for r, Kc in Kc_dict.items()}
+self.q_term = {r: self.U.T @ self.rhs_list[r] for r in Kc_dict}
+self.k_term = {r: self.U.T @ (Kc @ self.T_k) for r, Kc in Kc_dict.items()}
+...
+self.K_r = sum(coefs[r]['k'] * self.K_r_a[r] for r in coefs)
+g = sum(coefs[r]['q'] * self.q_term[r] - coefs[r]['k'] * self.k_term[r] for r in coefs)
+u_rom = np.linalg.solve(self.K_r, g)
+```
+
+Run it from the notebook:
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, train_ref=LS_train_mean)
+rom.run_rom_simulation()
+```
+
+## Results
+
+This section reports one run of the notebook on the 32 test samples.
+
+Numbers come from executing `problem_2.ipynb` with `generate_data = True` (skromv2 environment). [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine.
+
+| Metric | Value |
+|---|---|
+| Mesh | $2^{17}$ elements, 131,073 DOFs |
+| POD modes | 5 |
+| Relative $L_2$ error (all test data) | 5.46e-12 |
+| Max relative $L_2$ error over samples | 1.89e-11 |
+| Speed-up (31 test points) | median 123x, range 88x–173x, mean 128x |
+
+The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+
+The error is at round-off level. The solution is a combination of a few fixed shapes with parameter-dependent weights, so a handful of modes spans it exactly.
+
+![ROM speed-up over the test samples.](../assets/images/tutorials/heat-1d-piecewise/speedup.png){fig-alt="ROM speed-up over the test samples."}
+
+## Try it
+
+This section runs the example on your machine.
+
+1. Open `examples/heat_transfer/linear/problem_1d_piecewise_heat/problem_2.ipynb`.
+2. Set `generate_data = True` in the Controls cell for the first run.
+3. Run all cells: `jupyter lab problem_2.ipynb`.
+
+The data is saved to `ROM_data/`. Later runs can keep `generate_data = False`.

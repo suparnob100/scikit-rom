@@ -1,0 +1,32 @@
+# rom.rom_utils.update_basis { #skrom.rom.rom_utils.update_basis }
+
+```python
+rom.rom_utils.update_basis(V, W_mu, max_modes=5)
+```
+
+Update a basis by deflating snapshots and appending modes from an SVD.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Update a basis by deflating snapshots and appending modes from an SVD.
+
+## Steps {.doc-section .doc-section-steps}
+
+1) Deflate snapshots: W_deflated = W_mu - V(V^T W_mu)
+2) Compute SVD of W_deflated
+3) Append up to max_modes left singular vectors
+4) Re-orthonormalize by QR
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name      | Type                         | Description                              | Default    |
+|-----------|------------------------------|------------------------------------------|------------|
+| V         | (ndarray, shape(N_h, r_old)) | Basis matrix.                            | _required_ |
+| W_mu      | (ndarray, shape(N_h, N_t))   | Snapshot matrix for one parameter value. | _required_ |
+| max_modes | int                          | Cap on appended modes.                   | `5`        |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type                             | Description           |
+|--------|----------------------------------|-----------------------|
+| V_new  | (ndarray, shape(N_h, r_old + k)) | Updated basis matrix. |

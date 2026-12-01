@@ -1,0 +1,22 @@
+# rom.rom_error_est.plot_rom_error_diagnostics_flat { #skrom.rom.rom_error_est.plot_rom_error_diagnostics_flat }
+
+```python
+rom.rom_error_est.plot_rom_error_diagnostics_flat(
+    u,
+    u_rom,
+    rom_relative_error,
+    rom_speed_up,
+    sim_axis,
+    metrics,
+    spatial_shape=None,
+    *,
+    use_raincloud=True,
+    show=False,
+)
+```
+
+Create flat ROM diagnostic figures and return them by name.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Create flat ROM diagnostic figures and return them by name.

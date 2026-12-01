@@ -1,0 +1,29 @@
+# utils.reduced_basis.pod.weighted_pod { #skrom.utils.reduced_basis.pod.weighted_pod }
+
+```python
+utils.reduced_basis.pod.weighted_pod(
+    data,
+    M=None,
+    tolerance=0.001,
+    *,
+    algorithm='qr',
+    rcond=1e-14,
+)
+```
+
+POD in the inner product ``<u, v> = u^T M v``.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name      | Type                    | Description                                                                                                                                                                                                                                                                                                                                                                   | Default   |
+|-----------|-------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
+| M         | sparse matrix           | Gram matrix, for example ``fem_inner_product(basis, "l2")``. ``None`` is the Euclidean POD and matches ``svd_mode_selector``.                                                                                                                                                                                                                                                 | `None`    |
+| algorithm | (\'qr\', \'snapshots\') | ``qr``: M-orthogonal QR of the snapshots, then the SVD of the small ``R`` factor; accurate to round-off over the whole spectrum. ``snapshots``: the classical method of snapshots (Sirovich, 1987), an eigenproblem of ``X M X^T``. Faster for many dofs, but squaring the singular values limits it to about ``1e-8 * sigma_1``, so tolerances below ~1e-7 are not reliable. | `"qr"`    |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name            | Type               | Description                                          |
+|-----------------|--------------------|------------------------------------------------------|
+| n_modes         | int                |                                                      |
+| U               | ndarray(n_dofs, r) | Modes with ``U.T @ M @ U = I`` (r = numerical rank). |
+| singular_values | ndarray(r)         | Singular values of ``M^{1/2} X^T``.                  |

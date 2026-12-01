@@ -1,0 +1,29 @@
+# rom.rom_utils.solve_linear { #skrom.rom.rom_utils.solve_linear }
+
+```python
+rom.rom_utils.solve_linear(
+    A,
+    b,
+    *,
+    backend='auto',
+    method='cg',
+    rtol=1e-08,
+    atol=0.0,
+    maxit=500,
+    petsc_pc='jacobi',
+    petsc_options=None,
+)
+```
+
+Solve A x = b with a chosen backend.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Solve A x = b with a chosen backend.
+
+## Notes {.doc-section .doc-section-notes}
+
+Notes:
+  - CG requires SPD.
+  - MINRES requires symmetric (can be indefinite).
+  - GMRES works for general matrices.

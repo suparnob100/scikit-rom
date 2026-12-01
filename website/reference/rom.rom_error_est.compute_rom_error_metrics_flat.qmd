@@ -1,0 +1,27 @@
+# rom.rom_error_est.compute_rom_error_metrics_flat { #skrom.rom.rom_error_est.compute_rom_error_metrics_flat }
+
+```python
+rom.rom_error_est.compute_rom_error_metrics_flat(u, u_rom, K=None)
+```
+
+Accuracy metrics of ROM predictions against the full model, one row (or block) per sample.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Per-sample errors are normalised by that sample alone, so averages do not depend on how many samples there
+are (repeating a sample changes nothing). Undefined values (a relative error against an exactly zero solution,
+R^2 or explained variance of a constant solution) are NaN and listed with the reason in ``metrics["undefined"]``.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name   | Type                                | Description                                                                                          | Default    |
+|--------|-------------------------------------|------------------------------------------------------------------------------------------------------|------------|
+| u      | (array_like, shape(n_samples, ...)) | Full-model and ROM solutions, sample first; each sample is flattened.                                | _required_ |
+| u_rom  | (array_like, shape(n_samples, ...)) | Full-model and ROM solutions, sample first; each sample is flattened.                                | _required_ |
+| K      | sparse or dense matrix              | Energy inner product, either for one sample (n x n) or for all samples stacked (n_samples*n square). | `None`     |
+
+## Notes {.doc-section .doc-section-notes}
+
+``L2_error`` is the root mean square over samples of the per-sample L2 error norm, sqrt(mean_i ||e_i||^2);
+``relative_L2_error`` is ||E||_F / ||U||_F; ``time_avg_rel_L2_error`` is the mean of the per-sample relative
+errors. ``explained_variance`` is 1 - Var(u - u_rom) / Var(u) (doubling every prediction gives 0, not 4).

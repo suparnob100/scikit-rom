@@ -51,10 +51,6 @@ class H5ArrayListSpec:
         i : object
             Value supplied as `i` for this helper.
         
-        Returns
-        -------
-        object
-            Value produced by the helper.
         
         Notes
         -----
@@ -70,14 +66,7 @@ def _utc_now_iso() -> str:
     -----
     Return the current UTC time as an ISO-formatted string.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
-    Notes
-    -----
-    This helper is part of the surrounding workflow and keeps behavior local to the caller.
     """
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 

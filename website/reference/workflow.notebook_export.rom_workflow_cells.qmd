@@ -1,0 +1,25 @@
+# workflow.notebook_export.rom_workflow_cells { #skrom.workflow.notebook_export.rom_workflow_cells }
+
+```python
+workflow.notebook_export.rom_workflow_cells(
+    title='ROM workflow',
+    generate_data=False,
+    val_fraction=0.25,
+    rule='1se',
+    tolerance=1e-07,
+    report_path='ROM_data/report.html',
+    reference='mean',
+    basis=None,
+    hyper=None,
+)
+```
+
+Cells for: load or generate snapshots, split, POD, choose modes on
+validation, ROM on test, metrics, report file.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name   | Type   | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Default   |
+|--------|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
+| basis  | dict   | The studio's stored basis settings (``studio/basis.json``: ``n_sel``, ``tolerance``, ``centering``, ``inner_product``, ``algorithm``, ``selection``). When given, the notebook rebuilds that same basis on the studio's split (``studio/split.json``), or loads it when it came from the greedy loop, so its ROM is the one the studio evaluated. Without it, the notebook carves ``val_fraction`` of the training runs out for validation and picks the size with ``rule``. | `None`    |
+| hyper  | dict   | The studio's trained hyper-reduction models, ``{method: training record}`` (``studio/hyper_<method>_training.json``). Each one is loaded from ``studio/hyper_<method>_model.npz`` and evaluated on the test runs with the studio's basis (``studio/V_sel.npy``), next to the Galerkin ROM.                                                                                                                                                                                   | `None`    |

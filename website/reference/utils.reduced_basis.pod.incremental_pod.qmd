@@ -1,0 +1,13 @@
+# utils.reduced_basis.pod.incremental_pod { #skrom.utils.reduced_basis.pod.incremental_pod }
+
+```python
+utils.reduced_basis.pod.incremental_pod(
+    data,
+    tolerance=0.001,
+    *,
+    add_tolerance=1e-10,
+    max_rank=None,
+)
+```
+
+Run ``IncrementalPOD`` over the rows of ``data``.

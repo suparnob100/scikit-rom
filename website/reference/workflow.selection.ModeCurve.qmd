@@ -1,0 +1,14 @@
+# workflow.selection.ModeCurve { #skrom.workflow.selection.ModeCurve }
+
+```python
+workflow.selection.ModeCurve(
+    n_modes,
+    train_mean,
+    val_mean,
+    val_std,
+    val_errors=list(),
+    source='projection',
+)
+```
+
+Error against basis size for training and validation samples.

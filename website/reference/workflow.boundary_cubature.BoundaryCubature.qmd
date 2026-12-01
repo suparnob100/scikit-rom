@@ -1,0 +1,99 @@
+# workflow.boundary_cubature.BoundaryCubature { #skrom.workflow.boundary_cubature.BoundaryCubature }
+
+```python
+workflow.boundary_cubature.BoundaryCubature(
+    facets,
+    left,
+    right,
+    theta,
+    reference,
+    law,
+    derivative,
+    project_loads,
+    *,
+    full_loads=None,
+)
+```
+
+Sample a scalar nonlinear boundary law and project all other terms exactly.
+
+The step residual on the free DOFs is
+`left @ (u - reference) + right @ (uprev - reference)`
+plus the integral of `law(theta * u + (1 - theta) * uprev)` against the
+test function, minus the prescribed load. The two operators and equilibrium
+reference are fixed. `project_loads(V)(param)` returns all time-step loads
+projected onto V, with one row per step. An optional `full_loads(param)`
+returns those same loads on all spatial DOFs for full-order residual scoring.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [display_cells](#skrom.workflow.boundary_cubature.BoundaryCubature.display_cells) | Volume cells touching the sampled facets, for Studio's active-cell overlay. |
+| [full_residual](#skrom.workflow.boundary_cubature.BoundaryCubature.full_residual) | Evaluate every full-order residual at all quadrature points in one batch. |
+| [reduced_solver](#skrom.workflow.boundary_cubature.BoundaryCubature.reduced_solver) | Preproject the affine terms and restrict the nonlinear term to sampled points. |
+| [train](#skrom.workflow.boundary_cubature.BoundaryCubature.train) | Train on the theta states of the supplied full-order trajectories. |
+| [training_matrix](#skrom.workflow.boundary_cubature.BoundaryCubature.training_matrix) | ECSW (per facet) or ECM (per surface point) training matrix of the theta states of the trajectories. |
+
+### display_cells { #skrom.workflow.boundary_cubature.BoundaryCubature.display_cells }
+
+```python
+workflow.boundary_cubature.BoundaryCubature.display_cells(data)
+```
+
+Volume cells touching the sampled facets, for Studio's active-cell overlay.
+
+### full_residual { #skrom.workflow.boundary_cubature.BoundaryCubature.full_residual }
+
+```python
+workflow.boundary_cubature.BoundaryCubature.full_residual(history, param)
+```
+
+Evaluate every full-order residual at all quadrature points in one batch.
+
+### reduced_solver { #skrom.workflow.boundary_cubature.BoundaryCubature.reduced_solver }
+
+```python
+workflow.boundary_cubature.BoundaryCubature.reduced_solver(
+    basis,
+    reference,
+    data,
+    *,
+    tol,
+    maxit,
+)
+```
+
+Preproject the affine terms and restrict the nonlinear term to sampled points.
+
+### train { #skrom.workflow.boundary_cubature.BoundaryCubature.train }
+
+```python
+workflow.boundary_cubature.BoundaryCubature.train(
+    method,
+    basis,
+    histories,
+    *,
+    stride,
+    matrix=None,
+    **options,
+)
+```
+
+Train on the theta states of the supplied full-order trajectories.
+
+``matrix`` replaces the training matrix, e.g. its compressed rows from an earlier SVD.
+
+### training_matrix { #skrom.workflow.boundary_cubature.BoundaryCubature.training_matrix }
+
+```python
+workflow.boundary_cubature.BoundaryCubature.training_matrix(
+    method,
+    basis,
+    histories,
+    *,
+    stride,
+)
+```
+
+ECSW (per facet) or ECM (per surface point) training matrix of the theta states of the trajectories.

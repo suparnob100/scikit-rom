@@ -1,0 +1,244 @@
+---
+title: "Custom Python in Studio"
+description: "Run your own Python functions at each Studio stage, and report derived quantities."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.workflow.hooks`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/hooks.py)
+(`STAGES`, the registry) and `_register_hooks` / `_derived_compare` in
+[`skrom.studio.worker`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/studio/worker.py).
+:::
+
+This page shows you how to run your own Python inside a Studio study. It continues the
+`mwe_diffusion` study from [Your first study](first-study.qmd).
+
+## Why hooks exist
+
+This section explains what a hook is for.
+
+Studio runs fixed stages: snapshots, basis, online query, results. You often want one more thing at
+a stage. Examples: check each solution, save a plot, print a number, compute a quantity you care
+about. A *hook* is a Python function that Studio calls at a fixed point of a stage. You write the
+function; Studio calls it with the data of that stage.
+
+Hooks do not change the model. They read what the stage produced. To change the physics, edit the
+weak forms or the Definitions box (see [Hooks or Definitions](#hooks-or-definitions)).
+
+## Where to write hooks
+
+This section shows you where the code goes.
+
+1. Click **Edit hooks**. The button is in the **Python** group of every stage's ribbon, and in the
+   **Python functions** stage.
+2. Type your functions in the **Python hooks (skrom.workflow.hooks)** box.
+
+![The Python hooks box with the three MWE hooks.](../assets/images/studio/mwe_13_hooks_editor.png){fig-alt="Studio Python hooks editor with after_snapshot, after_basis and derived_quantities"}
+
+Studio stores the code in the study (`study.json`, key `hooks`). Before each stage, the worker runs
+your code once and registers every function whose name is a hook name. `numpy` is already imported
+as `np`. Import anything else yourself.
+
+## Hook names and arguments
+
+This section lists the hooks and what each one receives.
+
+Name your function exactly as in the first column. Studio finds hooks by name.
+
+| Function | Called | Arguments it can take |
+|---|---|---|
+| `after_mesh` | when the problem builds its mesh and basis | `mesh, basis, problem` |
+| `after_snapshot` | after each full-order run | `index, param, solution, seconds, problem` |
+| `after_basis` | after **Compute SVD** | `V, singular_values, n_modes` |
+| `after_hyperreduction` | after hyper-reduction training | `method, data` |
+| `after_online` | after each online **Solve** | `param, solution, seconds` |
+| `after_results` | after **Evaluate … ROM** | `metrics, rom` |
+
+The list comes from `skrom.workflow.hooks.STAGES`.
+
+Arguments are passed by keyword. Your function receives only the keywords it names:
+
+```python
+def after_snapshot(index, param):           # gets index and param only
+    print(index, param)
+
+def after_snapshot(param, solution, **_):   # gets every keyword; uses two
+    print(param, solution.max())
+```
+
+Use `**_` (or `**kwargs`) when you want to ignore the rest. Write each name exactly; a misspelled
+argument is silently not passed, and Python then raises a missing-argument error.
+
+Notes:
+
+- `singular_values` can be `None` when the basis was not built by an SVD (for example a fixed number of modes). Check for it.
+- A hook that raises an exception stops the stage. The error shows in **Messages**.
+- `print` output goes to **Messages**.
+
+## Derived quantities
+
+This section shows you how to report your own output, such as a maximum or a flux.
+
+`derived_quantities` is not a stage hook. It is a function you define in the same box:
+
+```python
+def derived_quantities(u, domain, mu):
+    return {"max u": float(u.max())}
+```
+
+- `u` is a solution vector (NumPy array).
+- `domain` is what the problem's `domain()` returns: a dict with keys such as `"mesh"`, `"basis"`,
+  `"free_dofs"` and `"dirichlet_boundary_dofs"`.
+- `mu` is the parameter vector as a float array.
+- It must return a dict `{name: value}`. A value can be a number or an array.
+
+The three arguments are passed by position, so keep them in this order.
+
+When you click **Evaluate Galerkin ROM** in Results, Studio calls `derived_quantities` twice for each
+test run: once on the full-model solution and once on the ROM solution. It then reports the mean
+and maximum relative error of each quantity. The online query applies it to the ROM solution.
+
+![The derived quantity "max u" compared between the full model and the ROM.](../assets/images/studio/mwe_15_derived_quantity.png){fig-alt="Studio Results stage listing the derived quantity max u with its error"}
+
+## Check hooks
+
+This section tests your hooks before a long run.
+
+1. Click stage **Python functions**.
+2. Click **Check hooks**.
+3. Read **Messages**. Each registered hook prints `[studio] hook registered: <name>`.
+
+![Check hooks lists the registered hooks.](../assets/images/studio/mwe_14_hooks_check.png){fig-alt="Studio Messages after Check hooks, listing after_snapshot and after_basis"}
+
+Check builds the problem and registers your functions. It does not call them. A syntax error shows
+up here. An error inside a function shows up only when its stage runs.
+`derived_quantities` is not a stage hook, so it is not in the registered list.
+
+## The three MWE hooks
+
+This section walks you through the hooks used in the video.
+
+```python
+def after_snapshot(index, param, solution, **_):
+    assert solution.min() > -1e-12, f"negative u at mu={param}"
+
+def after_basis(V, singular_values, n_modes, **_):
+    print(f"kept {n_modes} modes")
+
+def derived_quantities(u, domain, mu):
+    return {"max u": float(u.max())}
+```
+
+1. **`after_snapshot`** checks each full-order run. The bar is heated, so $u \ge 0$. A negative value
+   means a wrong sign in a form or a wrong boundary condition. The `assert` stops the run and names
+   the parameter.
+2. **`after_basis`** prints the number of modes. You see `kept 7 modes` in
+   **Messages** after **Compute SVD**.
+3. **`derived_quantities`** reports the peak value of $u$. Results shows how well the ROM predicts it:
+   in the recording, mean relative error $5.5\times10^{-7}$ % and max $9.2\times10^{-7}$ % over the 3 test runs.
+   Results shows the error only; the full and ROM values are in `studio/derived.json` (for example
+   0.0309951214 and 0.0309951213).
+
+## More recipes
+
+This section gives you short hooks you can copy. Each uses only the arguments listed above.
+
+### Save a plot of each snapshot
+
+The worker runs with the problem folder as the working directory. This hook writes one PNG per run
+to `problem_<name>/plots/`:
+
+```python
+def after_snapshot(index, param, solution, problem, **_):
+    from pathlib import Path
+    import matplotlib
+    matplotlib.use("Agg")                  # no window; the worker has no display
+    import matplotlib.pyplot as plt
+
+    out = Path("plots")
+    out.mkdir(exist_ok=True)
+    x = problem.mesh.p[0]                  # node coordinates (P1: one dof per node)
+    order = np.argsort(x)
+    fig, ax = plt.subplots()
+    ax.plot(x[order], solution[order])
+    ax.set_title(f"run {index}, mu = {param}")
+    fig.savefig(out / f"snapshot_{index:03d}.png")
+    plt.close(fig)
+```
+
+This works for P1 elements, where dof $i$ sits at node $i$. For other elements, use
+`problem.basis.doflocs` instead of `problem.mesh.p`.
+
+### Log the singular-value decay
+
+```python
+def after_basis(singular_values, n_modes, **_):
+    if singular_values is None:
+        print("no singular values (basis not built by SVD)")
+        return
+    s = np.asarray(singular_values)
+    for k, ratio in enumerate(s[:12] / s[0], start=1):
+        print(f"sigma_{k} / sigma_1 = {ratio:.2e}")
+    print(f"kept {n_modes} modes")
+```
+
+A fast drop means few [modes](../appendix/glossary.qmd#mode) are enough. See
+[POD and SVD bases](../concepts/pod.qmd).
+
+### Average and end flux as derived quantities
+
+```python
+def derived_quantities(u, domain, mu):
+    from skfem import Functional
+
+    basis = domain["basis"]
+    uh = basis.interpolate(u)
+
+    @Functional
+    def integral(w):
+        return w["uh"]
+
+    x = basis.mesh.p[0]
+    order = np.argsort(x)
+    dudx_left = (u[order][1] - u[order][0]) / (x[order][1] - x[order][0])
+    return {
+        "mean u": float(integral.assemble(basis, uh=uh)),   # length of [0, 1] is 1
+        "flux at x=0": float(-1.0 * dudx_left),             # kappa(0) = 1 + mu * 0 = 1
+    }
+```
+
+`mean u` is $\int_0^1 u\,dx$, integrated with scikit-fem. `flux at x=0` is $-\kappa(0)\,u'(0)$ from
+a finite difference on the nodes. Both work only for this 1D P1 mesh.
+
+::: {.callout-note}
+`after_snapshot` runs for every run, including runs loaded from `ckpt/` instead of solved. In the
+recording, `derived_quantities` gave the same `max u` for the full model and the ROM, so `u` is the
+full field with the boundary dofs. The two extra recipes above were not run in the recording.
+:::
+
+## Hooks or Definitions
+
+This section tells you which box to use.
+
+| You want to | Use |
+|---|---|
+| Define a constant or a coefficient function used in a weak form | **Definitions** (`properties.py`) |
+| Change the physics | **Weak forms**, or **Definitions** |
+| Inspect, check, log or save results | Hooks |
+| Report an output quantity with its ROM error | `derived_quantities` |
+
+Definitions code becomes `properties.py`. Weak-form expressions and coefficients can call it, for
+example `def kappa(x): return 1.0 + x[0] ** 2`. Hooks live in the study and never enter the
+assembled forms.
+
+## Edit the generated files
+
+This section tells you how to change code Studio wrote.
+
+1. In stage **1 Geometry and physics**, under **Files**, click a file (for example **problem_def**).
+2. Edit it in the code pane.
+
+Studio keeps your edited file when it regenerates the folder. Your edit changes the fingerprint, so
+old stored runs are not reused. See [Editing the generated files](index.qmd#editing-the-generated-files).
+
+Edit generated files for one-off changes to the solver. Prefer hooks for anything that only reads
+results.

@@ -1,0 +1,220 @@
+---
+title: "Studio workflow stages"
+description: "The six Studio stages, their controls, and the scikit-rom and scikit-fem calls behind them."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.studio.worker`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/studio/worker.py)
+(one `stage_*` function per stage) and
+[`skrom.studio.codegen`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/studio/codegen.py).
+:::
+
+Studio takes you through six stages, left to right, plus a panel for your own Python:
+
+1. Geometry and physics
+2. Snapshots
+3. Basis
+4. Hyper-reduction (optional)
+5. Online query
+6. Results
+
+The workbench also has a mapping table, per stage, from each control to the scikit-rom or
+scikit-fem function it calls. The tables below follow it.
+
+Every stage writes `studio/<stage>.json` in the problem folder. Each result is stamped with the
+study's fingerprint and its inputs. If you change the study or an earlier stage, Studio marks the
+later results as out of date instead of mixing them.
+
+## 1. Geometry and physics
+
+This section covers the controls that write the problem folder.
+
+![Weak-form terms of the MWE. Steps 2 to 7 of [Your first study](first-study.qmd#step-mesh) walk through this stage.](../assets/images/studio/mwe_05_weak_forms.png){fig-alt="Studio Geometry and physics stage with the MWE weak forms"}
+
+Start a study from a template (Poisson, plane-strain cantilever, transient heat, nonlinear
+diffusion, nonlinear transient diffusion, Stokes flow over a backward-facing step) or from an empty
+study. Then fill in:
+
+| Control | Written to | scikit-fem / scikit-rom |
+|---|---|---|
+| Mesh: constructor, file or script | `domain.py` | `Mesh*` classes and `init_*` constructors, `Mesh.load` (meshio), `refined()`; optional `skrom.fom.mesh_repair.repair_mesh` |
+| Boundaries | `domain.py` | `with_boundaries`, an expression in the facet midpoints `x`, or the tags in the mesh file |
+| Subdomains | `domain.py` | rule `all_nodes`, `centroid`, `tag` or `complement` |
+| Element, quadrature order | `domain.py` | scikit-fem elements, `ElementVector`, `Basis(mesh, element, intorder=)` |
+| Parameters (name, low, high) | `params.py` | `generate_sobol`, `generate_lhs`, `generate_gaussian_samples` |
+| Definitions | `properties.py` | your Python: constants, coefficient functions, imports |
+| Weak-form terms | `bilinear_forms.py`, `linear_forms.py`, `problem_def.py` | one `BilinearForm` / `LinearForm` per term, `skfem.helpers` |
+| Dirichlet conditions | `domain.py`, `problem_def.py` | `basis.get_dofs(...)`, `condense` |
+
+Studio lists only the mesh classes, constructors and elements the installed scikit-fem has
+(`skrom.studio.catalog`). It also probes which mesh/element pairs build a `Basis`.
+
+### Weak-form terms
+
+This subsection explains the fields of one [weak-form](../appendix/glossary.qmd#weak-form) term.
+
+Each term has:
+
+- `form`: `bilinear` or `linear`.
+- `integrand`: the form body in scikit-fem syntax, for example `dot(grad(u), grad(v))`.
+- `coef`: the coefficient $\theta_q(\mu)$, an expression in the parameter names.
+- `on`: `all`, `domain:<name>` or `boundary:<name>`. This picks the basis it is assembled on.
+- `role` (time-dependent families): `stiffness`, `mass` or `damping` for bilinear terms, `load`
+  for linear ones.
+
+The editor marks each term as affine or not. A term is affine when its form body reads no parameter
+and no time `t`; it is then assembled and projected once. See
+[Affine decomposition](../concepts/affine.qmd).
+
+### Check
+
+**Check** imports the generated problem, builds the domain, assembles every form at the midpoint
+of the parameter box, and solves once for linear studies. It warns when no Dirichlet dof was
+selected.
+
+## 2. Snapshots
+
+This section covers the full-order runs ([snapshots](../appendix/glossary.qmd#snapshot)) that train the ROM.
+
+![MWE snapshots. See [Step 8](first-study.qmd#step-snapshots).](../assets/images/studio/mwe_08_snapshots.png){fig-alt="Studio Snapshots stage for the MWE"}
+
+| Control | scikit-rom |
+|---|---|
+| Run full model | `fom_simulation(num_snapshots).run_simulation()` |
+| Workers | `skrom.studio.parallel.prefill(...)` with threads or processes; `run_simulation()` then loads the stored runs |
+| Resume, cache | one `ckpt/*.npz` per run, keyed by parameter and fingerprint; `ROM_data/` |
+| Train / validation / test split | `skrom.workflow.train_val_test_split(params, method=...)`: random, stratified or extrapolation |
+| Learning curve | `skrom.workflow.learning_curve(train, val)` |
+| Sampler: Greedy | `skrom.workflow.residual_greedy(...)`; see below |
+
+Runs already stored for the same parameters and fingerprint are loaded, not solved again. The
+[validation](../appendix/glossary.qmd#split) share is needed for mode selection by validation and for the learning curve.
+
+### Greedy sampling
+
+This subsection tells you what the Greedy sampler runs.
+
+With the Greedy sampler, Studio does not run a fixed sample. It adds one full-order run at a time,
+where the estimated ROM error is largest ([greedy sampling](../appendix/glossary.qmd#greedy)). It calls
+[`residual_greedy`](../concepts/greedy.qmd) on a [candidate pool](../appendix/glossary.qmd#candidate-pool):
+
+| Option | Worker default | Passed as |
+|---|---|---|
+| Candidate sampler | `generate_sobol` | builds the pool |
+| Candidates | 64 (at least 4) | pool size |
+| Fresh pool | on | a new pool every iteration |
+| Target | `1e-3` | `tol` |
+| Max solves | 20 | `max_iter`: full-order solves after the first one |
+| Modes per step | 1 | `modes_per_step` |
+| Inner product | `h1` | `inner` |
+| Affine | on | `affine` (fast path when the problem sets `greedy_affine`) |
+
+Target is the error tolerance: greedy stops once the largest estimate over the pool is at or below
+it. Inner product sets the norm of that estimate; see [error norms](../appendix/glossary.qmd#error-norms).
+
+The UI sends its own values; the defaults apply only when an option is missing. Greedy writes `ROM_data` itself: its full-order solves become the training runs. Eigen studies have
+no greedy; see [Problem families](families.qmd).
+
+## 3. Basis
+
+This section covers [POD](../appendix/glossary.qmd#pod) (proper orthogonal decomposition): turning
+snapshots into a few [modes](../appendix/glossary.qmd#mode).
+
+![MWE basis. See [Step 9](first-study.qmd#step-basis).](../assets/images/studio/mwe_09_basis.png){fig-alt="Studio Basis stage for the MWE"}
+
+| Control | scikit-rom |
+|---|---|
+| Compute SVD, tolerance | `svd_mode_selector(X, tolerance, modes=True, return_singular_values=True)` |
+| Criterion: variance | `svd_mode_selector_var(X, tolerance, modes=True)` |
+| Other algorithms | `skrom.utils.reduced_basis.pod(X, method=...)` |
+| Inner product: `l2`, `h1_semi`, `h1` | `fem_inner_product(basis, kind)` + `weighted_pod` |
+| Centering: mean, initial state, none | the reference $\bar u$ stored as `train_ref` |
+| Pick modes by validation (min, 1-SE, target) | `skrom.workflow.mode_convergence` + `select_modes` |
+| Energy closure | `skrom.workflow.energy_closure(...).select(tol)` |
+| Fixed number of modes | keeps the first `n` modes |
+
+The tolerance is the [truncation tolerance](../appendix/glossary.qmd#truncation-tolerance): a smaller
+value keeps more modes.
+
+The basis is saved as `studio/V_sel.npy` and the reference as `studio/train_ref.npy`. Eigen studies
+allow only centering "none". See [POD](../concepts/pod.qmd) and [Energy closure](../concepts/energy-closure.qmd).
+
+## 4. Hyper-reduction (optional)
+
+This section covers the choice between a plain [Galerkin](../appendix/glossary.qmd#galerkin) ROM and a
+[hyper-reduced](../appendix/glossary.qmd#hyper-reduction) one, which evaluates the nonlinear terms on a
+small, trained subset of the mesh.
+
+![The MWE is linear and affine, so it uses method None. See [Step 10](first-study.qmd#step-hyper).](../assets/images/studio/mwe_10_hyperreduction_none.png){fig-alt="Studio Hyper-reduction stage with method None"}
+
+![A nonlinear example, not the MWE: ECSW on a 3D neo-Hookean bar under a 180° twist keeps 261 of 1250 elements.](../assets/images/studio_ecsw.png){fig-alt="Studio hyper-reduction stage with the ECSW-selected elements highlighted on a bar"}
+
+| Method | scikit-rom |
+|---|---|
+| None (Galerkin only) | `rom_simulation(V_sel, n_sel, train_ref).run_rom_simulation()`, which calls `Problem.rom_solver` |
+| ECSW | `train_hyperreduction("ecsw", ...)` |
+| ECM | `train_hyperreduction("ecm", ...)` |
+| DEIM / S-OPT | `train_hyperreduction("deim", ..., sopt=)` |
+| GNAT | `train_hyperreduction("gnat", ...)` |
+| Evaluate | `rom.run_hyper_rom_simulation(data)`, which calls `Problem.hyper_rom_solver_<method>` |
+
+Training snapshots come from `collect_hyperreduction_snapshots`. A trained model is stored as
+`studio/hyper_<method>_model.npz` and reused when the basis, runs and options have not changed.
+Tick **Train again** to retrain. **Compute SVD** shows the singular values of the training matrix without
+fitting.
+
+Which methods a study offers depends on its family. See [Problem families](families.qmd) and
+[Hyper-reduction](../concepts/hyperreduction.qmd). For a review of these methods, read
+[Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025).
+
+## 5. Online query
+
+This section covers solving the ROM at parameter values you pick.
+
+![MWE online query at mu = 7.5. See [Step 11](first-study.qmd#step-online).](../assets/images/studio/mwe_11_online.png){fig-alt="Studio Online query stage for the MWE"}
+
+| Control | scikit-rom |
+|---|---|
+| Rows, Solve | `run_rom_simulation(new_params=)`, `run_hyper_rom_simulation(data, new_params=)` |
+| FOM: Run (per row) | `skrom.workflow.RomQuery.verify` (ROM time, full-model time, speed-up, true error) |
+| Error indicator: hierarchical | compares against a basis with a few extra modes |
+| Error indicator: residual bound | `skrom.workflow.ResidualIndicator` with `stability_constant`; linear stationary studies only |
+| Extrapolation warning | `skrom.workflow.ParameterDomain(param_range, train_params).check(mu)` |
+| Sweep | one parameter across its range, others fixed |
+
+## 6. Results
+
+This section covers the evaluation on held-out test runs and the exports.
+
+![MWE results on the test runs. See [Step 12](first-study.qmd#step-results).](../assets/images/studio/mwe_12_results.png){fig-alt="Studio Results stage for the MWE"}
+
+Results runs the ROM on every test run and reports:
+
+- metrics from `compute_rom_error_metrics_flat` (`rom_error_est` for stationary,
+  `rom_error_est_t` for time-dependent studies);
+- parity, error and speed-up distributions, and per-parameter errors;
+- eigenvalue errors for eigen studies.
+
+Exports, all written to `problem_<name>/results/`:
+
+| Export | scikit-rom |
+|---|---|
+| VTK fields | `generate_vtk`, `save_vtk_time_series` |
+| All runs to ParaView | `skrom.utils.visualization.npz_to_vtu` (also `skrom paraview <folder>`) |
+| HDF5 snapshots | `save_array_list_h5` (`snapshots.h5`, plus `rom_solutions.h5` when current) |
+| Report | `report.html` and `skrom.workflow.export_report` (`metrics.md`, `.csv`, `.json`) |
+| Notebook | `write_notebook(path, rom_workflow_cells(...))`, written to the problem folder |
+
+## Python functions
+
+This section points you to the panel for your own code.
+
+![The Python hooks box. See [Custom Python in Studio](hooks.qmd).](../assets/images/studio/mwe_13_hooks_editor.png){fig-alt="Studio Python hooks editor"}
+
+| Control | scikit-rom |
+|---|---|
+| Edit hooks | the study's `hooks` code; the worker registers each function named in `skrom.workflow.hooks.STAGES` |
+| Check hooks | builds the problem and reports the registered hooks |
+| `derived_quantities(u, domain, mu)` | evaluated on the full model and the ROM in Results |
+
+Hook names, arguments and recipes are on [Custom Python in Studio](hooks.qmd).

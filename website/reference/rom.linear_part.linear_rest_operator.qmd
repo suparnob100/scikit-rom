@@ -1,0 +1,30 @@
+# rom.linear_part.linear_rest_operator { #skrom.rom.linear_part.linear_rest_operator }
+
+```python
+rom.linear_part.linear_rest_operator(
+    residual,
+    jacobian,
+    u0,
+    cases,
+    *,
+    rtol=1e-08,
+    full=None,
+)
+```
+
+Operator ``K`` of a rest residual that is affine in the state, the same in every case.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Check that ``residual(u, *case)`` is affine in ``u`` with the Jacobian ``jacobian(u, *case)``, and that this
+Jacobian is the same for every case (parameter values, time steps); return it as CSR.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name     | Type              | Description                                                                                              | Default    |
+|----------|-------------------|----------------------------------------------------------------------------------------------------------|------------|
+| residual | callable          | ``residual(u, *case)`` and ``jacobian(u, *case)`` of the rest, assembled on the whole mesh.              | _required_ |
+| jacobian | callable          | ``residual(u, *case)`` and ``jacobian(u, *case)`` of the rest, assembled on the whole mesh.              | _required_ |
+| u0       | ndarray           | A representative state (the reference of the reduced basis).                                             | _required_ |
+| cases    | sequence of tuple | Argument tuples to compare, e.g. ``[(mu_0,), (mu_1,)]`` or ``[(mu_0, 1), (mu_1, n_steps)]``.             | _required_ |
+| full     | tuple of callable | ``(residual, jacobian)`` of the whole equation, same signatures: the scale of the round-off in the rest. | `None`     |

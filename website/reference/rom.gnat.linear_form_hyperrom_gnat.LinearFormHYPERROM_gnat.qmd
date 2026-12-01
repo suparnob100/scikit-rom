@@ -1,0 +1,34 @@
+# rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat { #skrom.rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat }
+
+```python
+rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat(
+    form,
+    elem_weight,
+    ubasis,
+    lob,
+    sampled_rows,
+    deim_mat,
+    free_dofs=None,
+    mean=None,
+    nthreads=0,
+    dtype=np.float64,
+)
+```
+
+Assemble sampled residual rows and map them to GNAT coordinates.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [assemble_gnat](#skrom.rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat.assemble_gnat) | Assemble the sampled residual vector. |
+
+### assemble_gnat { #skrom.rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat.assemble_gnat }
+
+```python
+rom.gnat.linear_form_hyperrom_gnat.LinearFormHYPERROM_gnat.assemble_gnat(
+    **kwargs,
+)
+```
+
+Assemble the sampled residual vector.

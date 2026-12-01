@@ -1,0 +1,89 @@
+{
+ "title": "1D viscous Burgers (implicit Euler, GNAT)",
+ "category": "fluid",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshLine1",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0.0, 1.0, 4001)",
+  "file": "",
+  "script": "",
+  "refine": 0,
+  "with_defaults": false,
+  "repair": {
+   "merge_duplicates": false,
+   "remove_flat": false,
+   "smooth": 0,
+   "orient": false
+  }
+ },
+ "element": {
+  "name": "ElementLineP1",
+  "args": "",
+  "vector": false,
+  "intorder": null
+ },
+ "parameters": [
+  {
+   "name": "nu",
+   "low": 0.008,
+   "high": 0.022
+  }
+ ],
+ "equation": {
+  "type": "nonlinear_transient",
+  "residual": "(u - uprev) * v + dt * nu * dot(grad(u), grad(v)) + dt * u * grad(u)[0] * v",
+  "jacobian": "du * v + dt * nu * dot(grad(du), grad(v)) + dt * (du * grad(u)[0] + u * grad(du)[0]) * v",
+  "dirichlet": [
+   {
+    "on": "lambda x: np.isclose(x[0], 0.0) | np.isclose(x[0], 1.0)",
+    "value": "0.0"
+   }
+  ],
+  "initial": "np.sin(np.pi * x[0])",
+  "time": {
+   "t_end": 0.5,
+   "dt": 0.005
+  },
+  "newton": {
+   "tol": 1e-11,
+   "maxit": 20
+  },
+  "terms": [],
+  "solver": {
+   "linear": "solve"
+  }
+ },
+ "rom": {
+  "reference": "initial",
+  "tolerance": 1e-14,
+  "extra_modes": 0,
+  "n_modes": null,
+  "algorithm": "svd"
+ },
+ "hyper": {
+  "gnat": {
+   "train": {
+    "n_modes": 40,
+    "n_samples": 160,
+    "normalize_snapshots": true
+   }
+  }
+ },
+ "run": {
+  "n_snapshots": 16,
+  "parallel": false
+ },
+ "name": "burgers_gnat",
+ "sampling": {
+  "design": "separate",
+  "sampler": "generate_sobol",
+  "train_seed": 0,
+  "test_seed": 1
+ },
+ "schema_version": 1,
+ "description": "",
+ "boundaries": [],
+ "domains": [],
+ "definitions": ""
+}

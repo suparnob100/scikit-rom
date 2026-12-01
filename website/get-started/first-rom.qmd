@@ -1,0 +1,176 @@
+---
+title: "Your first ROM"
+description: "A complete reduced-order model for a 1D diffusion problem, end to end."
+---
+
+This page shows you how to build a projection-based [ROM](../appendix/glossary.qmd#rom) (reduced-order model) by hand. It uses only
+two scikit-rom helpers, so you can see every step. The larger workflow tools (problem folders, the
+`Problem` class, Studio) automate the same steps.
+
+The full script is [`website/get-started/first_rom.py`](https://github.com/suparnob100/scikit-rom/blob/main/website/get-started/first_rom.py).
+The outputs below come from a run of that script.
+
+## The problem
+
+This section defines the model you will reduce.
+
+Take a bar on $[0, 1]$, held at zero temperature at both ends and heated uniformly. Its conductivity changes along its
+length as $\kappa(x; \mu) = 1 + \mu x$:
+
+$$
+-\frac{d}{dx}\Big(\kappa(x;\mu)\,\frac{du}{dx}\Big) = 1, \qquad u(0) = u(1) = 0,
+\qquad \mu \in [0, 10].
+$$
+
+You want $u(\cdot;\mu)$ for any value of the [parameter](../appendix/glossary.qmd#parameter) $\mu$ in the range without solving the finite-element model each time.
+
+## The code
+
+This section gives you the complete script. Run it as is.
+
+```python
+import numpy as np
+from skfem import Basis, BilinearForm, ElementLineP1, LinearForm, MeshLine
+from skfem import asm, condense, solve
+from skfem.helpers import dot, grad
+
+from skrom.rom.rom_utils import reconstruct_solution
+from skrom.utils.reduced_basis import svd_mode_selector
+
+# Full-order model: -(kappa u')' = 1 on [0, 1], u(0) = u(1) = 0, kappa(x) = 1 + mu x.
+mesh = MeshLine(np.linspace(0.0, 1.0, 201))
+basis = Basis(mesh, ElementLineP1())
+boundary_dofs = basis.get_dofs()
+free_dofs = basis.complement_dofs(boundary_dofs)
+
+
+@BilinearForm
+def diffusion(u, v, w):
+    conductivity = 1.0 + w["mu"] * w.x[0]
+    return conductivity * dot(grad(u), grad(v))
+
+
+@LinearForm
+def source(v, _):
+    return v
+
+
+def assemble_system(mu):
+    return asm(diffusion, basis, mu=mu), asm(source, basis)
+
+
+def solve_fom(mu):
+    matrix, vector = assemble_system(mu)
+    return solve(*condense(matrix, vector, D=boundary_dofs))
+
+
+# Offline: snapshots at 10 training values, centred, compressed by SVD.
+training_parameters = np.linspace(0.0, 10.0, 10)
+snapshots = np.asarray([solve_fom(mu) for mu in training_parameters])
+reference = snapshots[:, free_dofs].mean(axis=0)
+n_modes, modes = svd_mode_selector(
+    snapshots[:, free_dofs] - reference,
+    tolerance=1.0e-6,
+)
+V = modes[:, :n_modes]
+
+
+# Online: Galerkin projection onto V, an n_modes x n_modes solve.
+def solve_rom(mu):
+    matrix, vector = assemble_system(mu)
+    A = matrix[free_dofs][:, free_dofs]
+    b = vector[free_dofs]
+    coordinates = np.linalg.solve(V.T @ A @ V, V.T @ (b - A @ reference))
+    u = basis.zeros()
+    u[free_dofs] = reconstruct_solution(coordinates, V, reference)
+    return u
+
+
+u_fom, u_rom = solve_fom(4.0), solve_rom(4.0)
+error = np.linalg.norm(u_fom - u_rom) / np.linalg.norm(u_fom)
+print(f"Selected modes: {n_modes}")
+print(f"Relative error at mu = 4.0: {error:.1e}")
+```
+
+Output:
+
+```text
+Selected modes: 7
+Relative error at mu = 4.0: 5.0e-09
+```
+
+## What happened
+
+This section walks you through the script one step at a time.
+
+1. **[Full-order model](../appendix/glossary.qmd#fom).** scikit-fem assembles the P1 (piecewise-linear)
+   stiffness matrix $K(\mu)$ and load $f$ on 201 nodes (`solve_fom`). `condense` removes the two
+   Dirichlet nodes (the ends, where $u = 0$), leaving 199 unknowns.
+2. **[Snapshots](../appendix/glossary.qmd#snapshot).** Ten full solves at $\mu = 0, 1.1, \dots, 10$ are stacked row-wise
+   (`snapshots` has shape `(10, 201)`). Their mean $\bar u$ over the [free dofs](../appendix/glossary.qmd#dofs)
+   (degrees of freedom) is subtracted (`reference`), so the basis captures how the solutions vary.
+3. **POD basis.** [`svd_mode_selector`](../reference/utils.reduced_basis.svd.svd_mode_selector.qmd)
+   takes the SVD (singular value decomposition) of the centred snapshots.
+   It returns the [modes](../appendix/glossary.qmd#mode) and how many are needed for the requested
+   [tolerance](../appendix/glossary.qmd#truncation-tolerance) (here 7). These are the POD (proper orthogonal
+   decomposition) modes; see [POD and SVD bases](../concepts/pod.qmd).
+4. **Galerkin projection.** [Online](../appendix/glossary.qmd#offline-online), for each new $\mu$, `solve_rom` solves the reduced system
+   $V^T K(\mu) V\,a = V^T\big(f - K(\mu)\bar u\big)$, which is $7 \times 7$. The line
+   `np.linalg.solve(V.T @ A @ V, V.T @ (b - A @ reference))` implements it; see
+   [Galerkin projection](../concepts/galerkin.qmd).
+5. **Lifting.** [`reconstruct_solution`](../reference/rom.rom_utils.reconstruct_solution.qmd)
+   returns the full-size field $\bar u + V a$.
+
+This example still assembles the full $K(\mu)$ online before projecting it. That is fine for
+199 unknowns. For large models, scikit-rom avoids it with an [affine decomposition](../concepts/affine.qmd)
+(precomputed reduced matrices) or, for nonlinear terms, [hyper-reduction](../concepts/hyperreduction.qmd).
+For a review of hyper-reduction, read [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025).
+
+![The ROM against the full model (a), the snapshot singular values (b), and the ROM error across the parameter range (c). Generated by `docs/images/make_mwe_figure.py`.](../assets/images/mwe_diffusion.png){fig-alt="The ROM against the full model (a), the snapshot singular values (b), and the ROM error across the parameter range (c). Generated by docs/images/make_mwe_figure.py."}
+
+## Check it on held-out parameters
+
+This section shows you how to score the ROM on parameters it never saw.
+
+One test value is not enough to trust a ROM. Score it on 20 parameters it was not trained on, and
+print the standard accuracy report:
+
+```python
+from skrom.rom.rom_error_est import (
+    compute_rom_error_metrics_flat,
+    generate_rom_error_report,
+)
+
+test_parameters = np.random.default_rng(0).uniform(0.0, 10.0, 20)
+fom_solutions = np.asarray([solve_fom(mu) for mu in test_parameters])
+rom_solutions = np.asarray([solve_rom(mu) for mu in test_parameters])
+
+metrics = compute_rom_error_metrics_flat(fom_solutions, rom_solutions)
+generate_rom_error_report(metrics, name="ROM accuracy report: 1D diffusion")
+```
+
+Output (abridged to the per-run block; the full report also lists global, fit and distribution
+metrics):
+
+```text
+Time/Parameter-Dependent Errors:
+Average Relative L2:                4.6771e-07
+Maximum Relative L2:                3.1377e-06
+Minimum Relative L2:                1.2065e-09
+```
+
+The per-run block measures the relative error of each test run on its own. Here "L2" is the
+Euclidean norm of the dof vector; see [error norms](../appendix/glossary.qmd#error-norms). The worst
+of the 20 is off by about $3\times10^{-6}$.
+
+- `metrics` is a plain dictionary, so you can save it or compare it across ROMs.
+- Pass an energy matrix as `K=` to also get the error in the energy norm.
+
+More in [Error estimation](../concepts/error-estimation.qmd).
+
+## Next steps
+
+This section points you to what to read next.
+
+- [Concepts](../concepts/index.qmd): what each stage does and which module implements it.
+- [Tutorials](../tutorials/index.qmd): the same workflow on 2D/3D, nonlinear and time-dependent problems.

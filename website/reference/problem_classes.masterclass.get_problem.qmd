@@ -1,0 +1,29 @@
+# problem_classes.masterclass.get_problem { #skrom.problem_classes.masterclass.get_problem }
+
+```python
+problem_classes.masterclass.get_problem(name)
+```
+
+Instantiate a registered problem class.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Instantiate a registered problem class.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name   | Type   | Description                                | Default    |
+|--------|--------|--------------------------------------------|------------|
+| name   | str    | Registry key used in ``PROBLEM_REGISTRY``. | _required_ |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name             | Type    | Description                       |
+|------------------|---------|-----------------------------------|
+| problem_instance | Problem | Instance of the registered class. |
+
+## Raises {.doc-section .doc-section-raises}
+
+| Name   | Type       | Description                                 |
+|--------|------------|---------------------------------------------|
+|        | ValueError | If ``name`` is not present in the registry. |

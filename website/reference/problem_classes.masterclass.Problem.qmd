@@ -1,0 +1,190 @@
+# problem_classes.masterclass.Problem { #skrom.problem_classes.masterclass.Problem }
+
+```python
+problem_classes.masterclass.Problem()
+```
+
+Interface for parameterized problems used by the ROM workflow.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Interface for parameterized problems used by the ROM workflow.
+
+## Notes {.doc-section .doc-section-notes}
+
+The class defines the required methods for:
+- mesh and basis setup
+- affine components of bilinear and linear forms
+- parameter-dependent coefficient evaluation
+- sampling of the parameter space
+- full-order and reduced-order solvers
+- hyper-reduced solvers based on DEIM/S-OPT, GNAT, ECSW, and ECM
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [bilinear_forms](#skrom.problem_classes.masterclass.Problem.bilinear_forms) | Return affine bilinear form components. |
+| [domain](#skrom.problem_classes.masterclass.Problem.domain) | Return geometry and FEM bases. |
+| [fom_solver](#skrom.problem_classes.masterclass.Problem.fom_solver) | Solve full-order FEM system for given parameters. |
+| [hyper_rom_solver_deim](#skrom.problem_classes.masterclass.Problem.hyper_rom_solver_deim) | Solve DEIM-based hyper-reduced system for given parameters. |
+| [hyper_rom_solver_ecm](#skrom.problem_classes.masterclass.Problem.hyper_rom_solver_ecm) | Solve ECM-based hyper-reduced system for given parameters. |
+| [hyper_rom_solver_ecsw](#skrom.problem_classes.masterclass.Problem.hyper_rom_solver_ecsw) | Solve ECSW-based hyper-reduced system for given parameters. |
+| [hyper_rom_solver_gnat](#skrom.problem_classes.masterclass.Problem.hyper_rom_solver_gnat) | Optionally solve a GNAT minimum-residual hyper-ROM. |
+| [linear_forms](#skrom.problem_classes.masterclass.Problem.linear_forms) | Return affine linear form components. |
+| [parameters](#skrom.problem_classes.masterclass.Problem.parameters) | Generate sampling of parameter space. |
+| [properties](#skrom.problem_classes.masterclass.Problem.properties) | Return function to compute parameter-dependent coefficients. |
+| [rom_solver](#skrom.problem_classes.masterclass.Problem.rom_solver) | Solve reduced-order model for given parameters. |
+
+### bilinear_forms { #skrom.problem_classes.masterclass.Problem.bilinear_forms }
+
+```python
+problem_classes.masterclass.Problem.bilinear_forms()
+```
+
+Return affine bilinear form components.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return affine bilinear form components.
+
+### domain { #skrom.problem_classes.masterclass.Problem.domain }
+
+```python
+problem_classes.masterclass.Problem.domain()
+```
+
+Return geometry and FEM bases.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return geometry and FEM bases.
+
+### fom_solver { #skrom.problem_classes.masterclass.Problem.fom_solver }
+
+```python
+problem_classes.masterclass.Problem.fom_solver(cls, param)
+```
+
+Solve full-order FEM system for given parameters.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Solve full-order FEM system for given parameters.
+
+#### Notes {.doc-section .doc-section-notes}
+
+Called as ``fom_solver(cls=..., param=...)``; ``cls`` is the workflow
+instance and ``param`` one parameter vector.
+
+### hyper_rom_solver_deim { #skrom.problem_classes.masterclass.Problem.hyper_rom_solver_deim }
+
+```python
+problem_classes.masterclass.Problem.hyper_rom_solver_deim(cls, param)
+```
+
+Solve DEIM-based hyper-reduced system for given parameters.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Solve DEIM-based hyper-reduced system for given parameters.
+
+#### Notes {.doc-section .doc-section-notes}
+
+Optional: a problem that does not use DEIM need not define it.
+
+### hyper_rom_solver_ecm { #skrom.problem_classes.masterclass.Problem.hyper_rom_solver_ecm }
+
+```python
+problem_classes.masterclass.Problem.hyper_rom_solver_ecm(cls, param)
+```
+
+Solve ECM-based hyper-reduced system for given parameters.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Solve ECM-based hyper-reduced system for given parameters.
+
+#### Notes {.doc-section .doc-section-notes}
+
+Optional: a problem that does not use ECM need not define it.
+
+### hyper_rom_solver_ecsw { #skrom.problem_classes.masterclass.Problem.hyper_rom_solver_ecsw }
+
+```python
+problem_classes.masterclass.Problem.hyper_rom_solver_ecsw(cls, param)
+```
+
+Solve ECSW-based hyper-reduced system for given parameters.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Solve ECSW-based hyper-reduced system for given parameters.
+
+#### Notes {.doc-section .doc-section-notes}
+
+Optional: a problem that does not use ECSW need not define it.
+
+### hyper_rom_solver_gnat { #skrom.problem_classes.masterclass.Problem.hyper_rom_solver_gnat }
+
+```python
+problem_classes.masterclass.Problem.hyper_rom_solver_gnat(cls, param)
+```
+
+Optionally solve a GNAT minimum-residual hyper-ROM.
+
+GNAT remains optional so existing registered problem classes do not
+become abstract when the algorithm is added to scikit-rom.
+
+### linear_forms { #skrom.problem_classes.masterclass.Problem.linear_forms }
+
+```python
+problem_classes.masterclass.Problem.linear_forms()
+```
+
+Return affine linear form components.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return affine linear form components.
+
+### parameters { #skrom.problem_classes.masterclass.Problem.parameters }
+
+```python
+problem_classes.masterclass.Problem.parameters(n_samples)
+```
+
+Generate sampling of parameter space.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Generate sampling of parameter space.
+
+#### Notes {.doc-section .doc-section-notes}
+
+Called as ``parameters(n)``. Returns
+``(param_list, param_ranges, train_mask, test_mask)``.
+
+### properties { #skrom.problem_classes.masterclass.Problem.properties }
+
+```python
+problem_classes.masterclass.Problem.properties()
+```
+
+Return function to compute parameter-dependent coefficients.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Return function to compute parameter-dependent coefficients.
+
+### rom_solver { #skrom.problem_classes.masterclass.Problem.rom_solver }
+
+```python
+problem_classes.masterclass.Problem.rom_solver(cls, param)
+```
+
+Solve reduced-order model for given parameters.
+
+#### TL;DR {.doc-section .doc-section-tldr}
+
+Solve reduced-order model for given parameters.

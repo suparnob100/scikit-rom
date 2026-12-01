@@ -1,0 +1,80 @@
+{
+ "name": "star_heat",
+ "title": "Heat conduction on a star-shaped domain",
+ "category": "thermal",
+ "mesh": {
+  "source": "file",
+  "class": "MeshQuad",
+  "file": "star_outer10.msh",
+  "refine": 5
+ },
+ "element": {
+  "name": "ElementQuad1"
+ },
+ "parameters": [
+  {
+   "name": "q",
+   "low": 0.2,
+   "high": 6.0
+  }
+ ],
+ "sampling": {
+  "sampler": "generate_sobol",
+  "train_seed": 0,
+  "test_seed": 1,
+  "design": "separate"
+ },
+ "equation": {
+  "type": "linear",
+  "terms": [
+   {
+    "id": "a",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "coef": "1.0",
+    "on": "all",
+    "label": "conduction"
+   },
+   {
+    "id": "l",
+    "form": "linear",
+    "integrand": "np.sin(q * (x[0] + x[1])) * v",
+    "coef": "1.0",
+    "on": "all",
+    "label": "source"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "boundary",
+    "value": "0.0"
+   }
+  ]
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 1e-07
+ },
+ "run": {
+  "n_snapshots": 32
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 32
+  },
+  "basis": {
+   "tolerance": 1e-07,
+   "centering": "mean"
+  }
+ },
+ "_uploads": [
+  "meshes/star_outer10.msh"
+ ],
+ "_expected": {
+  "modes": 9,
+  "rom.relative_L2_error": 2.0497e-09,
+  "rom.L2_error": 9.9512e-09,
+  "source": "notebook"
+ },
+ "_slow": false
+}

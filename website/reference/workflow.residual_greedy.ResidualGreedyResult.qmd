@@ -1,0 +1,19 @@
+# workflow.residual_greedy.ResidualGreedyResult { #skrom.workflow.residual_greedy.ResidualGreedyResult }
+
+```python
+workflow.residual_greedy.ResidualGreedyResult(
+    V,
+    ref,
+    params,
+    solutions,
+    seconds,
+    loaded=list(),
+    history=list(),
+    converged=False,
+    estimator=None,
+    x_norm=None,
+    floor=0.0,
+    stop_reason='limit',
+)
+```
+

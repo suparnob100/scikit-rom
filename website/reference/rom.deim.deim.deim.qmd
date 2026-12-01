@@ -1,0 +1,84 @@
+# rom.deim.deim.deim { #skrom.rom.deim.deim.deim }
+
+```python
+rom.deim.deim.deim(
+    mesh,
+    F_nl,
+    V_sel,
+    tol_f=0.01,
+    extra_modes=0,
+    oversampling=0,
+    free_dofs=None,
+    verbose=False,
+    n_modes=None,
+)
+```
+
+Train a DEIM/gappy-POD operator from nonlinear snapshots.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name         | Type                                      | Description                                                                                                                                                                                                           | Default    |
+|--------------|-------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| mesh         | skfem Basis or mesh-like object           | Prefer a scikit-fem ``Basis``. Its ``element_dofs`` table maps sampled global DOFs to every element required for exact sampled assembly. A mesh is accepted only for scalar vertex-based spaces whose DOFs are nodes. | _required_ |
+| F_nl         | (ndarray, shape(n_snapshots, n_dofs))     | Nonlinear-function or residual snapshots.                                                                                                                                                                             | _required_ |
+| V_sel        | (ndarray, shape(n_dofs, n_reduced_modes)) | Reduced test basis. For compact free-DOF data, pass ``free_dofs``.                                                                                                                                                    | _required_ |
+| tol_f        | float                                     | Relative POD reconstruction-error tolerance.                                                                                                                                                                          | `0.01`     |
+| extra_modes  | int                                       | Additional nonlinear POD modes retained after tolerance selection.                                                                                                                                                    | `0`        |
+| n_modes      | int                                       | Number of nonlinear POD modes to retain, in place of the ``tol_f`` selection (``extra_modes`` is still added). ``None`` uses ``tol_f``.                                                                               | `None`     |
+| oversampling | int                                       | Sampling points in addition to the retained nonlinear POD modes.                                                                                                                                                      | `0`        |
+| free_dofs    | ndarray                                   | Global DOF indices represented by the columns of ``F_nl`` and rows of ``V_sel`` when compact boundary-condition storage is used.                                                                                      | `None`     |
+| verbose      | bool                                      | Print the selected mode and sample counts.                                                                                                                                                                            | `False`    |
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [deim_red](#skrom.rom.deim.deim.deim.deim_red) | Select rows using original or oversampled greedy DEIM. |
+| [select_elems](#skrom.rom.deim.deim.deim.select_elems) | Select sampled DOFs and construct the reduced interpolation operator. |
+| [sopt_red](#skrom.rom.deim.deim.deim.sopt_red) | Select rows by maximizing the S-OPT objective. |
+
+### deim_red { #skrom.rom.deim.deim.deim.deim_red }
+
+```python
+rom.deim.deim.deim.deim_red(
+    f_basis,
+    num_f_basis_vectors_used,
+    *,
+    num_samples=None,
+)
+```
+
+Select rows using original or oversampled greedy DEIM.
+
+When ``num_samples`` equals the number of modes, this is the original
+Chaturantabut-Sorensen recursion. Larger values follow the oversampled
+gappy-POD recursion described by Lauzon et al.
+
+### select_elems { #skrom.rom.deim.deim.deim.select_elems }
+
+```python
+rom.deim.deim.deim.select_elems(sopt=False, *, selection=None)
+```
+
+Select sampled DOFs and construct the reduced interpolation operator.
+
+``selection`` may be ``"deim"`` or ``"sopt"``. The legacy
+``sopt=True`` spelling remains supported.
+
+### sopt_red { #skrom.rom.deim.deim.deim.sopt_red }
+
+```python
+rom.deim.deim.deim.sopt_red(
+    f_basis,
+    num_f_basis_vectors_used,
+    *,
+    num_samples=None,
+)
+```
+
+Select rows by maximizing the S-OPT objective.
+
+The optimized scores below are algebraically equivalent to greedily
+maximizing ``S(Z.T @ Q)``. Returned sampled rows preserve the same order
+as ``Z_indices`` so the pseudoinverse and online samples remain aligned.

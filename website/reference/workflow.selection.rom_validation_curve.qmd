@@ -1,0 +1,20 @@
+# workflow.selection.rom_validation_curve { #skrom.workflow.selection.rom_validation_curve }
+
+```python
+workflow.selection.rom_validation_curve(
+    master,
+    U,
+    train_ref,
+    val_mask,
+    candidates=None,
+    *,
+    quiet=True,
+    **rom_kwargs,
+)
+```
+
+Run the problem's own ROM on the validation set for each basis size.
+
+Uses ``master.rom_simulation(test_mask=val_mask, V_sel=U[:, :n], ...)``
+so the problem's ``rom_solver`` is unchanged; only the evaluation set
+differs. ``train_mean`` is NaN because training samples are not solved.

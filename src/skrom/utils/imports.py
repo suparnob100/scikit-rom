@@ -29,22 +29,19 @@ from itertools import product  # Cartesian product generator
 from skfem import *  # Finite element assembly and solving
 from scipy.linalg import lu_factor, lu_solve, norm  # Dense linear algebra routines
 
-import matplotlib  # Plotting library
 import matplotlib.pyplot as plt  # MATLAB-like plotting interface
-from matplotlib import cm  # Colormap functions
-from matplotlib.ticker import LinearLocator  # Tick locator for axes
 from matplotlib.ticker import MaxNLocator  # Max number of ticks locator
-from mpl_toolkits.mplot3d import Axes3D  # 3D plotting tools
-# import sci_mplstyle_package  # Custom matplotlib styles
 from pyamg import smoothed_aggregation_solver  # Algebraic multigrid solver
 from scipy.sparse import csc_matrix  # Compressed sparse column matrix format
 from scipy.sparse.linalg import splu, spilu, LinearOperator, cg  # Sparse direct and iterative solvers
-import meshio  # Mesh input/output library
 
 from scipy.stats.qmc import Sobol  # Sobol sequence sampler
 from scipy.stats.qmc import LatinHypercube  # Latin Hypercube sampler
 import importlib  # Import utilities
-from pydoe import lhs  # Latin Hypercube design of experiments
+try:
+    from pyDOE import lhs  # Latin Hypercube design of experiments
+except ImportError:  # pragma: no cover - package import casing varies
+    from pydoe import lhs
 from pathlib import Path  # Filesystem path abstraction
 from scipy.linalg import qr  # QR decomposition
 from scipy.sparse import issparse, csr_matrix
@@ -56,10 +53,6 @@ def _petsc_is_available() -> bool:
     -----
     Check whether the optional PETSc solver stack is available.
     
-    Returns
-    -------
-    object
-        Value produced by the helper.
     
     Notes
     -----
@@ -72,16 +65,4 @@ def _petsc_is_available() -> bool:
     except Exception:
         return False
 
-print(f"PETSc available: {_petsc_is_available()}")
-
-# Apply a custom plotting style for publication-quality figures
-#plt.style.use(os.path.join(desired_path, 'utils/plot_files/publication.mplstyle'))
-
-# Import custom animation modules for 1D and 2D data visualization
-#from utils.plot_files.animate_1D import AnimatedPlot  # Handles 1D animated plotting
-#from utils.plot_files.animate_2D import AnimatedContourPlot  # Handles 2D contour animations
-
-# Optional imports (uncomment if needed)
-# from pylab import plot  # Provides MATLAB-like plotting functions
-# import fnnlsEigen as fe # Implements non-negative least squares (NNLS) using Eigen
-# import decompyle3  # Tool for decompiling Python bytecode
+PETSC_AVAILABLE = _petsc_is_available()

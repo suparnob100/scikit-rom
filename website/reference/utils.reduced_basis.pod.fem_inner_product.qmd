@@ -1,0 +1,21 @@
+# utils.reduced_basis.pod.fem_inner_product { #skrom.utils.reduced_basis.pod.fem_inner_product }
+
+```python
+utils.reduced_basis.pod.fem_inner_product(basis, kind='l2', *, free_dofs=None)
+```
+
+Gram matrix of a finite-element space, assembled with scikit-fem.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name      | Type                          | Description                                                                                                                      | Default    |
+|-----------|-------------------------------|----------------------------------------------------------------------------------------------------------------------------------|------------|
+| basis     | skfem.CellBasis               | The ``basis`` stored by ``fom_simulation`` / ``rom_simulation``.                                                                 | _required_ |
+| kind      | (\'l2\', \'h1_semi\', \'h1\') | ``l2``: mass matrix. ``h1_semi``: stiffness (Laplacian) matrix. ``h1``: their sum. Vector elements use the component-wise forms. | `"l2"`     |
+| free_dofs | array_like of int             | Restrict rows and columns to these dofs (for snapshots stored on free dofs only).                                                | `None`     |
+
+## Returns {.doc-section .doc-section-returns}
+
+| Name   | Type                    | Description   |
+|--------|-------------------------|---------------|
+|        | scipy.sparse.csr_matrix |               |

@@ -1,0 +1,284 @@
+---
+title: "Glossary"
+description: "Short definitions of the terms used on this site, each with a page to read next."
+---
+
+This page defines the terms you meet on this site, in plain words. Each entry points to the page
+that uses the term and to an article that explains it. The full reading list is in
+[Further reading](references.qmd).
+
+## Models and stages
+
+This section defines the models and the two stages of every ROM.
+
+### Full-order model (FOM) {#fom}
+
+The full-order model is the original finite-element model with $N$ unknowns, here built with
+scikit-fem. It is accurate and slow. The ROM is trained on its solutions.
+
+### Reduced-order model (ROM) {#rom}
+
+A reduced-order model approximates the FOM solution with a few unknowns, $r \ll N$. It solves an
+$r \times r$ system instead of an $N \times N$ one. Read: [Benner et al. 2015](references.qmd#benner2015).
+
+### Degrees of freedom (dofs) {#dofs}
+
+The degrees of freedom are the unknowns of the discrete model, for example nodal temperatures or
+displacements. $N$ is their number. Free dofs are the ones not fixed by a Dirichlet condition.
+
+### Parameter and parameter space {#parameter}
+
+A parameter $\mu$ is an input you vary, such as a conductivity or a load. The parameter space is
+the box of allowed values. A ROM is built to answer many queries over this box.
+
+### Offline and online stages {#offline-online}
+
+You pay the offline stage once: full solves, the basis, and any precomputation. The online stage is
+each new query, and it should be cheap. A ROM is worth it when you run many online queries.
+See [Home](../index.qmd#offline-once-online-many-times).
+
+### Speed-up {#speed-up}
+
+The speed-up is the full-order solve time divided by the ROM solve time for the same query. It
+excludes the offline cost unless a page says otherwise.
+
+### Weak form {#weak-form}
+
+A weak form is the integral version of a PDE that finite elements solve. In scikit-fem you write a
+bilinear form (it gives a matrix) and a linear form (it gives a vector).
+
+## Bases
+
+This section defines the terms for building a reduced basis.
+
+### Snapshot {#snapshot}
+
+A snapshot is one full-order solution, at one parameter or one time step. scikit-rom stacks
+snapshots as rows of a matrix. See [POD and SVD bases](../concepts/pod.qmd).
+
+### Singular value decomposition (SVD) {#svd}
+
+The SVD writes a matrix as $U \Sigma Z^\top$. The columns of $U$ are orthonormal directions, ranked
+by the singular values $\sigma_i$ in $\Sigma$. A large $\sigma_i$ means its direction explains much of the
+data. Read: [Halko et al. 2011](references.qmd#halko2011) and
+[Martinsson and Tropp 2020](references.qmd#martinsson2020) for fast, randomised versions.
+
+### Proper orthogonal decomposition (POD) {#pod}
+
+POD is the SVD of centred snapshots. Its leading modes form the best basis of a given size for
+those snapshots. Read: [Sirovich 1987](references.qmd#sirovich1987),
+[Holmes et al. 1996](references.qmd#holmes1996) and
+[Bhattacharyya et al. 2025](references.qmd#bhattacharyya2025).
+
+### Mode {#mode}
+
+A mode is one basis vector, a full-field pattern. The ROM writes the solution as a weighted sum of
+modes. The weights are the reduced coordinates $a$.
+
+### Reduced basis {#reduced-basis}
+
+The reduced basis $V$ is the $N \times r$ matrix of kept modes. Every ROM state is
+$u \approx \bar u + V a$.
+
+### Reference state (centring) {#reference-state}
+
+The reference state $\bar u$ is subtracted from the snapshots before POD, and added back after the
+ROM solve. It is usually the training mean, or the initial state for transient runs.
+
+### Truncation tolerance {#truncation-tolerance}
+
+The truncation tolerance decides how many modes to keep. It bounds the fraction of the snapshot
+data that the dropped modes carry. A small tolerance keeps more modes. See
+[Choosing the number of modes](../concepts/pod.qmd#choosing-the-number-of-modes).
+
+### Projection error {#projection-error}
+
+The projection error is the error of the best approximation of a solution in the basis,
+$u - \bar u - V V^\top (u - \bar u)$. No ROM in that basis can do better, so it is a floor for the ROM error.
+
+## Projection
+
+This section defines how the equations are reduced.
+
+### Residual {#residual}
+
+The residual $R(u)$ is how far a candidate solution is from satisfying the discrete equations. For
+$K u = f$ it is $f - K u$. It is zero at the exact solution.
+
+### Galerkin projection {#galerkin}
+
+Galerkin projection makes the residual orthogonal to the basis itself: $V^\top R(\bar u + V a) = 0$.
+This gives $r$ equations for $r$ unknowns. See [Galerkin projection](../concepts/galerkin.qmd).
+
+### Least-squares Petrov–Galerkin (LSPG) {#lspg}
+
+LSPG picks the reduced coordinates that minimise the norm of the full residual, instead of making
+it orthogonal to $V$. GNAT uses this idea. Read: [Carlberg et al. 2011](references.qmd#carlberg2011) and
+[Carlberg et al. 2017](references.qmd#carlberg2017).
+
+### Affine decomposition {#affine}
+
+An operator is affine in $\mu$ when it is a sum of fixed matrices times scalar functions,
+$K(\mu) = \sum_q \theta_q(\mu) K_q$. You project each $K_q$ once, so online cost does not depend
+on the mesh. See [Affine decomposition](../concepts/affine.qmd). Read:
+[Hesthaven et al. 2016](references.qmd#hesthaven2016).
+
+### Newton's method {#newton}
+
+Newton's method solves a nonlinear residual by repeated linear solves with the Jacobian $J$. The
+ROM runs the same loop on the $r$ reduced coordinates.
+
+## Hyper-reduction methods
+
+This section defines the methods that make nonlinear ROMs cheap.
+
+### Hyper-reduction {#hyper-reduction}
+
+Hyper-reduction evaluates the nonlinear terms on a small, trained subset of the mesh. Without it,
+a nonlinear ROM still assembles over all $N$ dofs at every Newton step. See
+[Hyper-reduction](../concepts/hyperreduction.qmd). Read:
+[Bhattacharyya et al. 2025](references.qmd#bhattacharyya2025).
+
+### Quadrature point {#quadrature-point}
+
+A quadrature point is a point inside an element where the integrand is evaluated. A weighted sum
+over these points gives the element integral.
+
+### DEIM {#deim}
+
+DEIM (discrete empirical interpolation method) approximates a nonlinear vector from a few of its
+entries, using a POD basis of that vector. Read: [Chaturantabut and Sorensen 2010](references.qmd#chaturantabut2010)
+and [Drmač and Gugercin 2016](references.qmd#drmac2016).
+
+### S-OPT {#s-opt}
+
+S-OPT is an alternative way to choose DEIM's sampled entries. It picks them so that the sampled
+basis is well conditioned. In scikit-rom it is a DEIM option. Read:
+[Shin and Xiu 2016](references.qmd#shin2016) and [Lauzon et al. 2024](references.qmd#lauzon2024).
+
+### Gappy POD {#gappy-pod}
+
+Gappy POD reconstructs a full vector from a few entries by a least-squares fit in a POD basis. DEIM
+with oversampling and GNAT both use it. Read: [Everson and Sirovich 1995](references.qmd#everson1995)
+and [Peherstorfer et al. 2020](references.qmd#peherstorfer2020).
+
+### GNAT {#gnat}
+
+GNAT (Gauss–Newton with approximated tensors) combines LSPG with gappy POD of the residual. Read:
+[Carlberg et al. 2013](references.qmd#carlberg2013) and [Carlberg et al. 2017](references.qmd#carlberg2017).
+
+### ECSW {#ecsw}
+
+ECSW (energy-conserving sampling and weighting) keeps a few elements and gives each a positive
+weight, so that the weighted sum matches the full reduced residual on training data, within a
+tolerance. Read:
+[Farhat et al. 2014](references.qmd#farhat2014) and [Farhat et al. 2015](references.qmd#farhat2015).
+
+### ECM {#ecm}
+
+ECM (empirical cubature method) does the same per quadrature point instead of per element. The
+empirical quadrature procedure (EQP) of Yano and Patera is a close relative. Read:
+[Hernández et al. 2017](references.qmd#hernandez2017), [Yano and Patera 2019](references.qmd#yano2019a)
+and [Du and Yano 2022](references.qmd#du2022).
+
+### NNLS {#nnls}
+
+NNLS (non-negative least squares) solves a least-squares problem with all unknowns $\ge 0$. ECSW
+uses it to find element weights. Read: [Lawson and Hanson 1995](references.qmd#lawson1995) and
+[Chapman et al. 2017](references.qmd#chapman2017).
+
+## Sampling and greedy training
+
+This section defines how training parameters are chosen.
+
+### Training, validation and test sets {#split}
+
+You fit the basis on the training set. You pick settings, such as the basis size, on the
+validation set. You report accuracy on the test set, which the ROM has never seen.
+
+### Sobol and Latin hypercube sampling {#sampling}
+
+Both are ways to spread sample points evenly over the parameter box. They cover it better than
+random points. Read: [Sobol' 1967](references.qmd#sobol1967) and [McKay et al. 1979](references.qmd#mckay1979).
+
+### Greedy sampling {#greedy}
+
+Greedy sampling adds one training parameter at a time. At each step it estimates the ROM error at
+every candidate, solves the FOM where the estimate is largest, and adds that solution to the basis.
+It stops when the largest estimate is below a tolerance. You get a small basis with few full solves.
+See [Greedy sampling](../concepts/greedy.qmd). Read: [Hesthaven et al. 2016](references.qmd#hesthaven2016)
+and [Binev et al. 2011](references.qmd#binev2011).
+
+### POD-greedy {#pod-greedy}
+
+POD-greedy is greedy sampling for time-dependent problems. Each step adds the leading POD modes of
+the new trajectory's part that the basis does not yet capture. Read:
+[Haasdonk and Ohlberger 2008](references.qmd#haasdonk2008) and [Haasdonk 2013](references.qmd#haasdonk2013).
+
+### Candidate pool {#candidate-pool}
+
+The candidate pool is the finite set of parameters that greedy sampling searches. A pool that is
+too coarse can miss the worst parameter.
+
+### Energy closure {#energy-closure}
+
+Energy closure picks the basis size at which the energy dissipated and the work done, computed with
+the projected field, stop changing. It suits dynamics with localised or impulsive forcing. See
+[Energy closure](../concepts/energy-closure.qmd). Read:
+[Bhattacharyya and Cusumano 2021](references.qmd#bhattacharyya2021).
+
+## Errors and norms
+
+This section defines how error is measured and estimated.
+
+### Error norms {#error-norms}
+
+A norm turns an error field into one number. The choice of norm decides what "small" means.
+
+| Norm | Formula | What it measures | Where you see it |
+|---|---|---|---|
+| Euclidean ($\ell^2$) | $\lVert e\rVert_2 = \sqrt{e^\top e}$ | size of the dof vector | `L2_error` and the percent errors in the `Problem` drivers |
+| Relative | $\lVert e\rVert / \lVert u\rVert$ | error as a fraction of the solution | `relative_L2_error`, reported in percent |
+| Frobenius | $\lVert E\rVert_F = \sqrt{\sum_{ij} E_{ij}^2}$ | Euclidean norm of a whole matrix of errors | `relative_L2_error`, POD truncation |
+| Maximum ($\ell^\infty$) | $\max_i \lvert e_i\rvert$ | worst single dof | `Linf_error` |
+| $L^2$ (function) | $\sqrt{e^\top M e}$, $M$ the mass matrix | mean-square error over the domain | `inner="l2"` in greedy |
+| $H^1$ | $\sqrt{e^\top (M + K) e}$, $K$ the Laplacian stiffness | value and gradient error | `inner="h1"` in greedy |
+| Energy | $\sqrt{e^\top K e}$, $K$ the system stiffness | error in the physics' own energy | `energy_norm_error` when you pass `K` |
+
+- The metrics named `L2` in `rom_error_est` are **Euclidean** norms of dof vectors, not the
+  function $L^2$ norm. To get the function $L^2$ norm, pass the mass matrix as `K` and read
+  `energy_norm_error`.
+- Check the units: the metric functions return fractions, and the drivers and `workflow.selection`
+  report percent.
+
+See [Error metrics and estimators](../concepts/error-estimation.qmd). Read:
+[Brenner and Scott 2008](references.qmd#brenner2008).
+
+### Error indicator and error estimator {#error-indicator}
+
+An error indicator is a cheap number that tracks the ROM error without a full solve, such as the
+residual norm. An error estimator or bound also scales it to an error size. scikit-rom's bounds are
+numerical estimates, not certified guarantees.
+
+### Dual norm of the residual {#dual-norm}
+
+A residual and a solution have different units, for example a force and a displacement. The dual
+norm measures the residual in the units of the solution, so you can compare the two.
+
+You measure a solution $u$ with a matrix $X$: $\lVert u\rVert_X = \sqrt{u^\top X u}$. $X$ is symmetric
+and positive definite ($u^\top X u > 0$ for every nonzero $u$), for example the mass matrix. The
+matching dual norm of a residual $r$ is $\lVert r\rVert_{X^{-1}} = \sqrt{r^\top X^{-1} r}$. The
+vector $X^{-1} r$ solves $X z = r$, which turns a force-like vector into a displacement-like one.
+
+Why it is useful: take $X = A$, the system matrix of a linear problem, when $A$ is symmetric and
+positive definite. The error $e = u - u_r$ satisfies $A e = r$, so
+$\sqrt{r^\top A^{-1} r} = \sqrt{e^\top A e}$, the [energy norm](#error-norms) of the error. You get
+the error size without the full solution. Residual-based greedy uses this. See
+[Greedy sampling](../concepts/greedy.qmd#indicator).
+
+### Stability constant {#stability-constant}
+
+The stability constant $\alpha(\mu)$ is the smallest singular value of the operator. It converts
+a residual into an error bound, $\lVert u - u_r\rVert \le \lVert r\rVert / \alpha$. A small
+$\alpha$ means a small residual can still hide a large error. Read:
+[Quarteroni et al. 2016](references.qmd#quarteroni2016) and [Huynh et al. 2007](references.qmd#huynh2007).

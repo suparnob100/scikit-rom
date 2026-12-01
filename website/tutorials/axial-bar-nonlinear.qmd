@@ -1,0 +1,180 @@
+---
+title: "Nonlinear axial bar"
+description: "1D bar with a power-law stress-strain relation under self-weight, parametrized by stiffness and density; Newton POD-Galerkin ROM and ECSW hyper-reduction."
+categories: ["Solid mechanics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/non_linear/problem_nonlinear_axial_bar/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/non_linear/problem_nonlinear_axial_bar/)
+· notebook `problem_2_h.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [ECSW hyper-reduction](../concepts/hyperreduction.qmd)
+:::
+
+## The problem
+
+This section states the PDE, the boundary conditions and the parameters.
+
+A bar of length $L = 420$ and area $A = 10$ has a power-law material with exponent $n = 0.26$. The weak residual is
+
+$$
+R(u; v) = \int_0^L E(\mu)\, A\, |u'|^{\,n-1} u'\, v' \,dx - \int_0^L f(x)\, v \,dx = 0,
+\qquad f(x) = 1000 + \rho\, A\, (L - x).
+$$
+
+- $u(0) = 0$. The right end is free.
+- $E(\mu) = 77000 + \mu$, with $\mu \in [-1000, 1000]$.
+- $\rho = 0.28907 + \rho_p$, with $\rho_p \in [0, 0.5]$.
+
+## Problem folder
+
+This section lists what each file in the example folder does.
+
+- `domain.py`: a `MeshLine` with $2^{14} = 16384$ P1 elements, `intorder=4`.
+- `params.py`: 32 training and 32 test Sobol samples of $(\mu, \rho_p)$.
+- `properties.py`: `E(mu)` and `rho(rho_param)`.
+- `linear_forms.py`: the residual `R`, which matches the equation above:
+
+```python
+@LinearForm
+def R(v, w):
+    n_exp = 0.26
+    A = 10
+    u_prev = w['u_prev']
+    mu = w['mu']
+    E_val = E(mu)
+    G = E_val * A * np.abs(grad(u_prev)) ** (n_exp - 1) * grad(u_prev)
+    return dot(G, grad(v)) - fx(w) * v
+```
+
+- `bilinear_forms.py`: the Jacobian `J_form`, $\int E A\, n\, |u'|^{n-1}\, \delta u'\, v' \,dx$, with $|u'|$ clipped away from zero.
+- `problem_def.py`: `ProblemNonLinear`. The [FOM](../appendix/glossary.qmd#fom) (full-order model) calls `solve_fom_newton` (damping `alpha=0.5`, CG linear solves). The ROM and hyper-ROM call `solve_rom_newton` with line search, started from the projection of the nearest training [snapshot](../appendix/glossary.qmd#snapshot).
+
+## Full-order snapshots
+
+This section generates the full-order solutions.
+
+Set `generate_data = True` on the first run. `num_snapshots = 32` gives 64 FOM solves: 32 training and 32 test.
+
+```python
+if generate_data:
+    sim = master.fom_simulation(num_snapshots = 32)
+    sim.run_simulation()
+
+rom_dir = notebook.notebook_dir / "ROM_data"
+fos_solutions, sim_data = load_rom_data(self=None, rom_data_dir=rom_dir)
+
+NLS = np.asarray(fos_solutions)
+train_mask, test_mask = sim_data['train_mask'], sim_data['test_mask']
+NLS_train = NLS[train_mask]
+NLS_test = NLS[test_mask]
+
+NLS_train_mean = np.mean(NLS_train, axis=0)
+NLS_train_ms = NLS_train - NLS_train_mean
+```
+
+![All 64 FOM displacement fields.](../assets/images/tutorials/axial-bar-nonlinear/solutions.png){width=60% fig-alt="All 64 FOM displacement fields."}
+
+## Reduced basis
+
+This section builds the [POD](../appendix/glossary.qmd#pod) basis from the mean-subtracted training snapshots.
+
+```python
+n_sel, U = svd_mode_selector(NLS_train_ms, tolerance=1e-5, modes=True, plot=visualize, show=visualize)
+V_sel = U[:, :n_sel]
+```
+
+In our run it selected **4 modes**. See [POD and SVD bases](../concepts/pod.qmd).
+
+## Reduced model
+
+This section runs the Newton–Galerkin ROM: [Newton's method](../appendix/glossary.qmd#newton) on the [Galerkin](../appendix/glossary.qmd#galerkin)-projected equations.
+
+Each Newton step solves $V^\top J(u)\, V\, \delta a = -V^\top R(u)$ with $u = \bar u + V a$, where $\bar u$ is the training mean:
+
+```python
+def reduced_operators(self, u, param):
+    u_full = reconstruct_solution(u, self.U, self.T_k)
+    J_mat, R_vec = self.fom_operators(u_full, param), self.fom_rhs(u_full, param)
+    J_red = self.U.T @ (J_mat @ self.U)
+    R_red = self.U.T @ R_vec
+    return J_red, R_red
+```
+
+```python
+rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=NLS_train_mean)
+rom.run_rom_simulation()
+```
+
+This ROM still assembles over all 16384 elements, so each Newton step still costs a full-mesh assembly. See [Galerkin projection](../concepts/galerkin.qmd).
+
+### ECSW hyper-reduction
+
+This subsection replaces full assembly with a weighted subset of elements ([ECSW](../appendix/glossary.qmd#ecsw), energy-conserving sampling and weighting).
+
+ECSW finds sparse non-negative weights $\xi_e$ so that $\sum_e \xi_e\, V^\top r_e \approx \sum_e V^\top r_e$ on the training states. Here $r_e$ is the residual contribution of element $e$. See [Hyper-reduction](../concepts/hyperreduction.qmd). Read [Farhat et al. 2014](../appendix/references.qmd#farhat2014) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
+
+1. Build the reduced residual form and collect element contributions:
+
+```python
+residual_form = LinearFormROM(R, basis, V_sel, free_dofs=free_dofs)
+
+ecsw_training_matrix = collect_hyperreduction_snapshots(
+    "ecsw", NLS_train_ms, NLS_train_mean, V_sel,
+    reconstruct_solution, residual_form,
+    training_params, prob.assemble_kwargs,
+)
+```
+
+2. Solve the [NNLS](../appendix/glossary.qmd#nnls) (non-negative least squares) problem for the weights:
+
+```python
+ecsw_data = train_hyperreduction(
+    "ecsw", ecsw_training_matrix,
+    svd=True, n_components=None, verbosity=2,
+    const_tol=1e-8, zero_tol=1e-8, plot=False,
+)
+```
+
+3. Run the hyper-ROM. `_solve_hyper_rom` builds the reduced forms with `create_hyperreduced_linear_form` and `create_hyperreduced_bilinear_form`:
+
+```python
+rom.run_hyper_rom_simulation(ecsw_data)
+```
+
+## Results
+
+This section reports one run of `problem_2_h.ipynb` (all cells, `generate_data = True`, 64 FOM solves, 89 s wall time).
+
+| | ROM (4 modes) | ECSW |
+|---|---|---|
+| Relative L2 error (global) | 5.56e-07 | 5.57e-07 |
+| Max relative L2 per test point | 1.19e-06 | 1.19e-06 |
+| Speed-up, median (range) | 11.6x (7.8x–20.5x) | 189x (67x–308x) |
+| Speed-up, mean | 12.3x | 192x |
+
+- ECSW training matrix: 128 × 16384, one row per training state and mode (32 × 4), one column per element. Its compressed row-space rank is 62.
+- NNLS kept **62 of 16384 elements**, with training error 1.42e-07.
+- ECSW keeps the ROM accuracy and raises the speed-up by about an order of magnitude.
+- The speed-ups come from one later run of the notebook on this workstation (saved FOM data, fresh ROM and ECSW runs, all 32 test points). That run gave the same errors. Speed-ups vary from run to run. The figures are from the earlier run.
+
+![ROM speed-up per test point.](../assets/images/tutorials/axial-bar-nonlinear/rom-speedup.png){fig-alt="ROM speed-up per test point."}
+
+![ECSW speed-up per test point.](../assets/images/tutorials/axial-bar-nonlinear/ecsw-speedup.png){fig-alt="ECSW speed-up per test point."}
+
+![ECSW element weights.](../assets/images/tutorials/axial-bar-nonlinear/ecsw-weights.png){width=60% fig-alt="ECSW element weights."}
+
+Timings depend on your machine.
+
+## Try it
+
+This section tells you how to run the example.
+
+1. Go to the example folder:
+
+   ```bash
+   cd examples/computational_mechanics/non_linear/problem_nonlinear_axial_bar
+   jupyter lab problem_2_h.ipynb
+   ```
+
+2. Set `generate_data = True` in the controls cell on the first run. The FOM sweep writes `ROM_data/`.
+3. Run all cells. Later runs can keep `generate_data = False`.
+4. Open `vtk_files/ecsw_sampled_elements.vtk` in ParaView to see the sampled elements.

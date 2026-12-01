@@ -1,0 +1,31 @@
+# rom.problem_mixins.StepResidualHyperROM { #skrom.rom.problem_mixins.StepResidualHyperROM }
+
+```python
+rom.problem_mixins.StepResidualHyperROM()
+```
+
+First-order time stepping: ECSW / ECM on the step residual R(u_n; u_(n-1), mu, t_n), or on its nonlinear
+part with the linear rest projected once (see the module docstring for the hooks).
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [hyper_training_blocks](#skrom.rom.problem_mixins.StepResidualHyperROM.hyper_training_blocks) | Training rows of ECSW (per element) or ECM (per quadrature point), one block per run: the contributions of |
+
+### hyper_training_blocks { #skrom.rom.problem_mixins.StepResidualHyperROM.hyper_training_blocks }
+
+```python
+rom.problem_mixins.StepResidualHyperROM.hyper_training_blocks(
+    method,
+    V,
+    ref,
+    histories,
+    params,
+    stride=1,
+)
+```
+
+Training rows of ECSW (per element) or ECM (per quadrature point), one block per run: the contributions of
+the sampled form, projected on the basis, at the step states of every stride-th step. The states are the
+projections of the full-model states, as the reduced solver sees them.

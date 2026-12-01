@@ -1,0 +1,7 @@
+# workflow.experiments.evaluate_metrics { #skrom.workflow.experiments.evaluate_metrics }
+
+```python
+workflow.experiments.evaluate_metrics(u, u_rom, base=None)
+```
+
+Return ``base`` (for example ``compute_rom_error_metrics_flat``) plus registered metrics.

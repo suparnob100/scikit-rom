@@ -1,0 +1,29 @@
+# utils.reduced_basis.pod.randomized_pod { #skrom.utils.reduced_basis.pod.randomized_pod }
+
+```python
+utils.reduced_basis.pod.randomized_pod(
+    data,
+    rank,
+    tolerance=0.001,
+    *,
+    oversampling=10,
+    power_iterations=2,
+    seed=0,
+)
+```
+
+Randomized SVD of the snapshot matrix (Halko, Martinsson and Tropp).
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name             | Type   | Description                                             | Default    |
+|------------------|--------|---------------------------------------------------------|------------|
+| rank             | int    | Number of modes to compute.                             | _required_ |
+| oversampling     | int    | Extra random directions; 5 to 10 is the usual choice.   | `10`       |
+| power_iterations | int    | Subspace iterations; raise for slowly decaying spectra. | `2`        |
+
+## Notes {.doc-section .doc-section-notes}
+
+``n_modes`` is chosen against the exact total energy ``||X||_F^2``, so
+the reported truncation error is exact even though only ``rank``
+singular values are computed.

@@ -9,12 +9,62 @@ Notes
 It can reduce the constraint matrix, solve for nonnegative weights, and optionally plot training diagnostics.
 """
 
+import matplotlib.pyplot as plt  # Provides a MATLAB-like interface for plotting
 import numpy as np
 from sklearn.utils.extmath import randomized_svd
-import matplotlib.pyplot as plt  # Provides a MATLAB-like interface for plotting
+
 from .custom_nnls import NNLSSolver
 
-def hyperreduce(qoi, n_components=500, verbosity=2, plot=True, const_tol=1e-10, zero_tol=1e-14, svd=False):
+
+def _orthonormal_training_rows(qoi, n_components):
+    """Return a numerically independent orthonormal basis for the row space."""
+    max_components = min(qoi.shape)
+    requested = max_components if n_components is None else int(n_components)
+    if requested < 1:
+        raise ValueError("n_components must be positive or None.")
+    requested = min(requested, max_components)
+
+    if requested == max_components:
+        _, singular_values, right_vectors = np.linalg.svd(
+            qoi,
+            full_matrices=False,
+        )
+    else:
+        _, singular_values, right_vectors = randomized_svd(
+            qoi,
+            n_components=requested,
+            random_state=22,
+            n_oversamples=min(30, max_components - requested),
+            n_iter=2,
+        )
+
+    if singular_values.size == 0 or singular_values[0] == 0:
+        raise ValueError("ECSW training matrix has no nonzero row-space directions.")
+
+    rank_tolerance = (
+        np.finfo(singular_values.dtype).eps
+        * max(qoi.shape)
+        * singular_values[0]
+    )
+    effective_rank = int(np.count_nonzero(singular_values > rank_tolerance))
+    return (
+        right_vectors[:effective_rank],
+        singular_values,
+        effective_rank,
+    )
+
+
+def hyperreduce(
+    qoi,
+    n_components=500,
+    verbosity=2,
+    plot=True,
+    const_tol=1e-10,
+    zero_tol=1e-14,
+    svd=False,
+    nnls_n_outer=1500,
+    nnls_n_inner=400,
+):
     """Perform hyper-reduction via randomized SVD followed by a bounded NNLS solve.
     
     TL;DR
@@ -47,8 +97,10 @@ def hyperreduce(qoi, n_components=500, verbosity=2, plot=True, const_tol=1e-10, 
         Whether to display plots for singular value decay and the NNLS solution vector.
         Default is True.
     const_tol : float, optional
-        Tolerance used to define the half-gap around the average right-hand side
-        vector for bounded constraints. Default is 1e-10.
+        Relative tolerance of the fit: the NNLS stops once every entry of the residual
+        G x - d is within const_tol * max|d|, with d = G 1 the integral over all elements
+        (the ECSW criterion ||G x - d|| <= tau ||d||, in the max norm). Relative, so the
+        number of elements does not depend on how the residual is scaled. Default 1e-10.
     zero_tol : float, optional
         Threshold below which NNLS solution coefficients are considered zero.
         Default is 1e-14.
@@ -72,13 +124,11 @@ def hyperreduce(qoi, n_components=500, verbosity=2, plot=True, const_tol=1e-10, 
     -----
     - The `randomized_svd` step (when enabled) uses oversampling and power iterations
       for stability and accuracy.
-    - Bounds for the NNLS solve are constructed as:
-    
+    - The NNLS stops once
+
       .. math::
-         b_{\\mathrm{lower}} = d_q - \\mathrm{const\\_tol},
-         \\quad
-         b_{\\mathrm{upper}} = d_q + \\mathrm{const\\_tol},
-    
+         \\max_i |(V_q^{\\mathrm{eff}} x - d_q)_i| \\le \\mathrm{const\\_tol}\\, \\max_i |(d_q)_i|,
+
       where
     
       .. math::
@@ -95,25 +145,28 @@ def hyperreduce(qoi, n_components=500, verbosity=2, plot=True, const_tol=1e-10, 
     Examples
     --------
     >>> import numpy as np
-    >>> from hyperreduce_module import hyperreduce
+    >>> from skrom.rom.ecsw.hyperreduce import hyperreduce
     >>> data = np.random.rand(100, 200)
     >>> x, flag = hyperreduce(data, n_components=50, svd=True, plot=False)
     >>> print("Exit flag:", flag)
     >>> print("Active basis vectors:", np.sum(x > 0))
     """
-    # Function implementation follows unchanged
+    qoi = np.asarray(qoi)
+    if qoi.ndim != 2:
+        raise ValueError("qoi must be a two-dimensional training matrix.")
+    if not np.all(np.isfinite(qoi)):
+        raise ValueError("qoi must contain only finite values.")
+
     if svd:
-        print("Performing randomized SVD...")
-        Uh, s, Vh = randomized_svd(
+        print("Compressing the ECSW training row space with SVD...")
+        V_q_eff, s, effective_rank = _orthonormal_training_rows(
             qoi,
-            n_components=n_components,
-            random_state=22,
-            n_oversamples=30,
-            n_iter=2
+            n_components,
         )
         if plot:
+            total_energy = np.sum(s**2)
             plt.semilogy(
-                1 - (np.cumsum(s**2) / np.sum(s**2)) + 1e-15,
+                1 - (np.cumsum(s**2) / total_energy) + 1e-15,
                 'o-', ms=4, markevery=8
             )
             plt.title('Relative Residual Energy')
@@ -121,23 +174,32 @@ def hyperreduce(qoi, n_components=500, verbosity=2, plot=True, const_tol=1e-10, 
             plt.ylabel('Uncaptured variance')
             plt.grid(True)
             plt.show()
-        V_q_eff = Vh
         d_q = V_q_eff @ np.ones(V_q_eff.shape[1])
+        print(
+            "ECSW row-space rank:",
+            effective_rank,
+            "of",
+            min(qoi.shape),
+        )
         print("magnitude of d_q:", np.linalg.norm(d_q))
     else:
         V_q_eff = qoi
         d_q = V_q_eff @ np.ones(V_q_eff.shape[1])
 
     rhs_avg = d_q
-    half_gap = const_tol
-    b_lower = rhs_avg - half_gap
-    b_upper = rhs_avg + half_gap
+    # NNLSSolver applies its (absolute) const_tol to bound violations; equal lower and
+    # upper targets avoid counting the tolerance twice. const_tol here is relative to d.
+    b_lower = rhs_avg
+    b_upper = rhs_avg
+    scale = float(np.max(np.abs(d_q))) if d_q.size else 0.0
+    if scale == 0.0:
+        raise ValueError("ECSW target d = G 1 is zero: the training matrix integrates to nothing.")
 
     nnls_solver = NNLSSolver(
         verbosity=verbosity,
-        n_outer=1500,
-        n_inner=400,
-        const_tol=const_tol,
+        n_outer=nnls_n_outer,
+        n_inner=nnls_n_inner,
+        const_tol=const_tol * scale,
         zero_tol=zero_tol
     )
 

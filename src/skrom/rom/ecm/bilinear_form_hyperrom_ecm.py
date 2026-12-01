@@ -22,6 +22,7 @@ from skfem.assembly.basis import Basis, FacetBasis
 from skfem.assembly.form.form import FormExtraParams
 from skfem.assembly.form.bilinear_form import BilinearForm
 
+from .._assembly import form_parameters, reduced_dof_mapping
 from .helpers import dense_ecm_weights, active_ecm_elements, with_elements
 
 
@@ -32,6 +33,8 @@ class BilinearFormHYPERROM_ecm(BilinearForm):
     -----
     Hyperreduced bilinear form assembled from ECM-selected Gauss points.
     """
+
+    method = "ecm"
 
     def __init__(
         self,
@@ -75,14 +78,7 @@ class BilinearFormHYPERROM_ecm(BilinearForm):
         dtype : object
             Value supplied as `dtype` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         super().__init__(form)
 
@@ -110,6 +106,9 @@ class BilinearFormHYPERROM_ecm(BilinearForm):
             dtype=self.dtype,
         )
         self.nonzero_elements = active_ecm_elements(self.gauss_weight)
+        self.weight = self.gauss_weight
+        self.weights = self.gauss_weight
+        self.active_elements = self.nonzero_elements
 
         self.ubasis_rom = ubasis.with_elements(self.nonzero_elements)
         self.vbasis_rom = self.vbasis.with_elements(self.nonzero_elements)
@@ -134,13 +133,24 @@ class BilinearFormHYPERROM_ecm(BilinearForm):
 
             fm_cluster = self.mask[:, idx]
             fi_cluster = self.free_indices[:, idx]
-            order = np.argsort(fm_cluster, axis=0)[-nf:, :]
+            if nf:
+                order = np.argsort(fm_cluster, axis=0)[-nf:, :]
+                free_dofs_cluster = np.take_along_axis(
+                    fi_cluster,
+                    order,
+                    axis=0,
+                ).T.astype(int)
+            else:
+                order = np.empty((0, idx.size), dtype=int)
+                free_dofs_cluster = np.empty((idx.size, 0), dtype=int)
             self.order_cluster.append(order.T)
-
-            free_dofs_cluster = np.take_along_axis(fi_cluster, order, axis=0).T.astype(int)
             self.R_test_free.append(self.lob[free_dofs_cluster])
             self.R_trial_free.append(self.rob[free_dofs_cluster])
             self.w_cluster.append(self.gauss_weight_rom[idx])
+
+    def assemble(self, **kwargs) -> ndarray:
+        """Assemble the ECM-reduced bilinear form."""
+        return self.assemble_weighted_ecm(**kwargs)
 
     def _get_mapping(self, basis: Basis) -> ndarray:
         """Map global DOFs to indices used by the stored reduced basis.
@@ -149,13 +159,11 @@ class BilinearFormHYPERROM_ecm(BilinearForm):
         -----
         Map global DOFs to indices used by the stored reduced basis.
         """
-        n_full = basis.N
-        if self.free_dofs is None:
-            return np.arange(n_full, dtype=int)
-        mapping = np.arange(n_full, dtype=int)
-        non_free_dofs = np.setdiff1d(mapping, self.free_dofs)
-        mapping[non_free_dofs] = -1
-        return mapping
+        return reduced_dof_mapping(
+            basis.N,
+            self.free_dofs,
+            (self.lob.shape[0], self.rob.shape[0]),
+        )
 
     def assemble_weighted_ecm(self, **kwargs) -> ndarray:
         """Assemble the reduced bilinear form using ECM Gauss-point weights.
@@ -236,14 +244,7 @@ class BilinearFormHYPERROM_ecm(BilinearForm):
         dx : object
             Value supplied as `dx` for this helper.
         
-        Returns
-        -------
-        None
-            This function updates state or performs work in place.
         
-        Notes
-        -----
-        This helper is part of the surrounding workflow and keeps behavior local to the caller.
         """
         for ij in ix:
             i, j = ij
@@ -276,7 +277,7 @@ class BilinearFormHYPERROM_ecm(BilinearForm):
         nq = dx.shape[1]
         wdict = FormExtraParams({
             **ubasis.default_parameters(),
-            **self._normalize_asm_kwargs(kwargs, ubasis),
+            **self._normalize_asm_kwargs(form_parameters(kwargs), ubasis),
         })
         wdict['elem_indices'] = elem_indices
 

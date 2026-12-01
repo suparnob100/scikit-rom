@@ -1,0 +1,159 @@
+---
+title: "1D viscous Burgers (GNAT)"
+description: "Transient viscous Burgers with the viscosity as parameter: POD-Galerkin ROM and GNAT hyper-reduction trained on FOM Newton residuals."
+categories: ["Reaction, diffusion and transport"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/transport/non_linear/problem_1d_burgers_gnat/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/transport/non_linear/problem_1d_burgers_gnat/)
+· notebook `problem_1d_burgers_gnat.ipynb` · **Shows:** [POD](../concepts/pod.qmd), [Galerkin](../concepts/galerkin.qmd), [GNAT hyper-reduction](../concepts/hyperreduction.qmd)
+:::
+
+## The problem
+
+This section gives you the PDE, the discretization and the parameter.
+
+$$
+u_t + u\,u_x - \nu u_{xx} = 0, \quad x \in (0,1), \qquad u(0,t) = u(1,t) = 0, \qquad u(x,0) = \sin(\pi x).
+$$
+
+- Mesh: 4,000 P1 line elements (4,001 [dofs](../appendix/glossary.qmd#dofs)), set in `domain.py`.
+- Time: implicit Euler, $\Delta t = 0.005$, $t \in [0, 0.5]$, so 101 stored states per run.
+- Parameter: viscosity $\nu \in [0.008, 0.022]$.
+
+## Problem folder
+
+This section tells you what each file holds.
+
+- `domain.py`: mesh, P1 basis, boundary and free dofs, time grid.
+- `params.py`: Sobol samples of $\nu$, `seed=0` for training and `seed=1` for testing.
+- `properties.py`: `viscosity` and `initial_condition`.
+- `linear_forms.py`: the fully discrete residual of one implicit-Euler step.
+- `bilinear_forms.py`: its Jacobian, and a mass form.
+- `problem_def.py`: `solve_fom`, `solve_pod_rom`, `solve_gnat` and the problem class.
+
+The residual of one step, with $u^{n}$ the previous state, is
+
+$$
+R(u) = \int (u - u^{n})\,v + \Delta t\,\nu\, u_x v_x + \Delta t\, u\, u_x\, v \; dx ,
+$$
+
+```python
+@LinearForm
+def residual(v, w):
+    state = w["state"]
+    previous = w["previous"]
+    dt = w["dt"]
+    viscosity = w["viscosity"]
+    return (
+        (state - previous) * v
+        + dt * viscosity * dot(grad(state), grad(v))
+        + dt * state * grad(state)[0] * v
+    )
+```
+
+## Full-order snapshots
+
+This section runs the [FOM](../appendix/glossary.qmd#fom) (full-order model) and records the [residuals](../appendix/glossary.qmd#residual) GNAT trains on.
+
+`solve_fom` runs [Newton's method](../appendix/glossary.qmd#newton) at each step. For training runs it stores the free-dof residual at every non-converged Newton iterate, before the update. Set `generate_data = True` on the first run:
+
+```python
+if generate_data:
+    sim = master.fom_simulation(num_snapshots=4*4)
+    sim.run_simulation(force=True)
+
+rom_data = master.rom_simulation()
+```
+
+`num_snapshots=16` gives 16 training and 16 test viscosities. The run stored a solution array of shape `(32, 101, 4001)` and 3,200 residual snapshots of length 3,999, one entry per free dof.
+
+## Reduced basis
+
+This section centers the training states on the initial state and selects [POD](../appendix/glossary.qmd#pod) modes.
+
+```python
+u_ref = np.asarray(training_solutions[0, 0], dtype=float).copy()
+centered_training = training_solutions - u_ref
+X = centered_training.reshape(-1, centered_training.shape[-1])
+
+n_sel, U = svd_mode_selector(X, tolerance=state_tolerance, modes=True)
+V_sel = U[:, :n_sel]
+```
+
+With `state_tolerance = 1.0e-14` the run kept 30 modes.
+
+## Reduced model
+
+This section runs the POD-[Galerkin](../appendix/glossary.qmd#galerkin) ROM, then trains and runs [GNAT](../appendix/glossary.qmd#gnat). GNAT evaluates the residual only at a few sampled rows. Read [Carlberg et al. 2013](../appendix/references.qmd#carlberg2013) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
+
+1. Run the Galerkin ROM on the test viscosities:
+
+   ```python
+   rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=u_ref, test_ref=u_ref)
+   rom_error, rom_time_ratio = rom.run_rom_simulation()
+   ```
+
+2. Build the GNAT training matrix from the stored residuals and train 40 residual modes with 160 sampled rows:
+
+   ```python
+   gnat_training_matrix = collect_hyperreduction_snapshots("gnat", rom_data.gnat_residual_snapshots)
+   gnat_residual_modes = 40
+   gnat_sample_rows = 4*gnat_residual_modes
+   gnat_data = train_hyperreduction(
+       "gnat", gnat_training_matrix,
+       basis=basis, free_dofs=free_dofs,
+       n_modes=gnat_residual_modes, n_samples=gnat_sample_rows,
+       normalize_snapshots=True,
+   )
+   ```
+
+3. Run the hyper-reduced model:
+
+   ```python
+   gnat_error, gnat_time_ratio = rom.run_hyper_rom_simulation(gnat_data)
+   ```
+
+GNAT (Gauss–Newton with approximated tensors) replaces the residual $R$ and the projected Jacobian $JV$ by [gappy-POD](../appendix/glossary.qmd#gappy-pod) reconstructions from the sampled rows $\mathcal S$: $\tilde R = D\,R_{\mathcal S}$ and $\tilde J = D\,(JV)_{\mathcal S}$, where $D$ is the trained gappy-POD operator. It then takes the Gauss–Newton step that solves the least-squares problem
+
+$$
+\Delta q = \arg\min_{\delta} \lVert \tilde J\,\delta + \tilde R \rVert_2 .
+$$
+
+The code solves it with `np.linalg.lstsq`. When $\tilde J$ has full column rank this equals
+$-(\tilde J^\top \tilde J)^{-1}\tilde J^\top \tilde R$. When it does not, `lstsq` returns the
+minimum-norm step.
+
+In `solve_gnat`, the sampled rows come from forms assembled only on the sample-mesh elements:
+
+```python
+sampled_residual = residual_form.sampled_assembly(**fields)
+sampled_jacobian = jacobian_form.sampled_projected_assembly(**fields)
+update = gnat_data.gnat_step(sampled_residual, sampled_jacobian)
+coordinates += update
+```
+
+## Results
+
+This section reports one execution of the notebook with `generate_data = True` (16 training, 16 test viscosities), on the author's workstation.
+
+| Quantity | POD-Galerkin | GNAT |
+|---|---|---|
+| Modes / samples | 30 state modes | 40 residual modes, 160 of 3,999 rows, 278 of 4,000 elements |
+| Mean held-out error | $1.5 \times 10^{-13}$ % | $2.4 \times 10^{-3}$ % |
+| Mean FOM / online wall-time ratio | 0.70× | 6.65× |
+
+- The POD-Galerkin ROM is slower than the FOM here: it still assembles over the full mesh at every Newton step.
+- GNAT assembles on 278 elements and gives the speed-up. Offline training time is not in the ratio.
+- Timings are single-run and hardware-dependent.
+
+![GNAT relative error per time step, for each of the 16 test viscosities (from the notebook's `plot_transient_rom_diagnostics`).](../assets/images/tutorials/burgers-1d-gnat/gnat_error_by_param.png){fig-alt="GNAT relative error per time step, for each of the 16 test viscosities (from the notebook's plot_transient_rom_diagnostics)."}
+
+## Try it
+
+This section tells you how to run the notebook.
+
+1. `cd examples/transport/non_linear/problem_1d_burgers_gnat`
+2. Open `problem_1d_burgers_gnat.ipynb` with `jupyter lab`.
+3. Set `generate_data = True` in the controls cell for the first run. The FOM step took about 1 s per viscosity in this run.
+4. Change `gnat_residual_modes` and `gnat_sample_rows` to trade accuracy for speed.

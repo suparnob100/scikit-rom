@@ -1,0 +1,21 @@
+# rom.rom_error_est_t.generate_rom_error_report { #skrom.rom.rom_error_est_t.generate_rom_error_report }
+
+```python
+rom.rom_error_est_t.generate_rom_error_report(
+    metrics,
+    name='ROM Accuracy Report',
+)
+```
+
+Print a structured summary of ROM error metrics.
+
+## TL;DR {.doc-section .doc-section-tldr}
+
+Print a structured summary of ROM error metrics.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name    | Type   | Description                                                   | Default                 |
+|---------|--------|---------------------------------------------------------------|-------------------------|
+| metrics | dict   | Error metrics dictionary from compute_rom_error_metrics_flat. | _required_              |
+| name    | str    | Title of the report.                                          | `'ROM Accuracy Report'` |

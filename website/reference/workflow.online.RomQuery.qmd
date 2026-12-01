@@ -1,0 +1,89 @@
+# workflow.online.RomQuery { #skrom.workflow.online.RomQuery }
+
+```python
+workflow.online.RomQuery(
+    master,
+    V,
+    train_ref,
+    *,
+    quiet=True,
+    fom_snapshots=2,
+    hyper_data=None,
+    fom_sampling=None,
+)
+```
+
+Run the problem's ``rom_solver`` and ``fom_solver`` at arbitrary points.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name       | Type                      | Description                                                                                                                                                                             | Default    |
+|------------|---------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| master     | module                    | ``skrom.problem_classes.masterclass`` (the serial module: ``masterclass_parallel`` has no ``_online_solution`` and no ``sampling=`` argument), imported from inside the problem folder. | _required_ |
+| V          | (ndarray, shape(ndof, n)) | Reduced basis.                                                                                                                                                                          | _required_ |
+| train_ref  | ndarray                   | Centering reference used to build ``V``.                                                                                                                                                | _required_ |
+| hyper_data | HyperReductionData        | Trained hyper-reduction data for this basis. Selects the problem's matching hyper-reduced solver.                                                                                       | `None`     |
+
+## Notes {.doc-section .doc-section-notes}
+
+The problem solvers use ``cls.cur_itr == 0`` to decide when to assemble
+operators. ``RomQuery`` keeps one counter per solver and resets it when
+the basis changes, the same way ``run_rom_simulation`` enumerates.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [fom_solve](#skrom.workflow.online.RomQuery.fom_solve) | Return ``(field, seconds)`` from the problem's ``fom_solver``. |
+| [rom_batch](#skrom.workflow.online.RomQuery.rom_batch) | Solve many points; returns ``(fields, seconds_each)``. |
+| [rom_solve](#skrom.workflow.online.RomQuery.rom_solve) | Return ``(field, seconds)`` from the selected reduced solver. |
+| [set_basis](#skrom.workflow.online.RomQuery.set_basis) | Swap the basis (and reference); operators are rebuilt on next solve. |
+| [verify](#skrom.workflow.online.RomQuery.verify) | Solve FOM and ROM at ``mu``; return error (percent) and speed-up. |
+
+### fom_solve { #skrom.workflow.online.RomQuery.fom_solve }
+
+```python
+workflow.online.RomQuery.fom_solve(mu)
+```
+
+Return ``(field, seconds)`` from the problem's ``fom_solver``.
+
+### rom_batch { #skrom.workflow.online.RomQuery.rom_batch }
+
+```python
+workflow.online.RomQuery.rom_batch(params, *, full_order=True)
+```
+
+Solve many points; returns ``(fields, seconds_each)``.
+
+### rom_solve { #skrom.workflow.online.RomQuery.rom_solve }
+
+```python
+workflow.online.RomQuery.rom_solve(mu, *, full_order=True)
+```
+
+Return ``(field, seconds)`` from the selected reduced solver.
+
+### set_basis { #skrom.workflow.online.RomQuery.set_basis }
+
+```python
+workflow.online.RomQuery.set_basis(V, train_ref=None)
+```
+
+Swap the basis (and reference); operators are rebuilt on next solve.
+
+### verify { #skrom.workflow.online.RomQuery.verify }
+
+```python
+workflow.online.RomQuery.verify(mu, *, rom_result=None, fom_result=None)
+```
+
+Solve FOM and ROM at ``mu``; return error (percent) and speed-up.
+
+The first call after a basis change assembles operators
+(``cur_itr == 0``). That one-off cost is reported as ``rom_setup_s`` /
+``fom_setup_s`` and the timed solves are the repeat-query cost, which is
+what ``speedup`` compares.
+With a supplied ``rom_result`` (field and seconds), reuse that solve
+and time one full-model solve, including any operator setup.
+Supply ``fom_result`` to reuse an existing full-model field and timing.

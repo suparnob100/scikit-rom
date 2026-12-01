@@ -1,0 +1,16 @@
+# workflow.online.ResidualIndicator { #skrom.workflow.online.ResidualIndicator }
+
+```python
+workflow.online.ResidualIndicator(operator, rhs, free_dofs=None, alpha=None)
+```
+
+Residual of the full-order linear system at a ROM solution.
+
+## Parameters {.doc-section .doc-section-parameters}
+
+| Name      | Type                           | Description                                                                                                                                                                                                                                                                                                                                                                       | Default    |
+|-----------|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| operator  | callable(mu) -> sparse matrix  | Full-order matrix ``K(mu)``.                                                                                                                                                                                                                                                                                                                                                      | _required_ |
+| rhs       | callable(mu) -> ndarray        | Full-order right-hand side ``f(mu)``.                                                                                                                                                                                                                                                                                                                                             | _required_ |
+| free_dofs | array_like of int              | Rows and columns kept after Dirichlet condensation.                                                                                                                                                                                                                                                                                                                               | `None`     |
+| alpha     | float or callable(mu) -> float | Stability constant (smallest singular value of the condensed ``K``). When given, ``bound = \|\|r\|\| / alpha`` estimates an upper bound on ``\|\|u - u_r\|\|`` over the free dofs. It is rigorous only when ``alpha`` is a verified lower bound of the smallest singular value; the value from ``stability_constant`` is a numerical estimate, so treat the bound as an estimate. | `None`     |

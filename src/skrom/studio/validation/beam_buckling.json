@@ -1,0 +1,106 @@
+{
+ "title": "2D beam buckling (St. Venant-Kirchhoff, displacement control)",
+ "category": "solid",
+ "mesh": {
+  "source": "constructor",
+  "class": "MeshQuad",
+  "constructor": "init_tensor",
+  "args": "np.linspace(0.0, 10.0, 41), np.linspace(-0.25, 0.25, 5)",
+  "with_defaults": true
+ },
+ "element": {
+  "name": "ElementQuad1",
+  "vector": true,
+  "intorder": 3
+ },
+ "parameters": [
+  {
+   "name": "nu",
+   "low": 0.15,
+   "high": 0.45
+  }
+ ],
+ "definitions": "from skfem.autodiff.helpers import ddot, eye, grad, mul, trace, transpose\n\n\ndef lame(nu, E=1.0):\n    return E * nu / ((1 + nu) * (1 - 2 * nu)), E / (2 * (1 + nu))\n\n\ndef buckling_energy(u, nu, lf):\n    \"\"\"St. Venant-Kirchhoff stored energy minus the lateral imperfection load.\"\"\"\n    lmbda, mu = lame(nu)\n    H = grad(u)\n    strain = 0.5 * (H + transpose(H) + mul(transpose(H), H))\n    stress = 2.0 * mu * strain + lmbda * eye(trace(strain), 2)\n    return 0.5 * ddot(stress, strain) - 5.0e-6 * lf * u[1]",
+ "equation": {
+  "type": "nonlinear",
+  "energy": "buckling_energy(u, nu, lf)",
+  "dirichlet": [
+   {
+    "on": "lambda x: np.isclose(x[0], 0.0)",
+    "value": "0.0",
+    "components": "all"
+   },
+   {
+    "on": "lambda x: np.isclose(x[0], 10.0)",
+    "value": "-0.12 * lf",
+    "components": "0"
+   },
+   {
+    "on": "lambda x: np.isclose(x[0], 10.0)",
+    "value": "0.0",
+    "components": "1"
+   }
+  ],
+  "initial_guess": "0.0",
+  "continuation": {
+   "steps": 16,
+   "tol": 1e-08,
+   "maxit": 30,
+   "linear_backend": "auto",
+   "linear_method": "preonly",
+   "petsc_pc": "lu"
+  }
+ },
+ "rom": {
+  "reference": "mean",
+  "tolerance": 1e-07,
+  "start": "nearest",
+  "newton": {
+   "tol": 1e-08,
+   "maxit": 40,
+   "line_search": true,
+   "linear_backend": "auto"
+  }
+ },
+ "hyper": {
+  "ecm": {
+   "train": {
+    "n_components": 32,
+    "plot": false,
+    "verbose": false
+   }
+  }
+ },
+ "run": {
+  "n_snapshots": 16
+ },
+ "_stage_opts": {
+  "fom": {
+   "n_snapshots": 16
+  },
+  "basis": {
+   "tolerance": 1e-07
+  },
+  "hyper:ecm": {
+   "method": "ecm",
+   "train": {
+    "n_components": 32,
+    "plot": false,
+    "verbose": false
+   }
+  }
+ },
+ "name": "beam_buckling",
+ "_uploads": [],
+ "_expected": {
+  "modes": 7,
+  "rom.relative_L2_error": 3.823e-09,
+  "hyper:ecm.relative_L2_error": 0.0017415,
+  "rtol": 0.01,
+  "source": "notebook"
+ },
+ "_slow": true,
+ "sampling": {
+  "design": "separate"
+ }
+}

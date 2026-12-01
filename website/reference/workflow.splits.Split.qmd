@@ -1,0 +1,21 @@
+# workflow.splits.Split { #skrom.workflow.splits.Split }
+
+```python
+workflow.splits.Split(train, val, test, method='random')
+```
+
+Three disjoint boolean masks over the same parameter list.
+
+## Methods
+
+| Name | Description |
+| --- | --- |
+| [summary](#skrom.workflow.splits.Split.summary) | One line for reports: what each set was used for. |
+
+### summary { #skrom.workflow.splits.Split.summary }
+
+```python
+workflow.splits.Split.summary()
+```
+
+One line for reports: what each set was used for.

@@ -1,0 +1,215 @@
+---
+title: "Hyper-reduction"
+description: "DEIM / S-OPT, GNAT, ECSW and ECM: evaluating nonlinear terms on a few elements, points or dofs."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.rom.hyperreduction`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/hyperreduction.py)
+(common interface) and the method packages
+[`rom/deim`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/deim/),
+[`rom/gnat`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/gnat/),
+[`rom/ecsw`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/ecsw/),
+[`rom/ecm`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/rom/ecm/);
+boundary terms in [`skrom.workflow.boundary_cubature`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/boundary_cubature.py).
+:::
+
+## Why
+
+This section tells you what hyper-reduction fixes and which method to pick.
+
+A [Galerkin ROM](galerkin.qmd) of a nonlinear problem solves an $r \times r$ system. But each
+Newton step still assembles the residual $R(u)$ and Jacobian $J(u)$ over the whole mesh, then
+projects them. Hyper-reduction assembles over a small, trained subset of the mesh instead. The
+cost of assembling the nonlinear terms then no longer scales with $N$, the number of full-order
+dofs. Other steps can still scale with $N$: lifting the solution back to the full field, and any
+term that is not hyper-reduced.
+
+In plain words: the ROM visits a few elements, points or dofs instead of all of them. Training
+picks them, and weights or interpolation make up for the rest. For a review of these methods, their
+theory and their implementation, read [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025).
+
+| Method | Samples | Approximation | Typical use |
+|---|---|---|---|
+| DEIM / S-OPT | dofs | interpolate the nonlinear term in a POD basis of its snapshots | a nonlinear vector term |
+| GNAT | dofs, optionally oversampled | [gappy-POD](../appendix/glossary.qmd#gappy-pod) least squares, Gauss–Newton step | nonlinear and time-dependent, [LSPG](../appendix/glossary.qmd#lspg)-type |
+| ECSW | elements, weights $\ge 0$ | weighted sum of element contributions | energy-conserving Galerkin ROMs |
+| ECM | quadrature points, weights $\ge 0$ | empirical cubature | like ECSW, single points instead of elements |
+
+## One interface
+
+This section shows you the calls that train and use all four methods.
+
+You train and use all four the same way:
+
+```python
+from skrom.rom import (
+    collect_hyperreduction_snapshots,
+    train_hyperreduction,
+    create_hyperreduced_linear_form,
+    create_hyperreduced_bilinear_form,
+)
+
+data = train_hyperreduction("ecsw", training_matrix, plot=False)   # -> HyperReductionData
+
+residual = create_hyperreduced_linear_form(residual_form, data, basis, V)
+jacobian = create_hyperreduced_bilinear_form(jacobian_form, data, basis, V)
+```
+
+- The method name is case-insensitive and accepts long aliases, for example
+  `"energy_conserving_sampling_and_weighting"`. See `normalize_hyperreduction_method`. S-OPT is a
+  DEIM *option*, not a method name.
+- `collect_hyperreduction_snapshots(method, ...)` builds the training matrix:
+  - ECSW: it projects each training snapshot on $V$, reconstructs it and collects the form's
+    per-element reduced contributions. DEIM goes through the same path, but DEIM needs dof-level
+    snapshots of the nonlinear term, shape `(n_snapshots, n_dofs)`. Build those yourself;
+  - ECM: it collects per-quadrature-point contributions;
+  - GNAT: it stacks residual vectors.
+- `HyperReductionData` holds the result: `method`, `weights`, `sample_indices`,
+  `interpolation_matrix`, `singular_values`, `status` (ECSW only), `metadata`, `free_dofs`, and for
+  GNAT `residual_basis`, `jacobian_basis`, `jacobian_interpolation_matrix` and
+  `local_sample_indices`. The property `active_elements` lists the elements in use. `weights` is an element mask for DEIM/GNAT,
+  element weights for ECSW, and an `(n_elements, n_gauss_points)` array for ECM.
+- `create_hyperreduced_nonlinear_form` is for scikit-fem energy `NonlinearForm`s. It supports ECM only.
+
+## DEIM and S-OPT
+
+This section shows you how to train DEIM (discrete empirical interpolation) and its S-OPT variant.
+DEIM comes from [Chaturantabut and Sorensen 2010](../appendix/references.qmd#chaturantabut2010).
+
+1. Collect snapshots $F \in \mathbb{R}^{n_s \times N}$ of the nonlinear term.
+2. Take a POD (proper orthogonal decomposition) basis $U_f$ with $m$ modes.
+3. Select rows $P$, the sampled dofs.
+
+The term is then approximated from its sampled entries as $f \approx U_f (P^\top U_f)^+ P^\top f$,
+so the reduced term is
+
+$$
+V^\top f \approx \underbrace{V^\top U_f (P^\top U_f)^+}_{D}\; f_{\mathcal{S}} ,
+$$
+
+assembled only on the elements that touch a sampled dof.
+
+```python
+deim_data = train_hyperreduction(
+    "deim", residual_snapshots,
+    basis=basis, reduced_basis=V, free_dofs=free_dofs,
+    selection="sopt",   # or "deim" (default)
+    oversampling=2,     # extra rows: least-squares gappy reconstruction
+    tol_f=1e-7,         # POD tolerance for U_f (same rule as svd_mode_selector)
+)
+```
+
+- `selection="deim"` is the greedy DEIM point selection. It has an oversampled variant when
+  `oversampling > 0`.
+- `selection="sopt"` greedily maximises the S-optimality measure of the sampled basis.
+- `n_modes=` fixes $m$ instead of `tol_f`. `extra_modes=` adds modes.
+- Pass the scikit-fem `basis` so sampled dofs can be mapped to elements. For scalar vertex-based
+  spaces only, you can pass the `mesh` instead.
+
+## GNAT
+
+This section shows you how to train GNAT (Gauss–Newton with approximated tensors) and take a step.
+GNAT comes from [Carlberg et al. 2013](../appendix/references.qmd#carlberg2013).
+
+GNAT works in three steps:
+
+1. It builds a POD basis $\Phi$ of residual snapshots.
+2. It samples rows $\mathcal{S}$: pivoted QR, then greedy leverage for oversampling. Oversampling is
+   off by default (`oversampling=0`, `n_samples = n_modes + oversampling`).
+3. It computes each Gauss–Newton step from the sampled rows only:
+
+$$
+\delta = \arg\min_\delta \big\lVert \Phi_{\mathcal S}^+ J_{\mathcal S} V\, \delta + \Phi_{\mathcal S}^+ r_{\mathcal S} \big\rVert_2 .
+$$
+
+```python
+from skrom.rom import collect_hyperreduction_snapshots, train_hyperreduction
+
+gnat_data = train_hyperreduction(
+    "gnat",
+    collect_hyperreduction_snapshots("gnat", residual_snapshots, free_dofs=free_dofs),
+    basis=basis, free_dofs=free_dofs, n_modes=12, n_samples=24,
+)
+step = gnat_data.gnat_step(sampled_residual, sampled_jacobian_action)
+```
+
+The residual snapshots must come from **non-converged** nonlinear iterations. Converged residuals
+are zero, and training raises an error if the snapshot rank is zero. In this implementation the
+Jacobian action uses the same basis and gappy operator as the residual. Use
+`HyperReductionData.gnat_step`, `GNAT.gauss_newton_step` or `solve_gnat_step` for the step.
+
+Runnable examples: [1D viscous Burgers](../tutorials/burgers-1d-gnat.qmd) and
+[2D advection–reaction–diffusion](../tutorials/ard-2d-gnat.qmd).
+
+## ECSW
+
+This section explains how ECSW (energy-conserving sampling and weighting) picks element weights.
+ECSW comes from [Farhat et al. 2014](../appendix/references.qmd#farhat2014).
+
+Let $G$ be the matrix whose column $e$ holds element $e$'s reduced contributions over all training
+snapshots. ECSW finds sparse non-negative weights $\xi$ with an active-set
+[NNLS](../appendix/glossary.qmd#nnls) (non-negative least squares). The condition below says: the
+weighted sum over a few elements must reproduce the sum over all elements, within a tolerance.
+
+$$
+\max_i \big| (G\xi - G\mathbf{1})_i \big| \le \texttt{const\_tol} \cdot \max_i |(G\mathbf 1)_i|, \qquad \xi \ge 0.
+$$
+
+Online, $\hat K = \sum_{e:\,\xi_e > 0} \xi_e\, V_e^\top K_e V_e$.
+
+- The tolerance is relative, so the same settings work whatever the scale of the residual.
+- `hyperreduce` (called by `train_hyperreduction("ecsw", ...)`) defaults to `plot=True`. Pass
+  `plot=False` in scripts, as in the [interface example](#one-interface). It still prints
+  diagnostics (`verbosity=2` by default).
+- `svd=True` compresses $G$ first. `const_tol` then applies to the compressed system, not to $G$
+  itself, so the training error measured on the original $G$ can be larger than `const_tol`.
+
+## ECM
+
+This section shows you how to train ECM (the empirical cubature method), which applies the ECSW
+idea per [quadrature point](../appendix/glossary.qmd#quadrature-point). ECM comes from
+[Hernández et al. 2017](../appendix/references.qmd#hernandez2017). The empirical quadrature
+procedure of [Yano and Patera 2019](../appendix/references.qmd#yano2019a) solves the same problem
+with a linear program.
+
+1. Take the SVD of the per-point contributions.
+2. Keep modes with $\sigma_k \ge$ `tol` $\cdot\,\sigma_0$. With `tol=None` it uses the numerical
+   rank; `n_components=` overrides both.
+3. Pick points and positive weights so the cubature integrates every retained mode.
+
+The weights multiply scikit-fem's own `dx`.
+
+```python
+ecm_data = train_hyperreduction(
+    "ecm", training_matrix,
+    n_elements=basis.nelems, n_gauss_points=basis.dx.shape[1],
+)
+```
+
+The ECM `tol` sets the number of modes, and so the number of points: point selection normally runs until it
+has as many points as modes (it can stop earlier if candidates run out). It is not a residual stopping tolerance like ECSW's `const_tol`.
+
+## Boundary terms
+
+This section tells you how to hyper-reduce only a boundary law.
+
+`skrom.workflow.boundary_cubature.BoundaryCubature` hyper-reduces only a nonlinear boundary law in
+a theta time-stepping residual. It samples facets (ECSW) or facet quadrature points (ECM) and
+projects all other terms exactly.
+
+## In problem classes
+
+This section points you to the mixins that wire these methods into problems.
+
+The mixins `EnergyECMHyperROM`, `SampledResidualHyperROM`, `StepResidualHyperROM` and
+`SecondOrderHyperROM` in `skrom.rom.problem_mixins` wire these methods into stationary,
+first-order and second-order problems. See [Build your own problem](../custom-problem/index.qmd).
+
+## Further reading
+
+This section points you to sources for hyper-reduction.
+
+- [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025): a review of hyper-reduction methods, their theory and their use. Start here.
+- The original method papers: [DEIM](../appendix/references.qmd#chaturantabut2010), [GNAT](../appendix/references.qmd#carlberg2013), [ECSW](../appendix/references.qmd#farhat2014) and [ECM](../appendix/references.qmd#hernandez2017).
+- More papers for each method, including Yano's empirical quadrature (EQP) work:
+  [Further reading](../appendix/references.qmd#hyper-reduction-methods).

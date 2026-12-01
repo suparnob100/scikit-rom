@@ -1,0 +1,15 @@
+# rom.gnat.gnat.solve_gnat_step { #skrom.rom.gnat.gnat.solve_gnat_step }
+
+```python
+rom.gnat.gnat.solve_gnat_step(
+    sampled_residual,
+    sampled_jacobian_action,
+    residual_gappy_operator,
+    *,
+    rcond=None,
+)
+```
+
+Solve the sampled least-squares problem for one GNAT update.
+
+The returned vector minimizes the projected sampled residual.
