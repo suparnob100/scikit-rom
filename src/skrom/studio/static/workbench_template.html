@@ -4,21 +4,21 @@
 <div style="display: flex; align-items: center; gap: 8px; white-space: nowrap"><img src="/static/logo.png" alt="scikit-rom" style="height: 64px; width: auto; display: block"><small style="color: #5f6872; font-size: 18px">studio</small></div>
 <div style="display: flex; align-items: center; gap: 6px">
 <label for="hp" style="font-size: 13px; color: #5f6872">Study</label>
-<select id="hp" value="{{physId}}" onChange="{{setPhys}}" style="width: 300px">
+<select id="hp" data-help="The study to work on: a scikit-rom problem folder in this workspace." value="{{physId}}" onChange="{{setPhys}}" style="width: 300px">
 <sc-for list="{{physOpts}}" as="o" hint-placeholder-count="4"><option value="{{o.id}}">{{o.label}}</option></sc-for>
 </select>
-<button onClick="{{openFolder}}" title="{{folderTip}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px; display: flex; align-items: center; gap: 5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1f5f8b" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>Folder</button>
-<div role="group" aria-label="Text size" title="{{textSizeTip}}" style="display: flex; align-items: center; border: 1px solid #b9c1ca; border-radius: 6px; overflow: hidden; background: #fff"><button onClick="{{textSmaller}}" aria-label="Smaller text" style="border: 0; background: #fff; padding: 5px 9px; font-size: 12px; cursor: pointer">A−</button><span style="font-size: 12px; color: #5f6872; padding: 0 4px; min-width: 34px; text-align: center">{{textSizeLabel}}</span><button onClick="{{textBigger}}" aria-label="Larger text" style="border: 0; background: #fff; padding: 5px 9px; font-size: 15px; cursor: pointer">A+</button></div>
+<button onClick="{{openFolder}}" data-help="Open the problem folder of this study in the file explorer." title="{{folderTip}}" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px; display: flex; align-items: center; gap: 5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1f5f8b" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>Folder</button>
+<div role="group" aria-label="Text size" title="{{textSizeTip}}" style="display: flex; align-items: center; border: 1px solid #b9c1ca; border-radius: 6px; overflow: hidden; background: #fff"><button onClick="{{textSmaller}}" data-help="Smaller text. Kept in this browser." aria-label="Smaller text" style="border: 0; background: #fff; padding: 5px 9px; font-size: 12px; cursor: pointer">A−</button><span style="font-size: 12px; color: #5f6872; padding: 0 4px; min-width: 34px; text-align: center">{{textSizeLabel}}</span><button onClick="{{textBigger}}" data-help="Larger text. Kept in this browser." aria-label="Larger text" style="border: 0; background: #fff; padding: 5px 9px; font-size: 15px; cursor: pointer">A+</button></div>
 </div>
 <div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end">
-<button onClick="{{undo}}" title="Undo the last study edit" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Undo</button>
-<button onClick="{{redo}}" title="Redo" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Redo</button>
-<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{newStudy}}">New</button>
-<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{openStudy}}">Open...</button>
-<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{showPython}}">Python</button>
-<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{exportNotebook}}">Notebook</button>
+<button onClick="{{undo}}" data-help="Undo the last edit to the study settings." title="Undo the last study edit" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Undo</button>
+<button onClick="{{redo}}" data-help="Redo the edit you undid." title="Redo" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Redo</button>
+<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{newStudy}}" data-help="Create a new study from a template or a validation case.">New</button>
+<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{openStudy}}" data-help="Open a study, or register an existing studio problem folder.">Open...</button>
+<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{showPython}}" data-help="Show the Python script scikit-rom runs for this study.">Python</button>
+<button style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px" onClick="{{exportNotebook}}" data-help="Write a Jupyter notebook that repeats this study with scikit-rom.">Notebook</button>
 <button onClick="{{saveAs}}" title="Save a copy of this study under a new name and location; the original stays as it is" style="border: 1px solid #b9c1ca; background: #fff; padding: 5px 10px; border-radius: 6px">Save as…</button>
-<button style="border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; font-weight: 600; padding: 5px 12px; border-radius: 6px" onClick="{{saveModel}}">Save study</button>
+<button style="border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; font-weight: 600; padding: 5px 12px; border-radius: 6px" onClick="{{saveModel}}" data-help="Save the study settings.">Save study</button>
 </div>
 <nav aria-label="Stages" style="flex: 1 0 100%; display: flex; gap: 2px; overflow-x: auto; padding-bottom: 6px; align-items: center">
 <sc-for list="{{steps}}" as="s" hint-placeholder-count="7">
@@ -26,21 +26,22 @@
 <sc-if value="{{s.sep}}" hint-placeholder-val="{{false}}"><span style="width: 1px; height: 22px; background: #d9dee4; margin: 0 8px; flex: none"></span></sc-if>
 <span style="{{s.phaseStyle}}">{{s.phase}}</span>
 </sc-if>
-<button onClick="{{s.go}}" style="{{s.style}}"><span style="{{s.nStyle}}">{{s.n}}</span>{{s.name}}</button>
+<button onClick="{{s.go}}" style="{{s.style}}" data-help="{{s.help}}"><span style="{{s.nStyle}}">{{s.n}}</span>{{s.name}}</button>
 </sc-for>
 </nav>
 </header>
 
 <div style="background: #fbfcfd; border-bottom: 1px solid #d9dee4">
 <div role="tablist" aria-label="Phases" style="display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid #e3e7eb">
-<sc-for list="{{phaseTabs}}" as="p" hint-placeholder-count="4"><button role="tab" onClick="{{p.go}}" style="{{p.style}}">{{p.name}}</button></sc-for>
+<sc-for list="{{phaseTabs}}" as="p" hint-placeholder-count="4"><button role="tab" onClick="{{p.go}}" style="{{p.style}}" data-help="{{p.help}}">{{p.name}}</button></sc-for>
+<button type="button" onClick="{{openHelp}}" data-help="Search every stage and command, and read short help. Shortcut: F1, or Ctrl+K outside a text field." style="margin-left: auto; border: 0; background: none; padding: 7px 14px; cursor: pointer; font-size: 13px; color: #1f5f8b; display: flex; align-items: center; gap: 6px; border-bottom: 2px solid transparent"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1f5f8b" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>Search &amp; Help</button>
 </div>
 <div role="toolbar" aria-label="Ribbon" style="padding: 6px 16px; display: flex; flex-wrap: wrap">
 <sc-for list="{{ribbon}}" as="g" hint-placeholder-count="3">
 <div style="display: flex; flex-direction: column; align-items: center; padding: 0 12px; border-right: 1px solid #e3e7eb">
 <div style="display: flex; gap: 2px">
 <sc-for list="{{g.items}}" as="b" hint-placeholder-count="3">
-<button onClick="{{b.go}}" style="{{b.style}}" disabled="{{b.disabled}}" title="{{b.title}}">
+<button onClick="{{b.go}}" style="{{b.style}}" disabled="{{b.disabled}}" title="{{b.title}}" data-help="{{b.help}}" data-hid="{{b.hid}}">
 <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="{{b.ic}}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{b.icon}}"></path></svg>
 <span>{{b.name}}</span>
 </button>
@@ -60,7 +61,7 @@
 </div>
 <sc-for list="{{tree}}" as="t" hint-placeholder-count="22">
 <sc-if value="{{t.head}}" hint-placeholder-val="{{false}}"><div style="font-size: 11.5px; font-weight: 600; color: #5f6872; padding: 8px 6px 2px">{{t.head}}</div></sc-if>
-<button onClick="{{t.go}}" style="{{t.style}}">
+<button onClick="{{t.go}}" style="{{t.style}}" data-help="{{t.help}}">
 <span style="{{t.pad}}"></span>
 <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="{{t.ic}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{t.icon}}"></path></svg>
 <span style="flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.name}}</span>
@@ -356,7 +357,7 @@
 <div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 10px 0 4px"><span>Error axis</span><div style="display: flex; gap: 4px"><sc-for list="{{errScale}}" as="o" hint-placeholder-count="2"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div></div>
 <div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 4px 0"><span>Distribution plot</span><div style="display: flex; gap: 4px"><sc-for list="{{distOpts}}" as="o" hint-placeholder-count="2"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div></div>
 <h3 style="font-size: 14px; margin: 14px 0 6px">Show in graphics</h3>
-<div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px"><sc-for list="{{rviews}}" as="o" hint-placeholder-count="3"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px"><sc-for list="{{rviews}}" as="o" hint-placeholder-count="3"><button onClick="{{o.go}}" style="{{o.style}}" data-help="{{o.help}}">{{o.name}}</button></sc-for></div>
 <label for="trn" style="display: flex; justify-content: space-between; margin: 6px 0 4px"><span>Test run</span><span style="font-family: Consolas, monospace">{{trunTxt}}</span></label>
 <input id="trn" type="range" min="1" max="{{trunMax}}" step="1" value="{{trun}}" onChange="{{setTrun}}">
 </sc-if>
@@ -587,7 +588,7 @@
 
 <section aria-label="Messages and code" style="background: #fff; border: 1px solid #d9dee4; border-radius: 8px; padding: 0 12px 10px">
 <div style="display: flex; gap: 2px; border-bottom: 1px solid #d9dee4; margin-bottom: 8px">
-<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button onClick="{{t.go}}" style="{{t.style}}">{{t.name}}</button></sc-for>
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button onClick="{{t.go}}" style="{{t.style}}" data-help="{{t.help}}">{{t.name}}</button></sc-for>
 </div>
 <sc-if value="{{hasEditedNote}}" hint-placeholder-val="{{false}}"><p style="margin: 0 0 8px; padding: 6px 8px; background: #fff4e5; color: #7a4100; border: 1px solid #f0c48a; border-radius: 6px; font-size: 12.5px">{{editedNote}}</p></sc-if>
 <sc-if value="{{hasFileBtns}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px"><sc-for list="{{fileBtns}}" as="b" hint-placeholder-count="1"><button onClick="{{b.go}}" style="border: 1px solid #c4cbd3; background: #fff; padding: 3px 10px; border-radius: 5px; font-size: 12px; cursor: pointer">{{b.name}}</button></sc-for></div></sc-if>

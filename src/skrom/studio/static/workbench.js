@@ -80,16 +80,22 @@ class Component extends DCLogic {
 
     const PH = { pre: 'Preprocessing', solve: 'Solve', post: 'Postprocessing', dev: 'Developer' };
     const stepDefs = [['1', 'Geometry and physics', 'pre'], ['2', 'Snapshots', 'solve'], ['3', 'Basis', 'solve'], ['4', 'Hyper-reduction (optional)', 'solve'], ['5', 'Online query', 'solve'], ['6', 'Results', 'post'], ['fx', 'Python functions', 'dev']];
+    const STEP_HELP = ['Define the problem: mesh, parameters, properties and weak forms (the problem folder).',
+      'Solve the full model at sampled parameters (fixed sample or greedy). These snapshots train the ROM.',
+      'Compress the snapshots into a few POD modes.', 'Optional: assemble the reduced system on a few elements or points (ECSW, ECM, DEIM, GNAT).',
+      'Solve the ROM at new parameter values.', 'Evaluate the ROM against the full model on held-out test runs.',
+      'The Python functions of the problem files and the hook points scikit-rom calls.'];
+    const PHASE_HELP = { pre: 'Stage 1: the problem definition.', solve: 'Stages 2–5: snapshots, basis, hyper-reduction and online query.', post: 'Stage 6: ROM accuracy and speed-up.', dev: 'Python functions and hooks.' };
     const curPhase = stepDefs[st.stage][2];
     const steps = stepDefs.map((d, i) => {
       const skip = i === 3 && noHR, on = i === st.stage, done = !skip && !!([STG.mesh, STG.fom, STG.basis, samplingFor(st.method), STG.query, noHR ? STG.rom : methodResults[st.method]][i]), first = i === 0 || stepDefs[i - 1][2] !== d[2], py = d[2] === 'dev';
-      return { n: skip ? '-' : d[0], name: d[1], go: () => set({ stage: i }), showPhase: first, sep: first && i > 0, phase: PH[d[2]],
+      return { n: skip ? '-' : d[0], name: d[1], help: STEP_HELP[i], go: () => set({ stage: i }), showPhase: first, sep: first && i > 0, phase: PH[d[2]],
         phaseStyle: 'font-size: 11.5px; font-weight: 600; color: ' + (d[2] === curPhase ? A : '#8b949e') + '; margin-right: 4px; white-space: nowrap',
         style: 'border: 1px solid ' + (on ? '#d9dee4' : 'transparent') + '; background: ' + (on ? '#eef1f4' : 'none') + '; padding: 5px 9px; border-radius: 6px; display: flex; align-items: center; gap: 6px; color: ' + (on ? '#1f2328' : '#5f6872') + '; white-space: nowrap; flex: none',
         nStyle: 'min-width: 20px; height: 20px; padding: 0 3px; box-sizing: border-box; border-radius: ' + (py ? '5px' : '50%') + '; display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; background: ' + (py ? PY : done ? '#1a7f37' : '#eef1f4') + '; color: ' + (py || done ? '#fff' : '#5f6872') };
     });
     const firstOf = { pre: 0, solve: 1, post: 5, dev: 6 };
-    const phaseTabs = ['pre', 'solve', 'post', 'dev'].map((p) => ({ name: PH[p], go: () => set({ stage: firstOf[p] }),
+    const phaseTabs = ['pre', 'solve', 'post', 'dev'].map((p) => ({ name: PH[p], help: PHASE_HELP[p], go: () => set({ stage: firstOf[p] }),
       style: 'border: 0; background: none; padding: 7px 14px; cursor: pointer; font-size: 13px; border-bottom: 2px solid ' + (p === curPhase ? A : 'transparent') + '; color: ' + (p === curPhase ? '#1f2328' : '#5f6872') + '; font-weight: ' + (p === curPhase ? '600' : '400') }));
 
     const M = [
@@ -291,13 +297,51 @@ class Component extends DCLogic {
       ],
       hooks: [{ name: 'Hooks', items: [rb('Edit hooks', 'py', false, () => editHooks()), rb('Check hooks', 'run', false, () => checkHooks())] }]
     };
+    // Hover help and Search & Help (studio_help.js): what each ribbon command does, per stage, so a label
+    // used on two stages (All runs, Notebook, Solve) gets the right text. The live title, when set, is shown first.
+    const RHELP = {
+      problem: { Open: 'Open another study, or register an existing studio problem folder.', 'New study': 'Create a new study from a template or a validation case.',
+        'domain.py': 'Mesh and boundaries: load_domain() builds the scikit-fem mesh and basis.', 'params.py': 'The parameters μ: names, ranges and the sampler.',
+        'properties.py': 'Material properties and coefficients, possibly depending on μ.', 'Weak forms': 'Bilinear and linear forms (skfem BilinearForm / LinearForm) and boundary integrals.',
+        problem_def: 'problem_def.py: the problem class scikit-rom builds, its full-order solver and its hooks.', 'hyper solvers': 'hyper_rom_solver_ecsw / _ecm / _deim / _gnat of this problem.',
+        Check: 'Quick end-to-end check: import the problem, build the domain, assemble every form at the parameter midpoint and, for a linear study, solve once.',
+        load_domain: 'Build the mesh with load_domain() and show it with its boundaries.', 'Mesh view': 'Switch between the mesh and the solution field.' },
+      snap: { 'Run full model': 'Solve the full model at every planned run not stored yet. Stored runs are loaded, not solved again.',
+        'Recompute all': 'Solve the full model again at every run and replace the stored snapshots.',
+        'Run greedy': 'skrom.workflow.residual_greedy: solve the full model where the residual error estimate is worst, until the target is met.',
+        'All runs': 'Write every stored full-model run as ParaView files (results/).', 'Apply split': 'Assign the stored runs to training, validation and test with the chosen strategy.' },
+      basis: { 'Compute SVD': 'POD: the SVD of the training snapshots gives the reduced basis.',
+        'Learning curve': 'skrom.workflow.learning_curve: validation projection error as the training set grows. Needs validation runs.',
+        Modes: 'Show the POD modes on the mesh.', Mesh: 'Show the mesh.' },
+      hyper: { None: 'No hyper-reduction: assemble on the full mesh and project (Galerkin ROM).', ECSW: 'Energy-conserving sampling and weighting: a few elements with positive weights.',
+        ECM: 'Empirical cubature: a few quadrature points with positive weights.', DEIM: 'DEIM / S-OPT: interpolate the nonlinear term at selected DOFs.',
+        GNAT: 'Gappy-POD least-squares fit of the sampled residual and Jacobian.', 'Train again': 'Fit the method again, ignoring a stored fit on the same basis, runs and options.' },
+      online: { Solve: 'Solve the reduced model at every row of the query table and save each result.',
+        Sweep: 'Sweep the first parameter across its range through the selected row: ROM solutions, timings and the chosen error indicators.',
+        'Verify sweep': 'Sweep, and also solve the full model at each point for the true error.',
+        ParaView: 'Write the selected query result as ParaView files (results/).', NPZ: 'Write the selected query result as a NumPy .npz file (results/).' },
+      results: { 'Benchmark sampling': 'Time full and sampled quadrature three times per held-out point.',
+        Report: 'Accuracy report of the ROM on the test runs.', Parity: 'ROM against full model on the test runs; exact values lie on the diagonal.',
+        'Error dist.': 'Distribution of the relative ROM error over the test runs.', 'Speed-up': 'Full-model time over ROM time, per test run.',
+        'Per param': 'Relative ROM error against each parameter.', 'Over time': 'ROM error over the time steps.',
+        Compare: 'Methods evaluated on the current basis and test set, side by side.', Experiments: 'Every ROM evaluation of this study.',
+        'HTML report': 'skrom.workflow.export_report: a standalone HTML report with the plots.', VTU: 'Write the full, reduced and error fields of the test runs for ParaView.',
+        'All runs': 'Write every stored full-model run as ParaView files (results/).', HDF5: 'Write the snapshots (and current ROM solutions) to results/*.h5.',
+        Notebook: 'Write a Jupyter notebook that repeats this study with scikit-rom.' },
+      hooks: { 'Edit hooks': 'Open problem_def.py to add or edit the after_* hook functions.', 'Check hooks': 'Build the problem and list which hooks are registered.' }
+    };
+    const COMMON_HELP = { Hooks: 'The hook points scikit-rom calls during a run (skrom.workflow.hooks).', 'Edit hooks': RHELP.hooks['Edit hooks'] };
+    const helpOf = (sid, name) => RHELP[sid][name] || COMMON_HELP[name] || (/^Evaluate (\w+) ROM$/.test(name) ? 'Run the ' + name.split(' ')[1] + ' ROM on the held-out test runs and compare it with the full model.' : '');
+    // copies: pyGroup and its buttons are shared by several stages, and each copy needs its own stage id
+    Object.keys(R).forEach((sid) => { R[sid] = R[sid].map((g) => ({ ...g, items: g.items.map((b) => ({ ...b, help: helpOf(sid, b.name), hid: sid + ':' + g.name + ':' + b.name })) })); });
+    window.STUDIO_HELP_INDEX = { commands: Object.keys(R).flatMap((sid) => R[sid].flatMap((g) => g.items.map((b) => ({ name: b.name, group: g.name, help: b.help || b.title || '', stage: IDS.indexOf(sid), hid: b.hid })))) };
 
     const FOM_ = STG.fom;
     const pfLabel = (PFILES.find((x) => x[0] === st.pfile) || PFILES[0])[1];
     const nodeSel = [pfLabel, 'Snapshots', 'Reduced basis', 'Hyper-reduction (optional)', 'Parameter query', '-', 'Python functions'];
     const node = (name, icon, lvl, stage, state, head, fn, rt) => {
       const on = stage === st.stage && !fn && (rt ? st.rtab === rt : name === nodeSel[st.stage]), py = state === 'py';
-      return { name, head: head || '', icon: ICON[icon], ic: on ? '#fff' : py ? PY : A, go: () => set(fn ? { stage: 6, fn } : rt ? { stage, rtab: rt } : { stage }),
+      return { name, help: 'In ' + stepDefs[stage][1] + '. Click to show it in Settings.', head: head || '', icon: ICON[icon], ic: on ? '#fff' : py ? PY : A, go: () => set(fn ? { stage: 6, fn } : rt ? { stage, rtab: rt } : { stage }),
         pad: 'width: ' + lvl * 14 + 'px; flex: none',
         style: 'width: 100%; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 0; border-radius: 4px; font-size: 13px; cursor: pointer; background: ' + (on ? A : 'transparent') + '; color: ' + (on ? '#fff' : py ? PY : '#1f2328'),
         dot: 'width: 8px; height: 8px; flex: none; border-radius: ' + (py ? '2px' : '50%') + '; background: ' + (state === 'ok' ? '#1a7f37' : state === 'stale' ? '#e8b339' : py ? PY : 'transparent') };
@@ -1515,7 +1559,8 @@ class Component extends DCLogic {
 
     const gb = (name, v) => ({ name, go: () => set({ view: v }), style: 'font-size: 11.5px; font-weight: 600; padding: 5px 8px; border-radius: 4px; cursor: pointer; border: 1px solid ' + (st.view === v ? A : '#d9dee4') + '; background: ' + (st.view === v ? '#e3eef7' : '#fff') + '; color: ' + (st.view === v ? A : '#1f2328') });
     const gfxBtns0 = [];
-    const tb = (name, v) => ({ name, go: () => set({ tab: v }), style: 'border: 0; background: none; padding: 8px 12px; cursor: pointer; border-bottom: 2px solid ' + (st.tab === v ? A : 'transparent') + '; color: ' + (st.tab === v ? '#1f2328' : '#5f6872') + '; font-weight: ' + (st.tab === v ? '600' : '400') });
+    const TAB_HELP = { msg: 'What scikit-rom printed while running stages in this session, with errors.', prog: 'Progress of the running job.', code: 'The Python code scikit-rom runs for this stage.', schema: 'The problem definition as scikit-rom reads it.', map: 'Which scikit-rom and scikit-fem call each control maps to.' };
+    const tb = (name, v) => ({ name, help: TAB_HELP[v] || '', go: () => set({ tab: v }), style: 'border: 0; background: none; padding: 8px 12px; cursor: pointer; border-bottom: 2px solid ' + (st.tab === v ? A : 'transparent') + '; color: ' + (st.tab === v ? '#1f2328' : '#5f6872') + '; font-weight: ' + (st.tab === v ? '600' : '400') });
     const tabs = [tb('Messages', 'msg'), tb('Progress', 'prog'), tb('Python', 'code'), tb('Physics definition', 'schema'), tb('API map', 'map')];
     const pyc = 'color: ' + PY;
     const log = window.STUDIO && window.STUDIO.log.length ? window.STUDIO.log.slice(-400) : [{ t: '', m: 'No stage run in this session yet. Use the ribbon (load_domain, ' + (greedy ? 'Run greedy' : 'Run full model') + ', Compute SVD, Evaluate Galerkin ROM) and the Train button in Hyper-reduction to run scikit-rom on ' + (PB.study || PB.name) + '.', c: 'color: #5f6872' }];
@@ -1812,11 +1857,11 @@ class Component extends DCLogic {
         go: () => set({ method: m.id, savedGfx: '', savedPlot: '' })
       })),
       rviews: resultViews.map((view) => ({
-        name: view.label, style: seg(resultView.id === view.id), go: () => set({ rview: view.id, savedGfx: '' })
+        name: view.label, help: 'Show ' + view.title + ' on the mesh for the selected test run.', style: seg(resultView.id === view.id), go: () => set({ rview: view.id, savedGfx: '' })
       })),
       physOpts, physId: physKey, setPhys, fields: ph.fields, studies: ph.studies, bcs, params: pr.map((p) => ({ l: p.l, min: p.min, max: p.max, unit: p.unit })), plots: ph.plots, derived, isVector: ph.vector, perRun: ph.perRun,
       energyIP: ph.vector ? 'Energy (stiffness K)' : 'Energy (K)', unit, schemaCode: '# ' + PB.rel + '/problem_def.py   (read by get_problem / register_problem)\n' + ph.schema,
-      steps, phaseTabs, ribbon: R[id], tree, samplers, methodBtns, rows, fnRows, slots, hasSlots: slots.length > 0, phaseName: PH[curPhase],
+      steps, phaseTabs, openHelp: () => window.STUDIO_HELP && window.STUDIO_HELP.open(), ribbon: R[id], tree, samplers, methodBtns, rows, fnRows, slots, hasSlots: slots.length > 0, phaseName: PH[curPhase],
       probDoc: PB.problem_class + ' · ' + PB.mesh_class + ', ' + PB.element + ', ' + PB.n_dofs + ' dofs', pTabs, pRows, pfLabel,
       gfxKey: GK ? JSON.stringify(GK) : '', gfxRealStyle: GK ? 'position: relative; height: 480px; background: #fbfcfd; border: 1px solid #e3e7eb; border-radius: 6px; overflow: hidden' : 'display: none',
       svgDisplay: 'display: none;',
