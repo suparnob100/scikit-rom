@@ -1182,7 +1182,7 @@ def stage_greedy(opts):
     _write("fom", {"n_samples": len(sols), "params": np.asarray(sim.param_list, float), "param_range": np.asarray(sim.param_range, float),
                    "train_mask": sim.train_mask, "test_mask": sim.test_mask, "fos_time": np.asarray(sim.fos_time, float),
                    "snapshot_shape": list(sol.shape), "greedy": True})
-    norm = getattr(prob, "greedy_norm", "action")          # "stiffness": residual_greedy measures in sym(K), not `inner`
+    norm = res.norm                                       # "stiffness": residual_greedy measured in sym(K), not `inner`
     _write("greedy", {"indicator": "residual", "inner": "stiffness" if norm == "stiffness" else opts.get("inner", "h1"),
                       "fresh_pool": fresh, "n_candidates": n_pool,
                       "sampler": sampler, "picked_params": np.asarray(res.params, float), "history": res.history,

@@ -1,0 +1,224 @@
+---
+title: "Thermal device with a stretched channel"
+description: "Steady advection-diffusion in a device with a cooling channel whose width is a parameter; the geometry is pulled back to a fixed mesh, giving six affine terms. POD and residual greedy, run from a Studio study."
+categories: ["Heat transfer"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/heat_transfer/linear/problem_affine_device/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/heat_transfer/linear/problem_affine_device/)
+· study `study.json` · **Shows:** [affine decomposition](../concepts/affine.qmd), [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [residual greedy](../concepts/greedy.qmd)
+:::
+
+This is a standard reduced-basis benchmark: a thermal device with a parametrised geometry. See
+Sections 8.3 and 9.1 of [Quarteroni, Manzoni and Negri (2016)](../appendix/references.qmd#quarteroni2016).
+
+## The problem
+
+This section states the PDE, its boundaries and its parameters.
+
+A device on the left holds a heat source. A fluid channel on the right carries the heat upwards.
+The channel width grows with the parameter $d$.
+
+![Subdomains and boundaries. Left: the reference domain $\hat\Omega$ the mesh lives on ($d = 0$). Right: the physical domain at $d = 0.6$.](../assets/images/tutorials/affine-device/geometry.png){fig-alt="The four subdomains on the reference square and on the stretched physical domain at d = 0.6."}
+
+The physical domain is $\Omega(d) = (0, 1+d) \times (0, 1)$, split into
+
+| Region | Where (physical) | Diffusivity $\kappa$ | Source $f$ |
+|---|---|---|---|
+| $\Omega_1(d)$, fluid channel | $2/3 < x < 1+d$ | 1 | 0 |
+| $\Omega_2$, heat source | $(1/3, 2/3) \times (0, 1/6)$ | 100 | 10 |
+| $\Omega_3$, conducting strip | $(0, 2/3) \times (0.5, 0.7)$ | $k_3$ | 0 |
+| $\Omega_4$, solid | the rest of $(0, 2/3) \times (0, 1)$ | 1 | 0 |
+
+The boundary has four mesh tags:
+
+- $\Gamma_D$ = `left` ($x = 0$): $u = 0$.
+- $\Gamma_N$ = `bottom`, `right`, `top`: zero flux, $\kappa\,\partial u / \partial n = 0$.
+
+### Strong form
+
+Find $u$ on $\Omega(d)$ with
+
+$$
+\begin{aligned}
+-\nabla \cdot (\kappa \nabla u) + \boldsymbol\beta \cdot \nabla u &= f && \text{in } \Omega(d), \\
+u &= 0 && \text{on } \Gamma_D, \\
+\kappa \, \nabla u \cdot \mathbf n &= 0 && \text{on } \Gamma_N .
+\end{aligned}
+$$
+
+The velocity is zero outside the channel. In the channel it is a Poiseuille profile in $y$:
+
+$$
+\boldsymbol\beta(x) = \Big(0,\ \mathrm{Pe}\,\frac{162}{(1+3d)^3}\,\big(x - \tfrac23\big)\big(1 + d - x\big)\Big), \qquad 2/3 < x < 1+d .
+$$
+
+The factor $162/(1+3d)^3$ makes the flow rate through the channel equal to $\mathrm{Pe}$ for every width:
+$\int_{2/3}^{1+d} \beta_y \, dx = \mathrm{Pe}$.
+
+### Parameters
+
+| Name | Symbol | Range | Meaning |
+|---|---|---|---|
+| `d` | $\mu_1$ | $[0, 0.6]$ | extra channel width (geometry) |
+| `Pe` | $\mu_2$ | $[1, 20]$ | flow rate in the channel (a Péclet number) |
+| `k3` | $\mu_3$ | $[2, 50]$ | diffusivity of the strip $\Omega_3$ |
+
+### Weak form
+
+Let $V(d) = \{ v \in H^1(\Omega(d)) : v = 0 \text{ on } \Gamma_D \}$. Find $u \in V(d)$ such that
+
+$$
+\int_{\Omega(d)} \kappa \, \nabla u \cdot \nabla v \, dx + \int_{\Omega_1(d)} \beta_y \, \frac{\partial u}{\partial y} \, v \, dx
+= \int_{\Omega_2} 10 \, v \, dx \qquad \forall v \in V(d).
+$$
+
+The zero-flux condition is natural: it adds no boundary term. The inflow at the bottom of the channel
+is a Neumann boundary, so the bilinear form is not coercive for every $\mu$. Its stability is measured
+by an inf-sup constant instead.
+
+### Pull-back to the reference domain
+
+The mesh never moves. The map $T_d : \hat\Omega = (0,1)^2 \to \Omega(d)$ stretches the channel only:
+
+$$
+x = \begin{cases} \hat x, & \hat x \le 2/3, \\ a\,\hat x + \tfrac23 (1 - a), & \hat x > 2/3, \end{cases}
+\qquad y = \hat y, \qquad a = 1 + 3d .
+$$
+
+On $\hat\Omega_1$: $\partial_x = a^{-1} \partial_{\hat x}$, $\partial_y = \partial_{\hat y}$, $dx = a \, d\hat x$,
+$x - \tfrac23 = a(\hat x - \tfrac23)$ and $1 + d - x = a(1 - \hat x)$. So
+
+$$
+\int_{\Omega_1} \partial_x u \, \partial_x v = \frac{1}{a} \int_{\hat\Omega_1} \partial_{\hat x} \hat u \, \partial_{\hat x} \hat v, \qquad
+\int_{\Omega_1} \partial_y u \, \partial_y v = a \int_{\hat\Omega_1} \partial_{\hat y} \hat u \, \partial_{\hat y} \hat v,
+$$
+
+$$
+\int_{\Omega_1} \beta_y \, \partial_y u \, v = \mathrm{Pe}\,\frac{162}{a^3}\,a^3 \int_{\hat\Omega_1} \big(\hat x - \tfrac23\big)(1 - \hat x) \, \partial_{\hat y} \hat u \, \hat v .
+$$
+
+The other subdomains do not move.
+
+### Affine decomposition
+
+On $\hat\Omega$ the problem reads $a(\hat u, \hat v; \mu) = f(\hat v; \mu)$ with
+
+$$
+a(u, v; \mu) = \sum_{q=1}^{6} \theta_q(\mu)\, a_q(u, v), \qquad f(v; \mu) = \theta^f_1(\mu)\, f_1(v),
+$$
+
+| $q$ | $a_q(u, v)$ | $\theta_q(\mu)$ | Study term |
+|---|---|---|---|
+| 1 | $\int_{\hat\Omega_1} \partial_{\hat x} u \, \partial_{\hat x} v$ | $1/(1 + 3d)$ | `fluid_xx` |
+| 2 | $\int_{\hat\Omega_1} \partial_{\hat y} u \, \partial_{\hat y} v$ | $1 + 3d$ | `fluid_yy` |
+| 3 | $\int_{\hat\Omega_1} (\hat x - \tfrac23)(1 - \hat x) \, \partial_{\hat y} u \, v$ | $162\,\mathrm{Pe}$ | `fluid_transport` |
+| 4 | $\int_{\Omega_2} \nabla u \cdot \nabla v$ | $100$ | `source_diffusion` |
+| 5 | $\int_{\Omega_3} \nabla u \cdot \nabla v$ | $k_3$ | `strip_diffusion` |
+| 6 | $\int_{\Omega_4} \nabla u \cdot \nabla v$ | $1$ | `solid_diffusion` |
+| $f$ | $f_1(v) = \int_{\Omega_2} v$ | $\theta^f_1 = 10$ | `heat_source` |
+
+Each $a_q$ and $f_1$ is assembled once. A new $\mu$ only changes the seven numbers $\theta$.
+
+![FOM temperature at $\mu = (0.15, 12, 34)$, drawn on the physical domain.](../assets/images/tutorials/affine-device/field.png){width=70% fig-alt="Temperature field: hot near the source, carried up the channel by the flow."}
+
+## The study
+
+This section shows how the study maps onto scikit-rom.
+
+The example folder is written by Studio from `study.json` (`codegen.write_problem`):
+
+- `mesh`: `device.msh`, written by `make_mesh.py` (gmsh, element size 0.01) with named tags
+  (`fluid`, `source`, `strip`, `solid`; `left`, `bottom`, `right`, `top`). 12,196 vertices, 23,987 triangles.
+- `domains`: the four subdomains, rule `tag`.
+- `element`: `ElementTriP1`, `intorder` 4.
+- `equation.terms`: the seven rows of the table above, each with `on: domain:<name>` and its $\theta$ as `coef`.
+- `equation.dirichlet`: `left`, value 0.
+- `rom`: no centering (`reference: zero`), tolerance $10^{-4}$.
+- `sampling`: 100 Latin hypercube training runs (`generate_lhs`).
+  `sampling.greedy` holds the greedy settings: target $10^{-4}$, at most 35 more solves, 200 candidates.
+
+## Run it in Studio
+
+1. Start Studio (`run_studio.bat`, or `python -m skrom.studio`).
+2. In the study list, under **Open a problem folder from anywhere**, enter the path of
+   `examples/heat_transfer/linear/problem_affine_device` and press **Open folder**.
+3. Run **Mesh**, then the full-model runs, **Compute SVD**, and the ROM stage.
+4. For greedy, switch the sampler to **Greedy (adaptive)** and run it. It builds the basis itself.
+
+## Run it from Python
+
+The generated `StudioProblem` is a plain scikit-rom `Problem`. Run from the example folder:
+
+```python
+import types
+import numpy as np
+import problem_def
+from skrom.rom.rom_utils import generate_lhs
+from skrom.workflow.residual_greedy import _RomState
+
+P = problem_def.StudioProblem()
+cls = types.SimpleNamespace(cur_itr=0)
+ranges = [(0.0, 0.6), (1.0, 20.0), (2.0, 50.0)]
+
+train = np.asarray(generate_lhs(3, 100, ranges, seed=0)).reshape(100, 3)
+S = np.array([P.fom_solver(cls, mu) for mu in train])          # (100, 12196)
+U = np.linalg.svd(S.T, full_matrices=False)[0][:, :20]          # 20 POD modes
+
+rom = _RomState(U, np.zeros(P.basis.N), train, S)
+mu = np.array([0.15, 12.0, 34.0])
+u_rom = U @ np.asarray(P.rom_solver(rom, mu))                    # affine online solve
+```
+
+The same stages run headless with the Studio worker, from inside the folder:
+
+```bash
+python -m skrom.studio.worker mesh studio/_opts_mesh.json
+python -m skrom.studio.worker fom studio/_opts_fom.json
+```
+
+## Verification
+
+This section checks the full model before any reduction.
+
+| Check | Result |
+|---|---|
+| Affine blocks $a_1 \dots a_6$, $f_1$ against an independent finite-element implementation of the same weak form, both on a second mesh of the device (13,640 vertices) | max entry difference / max entry $\le 4 \times 10^{-15}$ |
+| $u$ against that implementation, same mesh, at $\mu$ = (0.15, 12, 34), (0, 1, 2), (0.6, 20, 50), (0.3, 5, 10), (0.45, 17, 3) | relative $\ell^2$ and $H^1$-seminorm difference $\le 1.3 \times 10^{-12}$ |
+| Same five $\mu$: `device.msh` against the second mesh | relative $L^2$ difference $\le 2.4 \times 10^{-4}$; $\max u$ agrees to 5 digits |
+| $u = 0$ on $\Gamma_D$, and $u \ge 0$ everywhere (maximum principle: $f \ge 0$) | holds at every $\mu$ checked |
+
+## Results
+
+This section reports the ROM accuracy on parameters it was not trained on.
+
+**POD.** 100 LHS training runs, 30 uniformly random test points. Errors are relative, in the
+$H^1$ seminorm.
+
+| $N$ | max error | mean error |
+|---|---|---|
+| 4 | 1.6e-01 | 5.4e-02 |
+| 8 | 4.0e-02 | 1.3e-02 |
+| 14 | 6.8e-03 | 2.8e-03 |
+| 20 | 2.9e-03 | 9.9e-04 |
+| 25 | 1.5e-03 | 3.9e-04 |
+| 30 | 8.5e-04 | 2.2e-04 |
+| 35 | 2.9e-04 | 7.9e-05 |
+
+![POD-Galerkin error against the number of modes.](../assets/images/tutorials/affine-device/error-vs-N.png){width=70% fig-alt="Max and mean relative H1-seminorm error falling from 1e-1 at N = 4 to below 1e-3 at N = 30."}
+
+- At tolerance $10^{-4}$ Studio's **Compute SVD** keeps 17 modes. The ROM stage then reports a relative
+  $L^2$ error of 2.5e-03 over its 100 test runs.
+- The error barely falls from $N = 14$ to $17$. Galerkin projection is not optimal for a
+  non-symmetric operator.
+- A FOM solve takes about 65 ms; the online ROM solve about 0.1 ms.
+  [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine.
+
+**Residual greedy.** Studio's greedy with target $10^{-4}$, at most 35 more solves and a fresh pool of
+200 LHS candidates per iteration: 36 FOM solves, 35 modes. The worst estimate at the stop was 5.5e-04.
+On 20 test points the true relative error, in the estimate's own norm, was at most 1.1e-03 (mean 3.5e-04).
+
+The effectivity (estimate / true error, same norm) ranged from 0.15 to 2.2, mean 0.94. The estimate
+is the residual in a scaled $H^1$ dual norm. It is an error indicator, not a bound: a certified bound
+divides the residual by a lower bound of the inf-sup constant, which scikit-rom does not compute. For this
+non-symmetric operator scikit-rom uses the $H^1$ norm, not $\operatorname{sym}(K)$, which is indefinite here.

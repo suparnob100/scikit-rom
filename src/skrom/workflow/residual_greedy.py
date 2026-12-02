@@ -71,6 +71,7 @@ class ResidualGreedyResult:
     x_norm: object = None              # callable(U) -> norm of a state in the estimate's own norm
     floor: float = 0.0                 # estimate of the full model's own solution: the resolution limit
     stop_reason: str = "limit"         # "target", "floor", "captured" (basis already exact) or "limit"
+    norm: str = "action"               # norm X the estimate used: "stiffness", "action" or "diagonal"
 
     @property
     def n_fom_solves(self):
@@ -277,7 +278,14 @@ def residual_greedy(prob, fom_cls, pool, *, tol=1e-3, max_iter=20, modes_per_ste
     #                 tangent degenerates locally, e.g. power-law materials at zero strain). Stationary problems.
     #   "diagonal":  X = c H, c = mean diag(A) / mean diag(H). Nonlinear time steps, where only the step Jacobian
     #                 (mass / dt included) is known; it errs on the cautious side (overestimates).
+    #   A non-symmetric operator (advection) has an indefinite sym(K) in general, so "stiffness" falls back to
+    #   "action" there (and the min-theta coercivity factor greedy_alpha, which assumes SPD terms, is not applied).
     kind = getattr(prob, "greedy_norm", "action")
+    if kind == "stiffness" and abs(A0 - A0.T).max() > 1e-10 * max(abs(A0).max(), 1e-300):
+        kind = "action"
+        if verbose:
+            print("greedy: the operator is not symmetric: the estimate uses X = c * " + inner + " (action norm) "
+                  "instead of sym(K), which need not be positive definite")
     c = 1.0
     if kind == "stiffness":
         H = sp.csr_matrix(prob.greedy_operator(fom_cls, mu0, u0))[free][:, free]
@@ -461,7 +469,7 @@ def residual_greedy(prob, fom_cls, pool, *, tol=1e-3, max_iter=20, modes_per_ste
     final = _RomState(V, ref, params, [(_states(s, ndof) if timed else s) for s in sols])
     return ResidualGreedyResult(V=V, ref=ref, params=params, solutions=sols, seconds=secs, loaded=loaded, history=history,
                                 converged=converged, estimator=lambda mu, U=None: estimate(mu, final, U),
-                                x_norm=x_norm, floor=float(floor), stop_reason=stop_reason)
+                                x_norm=x_norm, floor=float(floor), stop_reason=stop_reason, norm=kind)
 
 
 __all__ = ["ResidualGreedyResult", "residual_greedy"]

@@ -1,0 +1,164 @@
+{
+ "title": "Thermal device with a stretched cooling channel",
+ "category": "thermal",
+ "description": "Steady advection-diffusion on the reference square; the channel width parameter d is pulled back to fixed affine terms (six bilinear, one linear).",
+ "mesh": {
+  "source": "file",
+  "class": "MeshTri",
+  "file": "device.msh",
+  "refine": 0,
+  "constructor": "init_sqsymmetric",
+  "args": "",
+  "script": "",
+  "with_defaults": false,
+  "repair": {
+   "merge_duplicates": false,
+   "remove_flat": false,
+   "smooth": 0,
+   "orient": false
+  }
+ },
+ "boundaries": [],
+ "domains": [
+  {
+   "name": "fluid",
+   "rule": "tag",
+   "expr": ""
+  },
+  {
+   "name": "source",
+   "rule": "tag",
+   "expr": ""
+  },
+  {
+   "name": "strip",
+   "rule": "tag",
+   "expr": ""
+  },
+  {
+   "name": "solid",
+   "rule": "tag",
+   "expr": ""
+  }
+ ],
+ "element": {
+  "name": "ElementTriP1",
+  "args": "",
+  "vector": false,
+  "intorder": 4
+ },
+ "parameters": [
+  {
+   "name": "d",
+   "low": 0.0,
+   "high": 0.6
+  },
+  {
+   "name": "Pe",
+   "low": 1.0,
+   "high": 20.0
+  },
+  {
+   "name": "k3",
+   "low": 2.0,
+   "high": 50.0
+  }
+ ],
+ "definitions": "",
+ "equation": {
+  "type": "linear",
+  "terms": [
+   {
+    "id": "fluid_xx",
+    "form": "bilinear",
+    "integrand": "grad(u)[0] * grad(v)[0]",
+    "on": "domain:fluid",
+    "role": "stiffness",
+    "coef": "1.0 / (1.0 + 3.0 * d)"
+   },
+   {
+    "id": "fluid_yy",
+    "form": "bilinear",
+    "integrand": "grad(u)[1] * grad(v)[1]",
+    "on": "domain:fluid",
+    "role": "stiffness",
+    "coef": "1.0 + 3.0 * d"
+   },
+   {
+    "id": "fluid_transport",
+    "form": "bilinear",
+    "integrand": "(x[0] - 2.0 / 3.0) * (1.0 - x[0]) * grad(u)[1] * v",
+    "on": "domain:fluid",
+    "role": "stiffness",
+    "coef": "Pe * 162.0 / (1.0 + 3.0 * d) ** 3 * (1.0 + 3.0 * d) ** 3"
+   },
+   {
+    "id": "source_diffusion",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "domain:source",
+    "role": "stiffness",
+    "coef": "100.0"
+   },
+   {
+    "id": "strip_diffusion",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "domain:strip",
+    "role": "stiffness",
+    "coef": "k3"
+   },
+   {
+    "id": "solid_diffusion",
+    "form": "bilinear",
+    "integrand": "dot(grad(u), grad(v))",
+    "on": "domain:solid",
+    "role": "stiffness",
+    "coef": "1.0"
+   },
+   {
+    "id": "heat_source",
+    "form": "linear",
+    "integrand": "1.0 * v",
+    "on": "domain:source",
+    "coef": "10.0"
+   }
+  ],
+  "dirichlet": [
+   {
+    "on": "left",
+    "value": "0.0"
+   }
+  ],
+  "solver": {
+   "linear": "solve"
+  }
+ },
+ "rom": {
+  "reference": "zero",
+  "tolerance": 0.0001,
+  "extra_modes": 0,
+  "n_modes": null,
+  "algorithm": "svd",
+  "inner_product": "euclidean"
+ },
+ "run": {
+  "n_snapshots": 100,
+  "parallel": false
+ },
+ "name": "affine_device",
+ "sampling": {
+  "design": "separate",
+  "sampler": "generate_lhs",
+  "train_seed": 0,
+  "test_seed": 1,
+  "strategy": "fixed",
+  "greedy": {
+   "tol": 0.0001,
+   "max_iter": 35,
+   "pool": 200,
+   "modes_per_step": 1
+  }
+ },
+ "schema_version": 1
+}

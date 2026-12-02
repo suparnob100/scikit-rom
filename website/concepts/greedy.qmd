@@ -169,6 +169,10 @@ The problem attribute `greedy_norm` sets $X$ and $c$:
 | `"stiffness"` | symmetric part of $A_0$, the system matrix at the first parameter | 1, and $\eta$ is divided by `greedy_alpha(mu, mu0)` when the problem provides it |
 | `"diagonal"` | $H$ | $\mathrm{mean}\,\lvert\mathrm{diag} A_0\rvert / \mathrm{mean}\,\mathrm{diag} H$ |
 
+If $A_0$ is not symmetric (advection), `"stiffness"` falls back to `"action"`: the symmetric part of
+$A_0$ need not be positive definite there. `greedy_alpha` is then not applied. The result's `norm`
+field says which norm was used. See the [thermal device](../tutorials/affine-device.qmd) tutorial.
+
 The system matrix $A_0$ comes from the problem's `greedy_operator(cls, mu0, u0)`. For problems with an
 [affine decomposition](affine.qmd) (`greedy_affine = True`), the residual norm comes from small
 precomputed matrices of inner products between basis vectors (Gram matrices). Its cost does not

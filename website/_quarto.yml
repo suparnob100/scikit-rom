@@ -74,6 +74,7 @@ website:
               - tutorials/heat-star.qmd
               - tutorials/heat-1d-nonlinear.qmd
               - tutorials/heat-2d-transient.qmd
+              - tutorials/affine-device.qmd
           - section: "Solid mechanics"
             contents:
               - tutorials/elasticity-3d-linear.qmd
