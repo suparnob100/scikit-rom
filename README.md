@@ -392,7 +392,7 @@ described in the module docstring.
 
 ## Examples
 
-The `examples/` folder holds 14 notebooks across mechanics, heat transfer,
+The `examples/` folder holds 14 notebooks and one Studio study across mechanics, heat transfer,
 reaction–diffusion and transport:
 
 | Problem | Notebook |
@@ -406,6 +406,7 @@ reaction–diffusion and transport:
 | Nonlinear axial bar | `examples/computational_mechanics/non_linear/problem_nonlinear_axial_bar/problem_2_h.ipynb` |
 | 2D transient heat | `examples/heat_transfer/dynamic/problem_2d_transient_heat/problem_transient_heat_2d.ipynb` |
 | 1D piecewise heat | `examples/heat_transfer/linear/problem_1d_piecewise_heat/problem_2.ipynb` |
+| Thermal device with a stretched cooling channel (Studio study) | `examples/heat_transfer/linear/problem_affine_device/study.json` |
 | Star-shaped heat domain | `examples/heat_transfer/linear/problem_star_heat/problem_4.ipynb` |
 | 1D nonlinear heat | `examples/heat_transfer/non_linear/problem_1d_nonlinear_heat/problem_1_h.ipynb` |
 | Three-material reaction–diffusion | `examples/reaction_diffusion/problem_3_material_reaction_diffusion/Problem_1.ipynb` |
