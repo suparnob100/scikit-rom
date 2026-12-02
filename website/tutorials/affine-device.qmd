@@ -207,12 +207,29 @@ $H^1$ seminorm.
 
 ![POD-Galerkin error against the number of modes.](../assets/images/tutorials/affine-device/error-vs-N.png){width=70% fig-alt="Max and mean relative H1-seminorm error falling from 1e-1 at N = 4 to below 1e-3 at N = 30."}
 
-- At tolerance $10^{-4}$ Studio's **Compute SVD** keeps 17 modes. The ROM stage then reports a relative
-  $L^2$ error of 2.5e-03 over its 100 test runs.
 - The error barely falls from $N = 14$ to $17$. Galerkin projection is not optimal for a
   non-symmetric operator.
-- A FOM solve takes about 65 ms; the online ROM solve about 0.1 ms.
-  [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine.
+
+**Studio ROM run.** This is what Studio's **Results** tab shows after running the study as it ships:
+100 training runs, **Compute SVD** at tolerance $10^{-4}$, then the ROM stage on 100 test runs.
+[Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine.
+
+| Metric | Value |
+|---|---|
+| Mesh | 23,987 triangles, 12,196 DOFs |
+| POD modes | 17 |
+| Relative $L_2$ error (all test data) | 2.46e-03 |
+| Relative $L_2$ error per test run | mean 1.62e-03, median 1.38e-03, max 1.32e-02 |
+| Relative energy-norm error | 2.78e-03 |
+| $R^2$ | 0.99998 |
+| FOM solve | about 77 ms |
+| Speed-up (99 test runs) | median 578x, range 274x–840x, mean 563x |
+
+The first test run is left out of the speed-up: it includes the one-time affine setup (0.26x).
+
+![FOM, ROM and their difference for the test run with the median error, on the physical domain.](../assets/images/tutorials/affine-device/fom-rom-error.png){fig-alt="FOM and ROM temperature fields look the same; the pointwise error, below 7e-4, is largest inside the channel."}
+
+![ROM error and speed-up for each test run.](../assets/images/tutorials/affine-device/rom-stats.png){fig-alt="Left: relative L2 error per test run, mostly near 1e-3. Right: speed-up per test run, mostly between 300x and 800x."}
 
 **Residual greedy.** Studio's greedy with target $10^{-4}$, at most 35 more solves and a fresh pool of
 200 LHS candidates per iteration: 36 FOM solves, 35 modes. The worst estimate at the stop was 5.5e-04.
