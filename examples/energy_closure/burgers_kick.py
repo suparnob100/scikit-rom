@@ -9,6 +9,7 @@ import sys
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
+from skrom.workflow import energy_closure
 
 n = 4001; h = 1.0 / (n - 1); dt = 0.0025; nt = 401
 x = np.linspace(0, 1, n); times = np.arange(nt) * dt
@@ -69,22 +70,20 @@ rank = int(np.sum(s > s[0] * max(X.shape) * np.finfo(float).eps))
 Pmax = min(rank, 150); U = U[:, :Pmax]
 print("rank", rank, "Pmax", Pmax, flush=True)
 
-Kr, Mr = U.T @ (K @ U), U.T @ (M @ U)
-G = B @ U                                                              # modal load history
-cum2 = lambda A: np.cumsum(np.cumsum(A, axis=0), axis=1).diagonal()
-D = np.zeros(Pmax); Wf = np.zeros(Pmax); dE = np.zeros(Pmax); D_full = Wf_full = dE_full = 0.0
-for i, nu in enumerate(nu_tr):
-    q = S_tr[i] @ U
-    D += nu * cum2(((q * w[:, None]).T @ q) * Kr)
-    Wf += np.cumsum(w @ (G * q))
-    dE += 0.5 * cum2(np.outer(q[-1], q[-1]) * Mr)
-    D_full += nu * float(w @ np.einsum("td,td->t", S_tr[i], (K @ S_tr[i].T).T))
-    Wf_full += float(w @ np.einsum("td,td->t", B, S_tr[i]))
-    dE_full += 0.5 * float(S_tr[i, -1] @ (M @ S_tr[i, -1]))
-e_d = np.abs(1 - D / D[-1]); e_f = np.abs(1 - Wf / Wf[-1]); e_E = np.abs(1 - dE / dE[-1])
-print("full order: work input %.4e, dissipated %.4e, stored %.4e, (W_f - D - dE) / W_f = %.3f" % (Wf_full, D_full, dE_full, (Wf_full - D_full - dE_full) / Wf_full), flush=True)
+# energy closure (skrom.workflow.energy_closure), summed over the training runs:
+# field = u, dissipation operator = nu K (run-dependent), force = the kick load history B
+ec = energy_closure(U, S_tr, times, [nu * K for nu in nu_tr], lambda i: B, p_max=Pmax)
+e_d, e_f = ec.e_d, ec.e_f
+dE_full = sum(0.5 * float(S_tr[i, -1] @ (M @ S_tr[i, -1])) for i in range(len(nu_tr)))
+print("full order: work input %.4e, dissipated %.4e, stored %.4e, (W_f - W_d - dE) / W_f = %.3f"
+      % (ec.work_input_full, ec.dissipated_full, dE_full, (ec.work_input_full - ec.dissipated_full - dE_full) / ec.work_input_full), flush=True)
+print("at P_max: dissipated %.4e (%.4f of full order), work input %.4e (%.4f of full order)"
+      % (ec.dissipated[-1], ec.dissipated[-1] / ec.dissipated_full, ec.work_input[-1], ec.work_input[-1] / ec.work_input_full), flush=True)
 
-Ps = [p for p in (2, 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80) if p <= Pmax]
+TOLS = (1e-2, 1e-3, 1e-4, 1e-5, 1e-6)
+first = lambda ok: int(np.flatnonzero(ok)[0]) + 1 if ok.any() else None
+picks = {tol: (ec.select(tol), first(tail2[:Pmax] < tol)) for tol in TOLS}
+Ps = sorted({p for p in (2, 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80) if p <= Pmax} | {p for pair in picks.values() for p in pair if p})
 rows = []
 for P in Ps:
     errs = []
@@ -95,12 +94,13 @@ for P in Ps:
         except Exception:
             errs.append(np.nan)
     proj = [100 * np.linalg.norm(S_te[i] - (S_te[i] @ U[:, :P]) @ U[:, :P].T) / np.linalg.norm(S_te[i]) for i in range(len(nu_te))]
-    rows.append({"P": P, "e_d": float(e_d[P - 1]), "e_f": float(e_f[P - 1]), "e_E": float(e_E[P - 1]), "var": float(tail2[P - 1]),
+    rows.append({"P": P, "e_d": float(e_d[P - 1]), "e_f": float(e_f[P - 1]), "var": float(tail2[P - 1]),
                  "rom_mean_pct": float(np.nanmean(errs)) if np.isfinite(errs).any() else None, "rom_failed": int(np.isnan(errs).sum()), "proj_mean_pct": float(np.mean(proj))})
-    print("P=%3d  e_d=%.2e  e_f=%.2e  e_E=%.2e  variance e_P=%.2e  ROM mean %s %% (failed %d/8)  projection %.3e %%"
-          % (P, e_d[P - 1], e_f[P - 1], e_E[P - 1], tail2[P - 1], "%.3e" % np.nanmean(errs) if np.isfinite(errs).any() else "nan", int(np.isnan(errs).sum()), np.mean(proj)), flush=True)
-first = lambda ok: int(np.flatnonzero(ok)[0]) + 1 if ok.any() else None
-for tol in (1e-2, 1e-3, 1e-4, 1e-5, 1e-6):
-    print("tol %.0e: energy closure (e_d and e_f) P = %s  [e_d alone %s, e_f alone %s];  variance e_P P = %s"
-          % (tol, first((e_d < tol) & (e_f < tol)), first(e_d < tol), first(e_f < tol), first(tail2[:Pmax] < tol)), flush=True)
-json.dump({"rows": rows, "e_d": e_d.tolist(), "e_f": e_f.tolist(), "e_E": e_E.tolist(), "var": tail2[:Pmax].tolist()}, open(sys.argv[1], "w"))
+    print("P=%3d  e_d=%.2e  e_f=%.2e  variance e_P=%.2e  ROM mean %s %% (failed %d/8)  projection %.3e %%"
+          % (P, e_d[P - 1], e_f[P - 1], tail2[P - 1], "%.3e" % np.nanmean(errs) if np.isfinite(errs).any() else "nan", int(np.isnan(errs).sum()), np.mean(proj)), flush=True)
+rom = {r["P"]: r["rom_mean_pct"] for r in rows}
+for tol in TOLS:
+    pe, pv = picks[tol]
+    print("tol %.0e: energy closure P = %s (ROM %s %%) [e_d alone %s, e_f alone %s] | variance P = %s (ROM %s %%)"
+          % (tol, pe, "%.3e" % rom[pe], first(e_d < tol), first(e_f < tol), pv, "%.3e" % rom[pv] if pv else "-"), flush=True)
+json.dump({"rows": rows, "e_d": e_d.tolist(), "e_f": e_f.tolist(), "var": tail2[:Pmax].tolist()}, open(sys.argv[1], "w"))

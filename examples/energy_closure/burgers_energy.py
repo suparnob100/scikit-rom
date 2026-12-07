@@ -2,7 +2,8 @@
 
 u_t + u u_x = nu u_xx, u(0) = u(1) = 0, u(x, 0) = sin(pi x), implicit Euler, P1 on 4000 elements.
 Energy budget (the convective term does no net work with u = 0 at both ends):
-    E(0) - E(T) = D,   E = 1/2 int u^2 dx,   D = nu int_0^T int u_x^2 dx dt
+    E(0) - E(T) = W_d,   E = 1/2 int u^2 dx,   W_d = nu int_0^T int u_x^2 dx dt
+There is no external force, so energy closure uses the dissipated energy W_d alone.
 """
 import json
 import sys
@@ -10,6 +11,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from skrom.rom.rom_utils import load_rom_data
+from skrom.workflow import energy_closure
 
 fos, data = load_rom_data(None, "ROM_data")
 S = np.asarray(fos, float)                                  # (runs, nt, n)
@@ -74,29 +76,25 @@ U, s, _ = np.linalg.svd(X.T, full_matrices=False)
 rank = int(np.sum(s > s[0] * max(X.shape) * np.finfo(float).eps))
 Pmax = min(rank, 60)
 U = U[:, :Pmax]
-tail = np.sqrt(np.maximum(1 - np.cumsum(s ** 2) / np.sum(s ** 2), 0))     # relative reconstruction error
+lam = s ** 2
+tail2 = np.r_[np.cumsum(lam[::-1])[::-1][1:], 0.0] / lam.sum()         # variance not captured by the first P modes
 print("rank", rank, "Pmax", Pmax)
 
-# --- energies on the first P modes, summed over the training runs
-Kr, Mr = U.T @ (K @ U), U.T @ (M @ U)
-kref, mref = U.T @ (K @ ref), U.T @ (M @ ref)
-cum2 = lambda A: np.cumsum(np.cumsum(A, axis=0), axis=1).diagonal()
-D = np.zeros(Pmax); dE = np.zeros(Pmax); D_full = dE_full = 0.0
-for i in np.flatnonzero(tr):
-    nu = params[i]
-    q = (S[i] - ref) @ U                                          # (nt, Pmax)
-    A = (q * w[:, None]).T @ q
-    D += nu * (w.sum() * (ref @ (K @ ref)) + 2 * np.cumsum((w @ q) * kref) + cum2(A * Kr))
-    qT = q[-1]
-    ET = 0.5 * (ref @ (M @ ref)) + np.cumsum(qT * mref) + 0.5 * cum2(np.outer(qT, qT) * Mr)
-    dE += 0.5 * (ref @ (M @ ref)) - ET                            # the projected initial state is exact (it is the reference)
-    D_full += nu * float(w @ np.einsum("td,td->t", S[i], (K @ S[i].T).T))
-    dE_full += 0.5 * float(S[i, 0] @ (M @ S[i, 0]) - S[i, -1] @ (M @ S[i, -1]))
-e_d = np.abs(1 - D / D[-1]); e_E = np.abs(1 - dE / dE[-1]); e_W = np.abs(dE - D) / D_full
-print("full order: energy lost %.6e, dissipated (trapezoid) %.6e, ratio %.4f" % (dE_full, D_full, D_full / dE_full))
+# --- energy closure (skrom.workflow.energy_closure), summed over the training runs.
+# No external force, so the dissipation alone decides: field = u (centred POD), dissipation operator = nu K.
+itr = np.flatnonzero(tr)
+ec = energy_closure(U, S[itr], times, [params[i] * K for i in itr], None, p_max=Pmax, reference=ref)
+e_d = ec.e_d
+dE_full = sum(0.5 * float(S[i, 0] @ (M @ S[i, 0]) - S[i, -1] @ (M @ S[i, -1])) for i in itr)
+print("full order: energy lost %.6e, dissipated (trapezoid) %.6e, ratio %.4f" % (dE_full, ec.dissipated_full, ec.dissipated_full / dE_full))
+print("at P_max: dissipated %.6e (%.6f of full order)" % (ec.dissipated[-1], ec.dissipated[-1] / ec.dissipated_full))
 
-# --- Galerkin ROM error on the test runs for a range of P
-Ps = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15]
+TOLS = (1e-2, 1e-3, 1e-4, 1e-5, 1e-6)
+first = lambda ok: int(np.flatnonzero(ok)[0]) + 1 if ok.any() else None
+picks = {tol: (ec.select(tol), first(tail2[:Pmax] < tol)) for tol in TOLS}
+
+# --- Galerkin ROM error on the test runs: a grid of sizes and every size a rule selects
+Ps = sorted({p for p in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20) if p <= Pmax} | {p for pair in picks.values() for p in pair if p})
 rows = []
 for P in Ps:
     errs = []
@@ -106,11 +104,12 @@ for P in Ps:
             errs.append(100 * np.linalg.norm(ur - S[i]) / np.linalg.norm(S[i]))
         except Exception as exc:                                   # singular reduced Jacobian etc.
             errs.append(np.nan)
-    rows.append({"P": P, "e_d": float(e_d[P - 1]), "e_E": float(e_E[P - 1]), "e_W": float(e_W[P - 1]), "var": float(tail[P - 1]),
+    rows.append({"P": P, "e_d": float(e_d[P - 1]), "var": float(tail2[P - 1]),
                  "rom_mean_pct": float(np.nanmean(errs)), "rom_max_pct": float(np.nanmax(errs))})
-    print("P=%2d  e_d=%.2e  e_E=%.2e  e_W=%.2e  variance=%.2e  ROM mean %.3e %%  max %.3e %%" % (P, e_d[P - 1], e_E[P - 1], e_W[P - 1], tail[P - 1], rows[-1]["rom_mean_pct"], rows[-1]["rom_max_pct"]))
-first = lambda ok: int(np.flatnonzero(ok)[0]) + 1 if ok.any() else None
-for tol in (1e-2, 1e-3, 1e-4, 1e-6):
-    print("tol %.0e: energy closure (e_d and e_E) P = %s, dissipation alone P = %s, stored energy alone P = %s, variance P = %s"
-          % (tol, first((e_d < tol) & (e_E < tol)), first(e_d < tol), first(e_E < tol), first(tail[:Pmax] < tol)))
-json.dump({"rows": rows, "e_d": e_d.tolist(), "e_E": e_E.tolist(), "e_W": e_W.tolist(), "var": tail[:Pmax].tolist()}, open(sys.argv[1] if len(sys.argv) > 1 else "burgers_energy.json", "w"))
+    print("P=%2d  e_d=%.2e  variance e_P=%.2e  ROM mean %.3e %%  max %.3e %%" % (P, e_d[P - 1], tail2[P - 1], rows[-1]["rom_mean_pct"], rows[-1]["rom_max_pct"]))
+rom = {r["P"]: r["rom_mean_pct"] for r in rows}
+for tol in TOLS:
+    pe, pv = picks[tol]
+    print("tol %.0e: energy closure P = %s (ROM %.3e %%) | variance P = %s (ROM %s %%)"
+          % (tol, pe, rom[pe], pv, "%.3e" % rom[pv] if pv else "-"))
+json.dump({"rows": rows, "e_d": e_d.tolist(), "var": tail2[:Pmax].tolist()}, open(sys.argv[1] if len(sys.argv) > 1 else "burgers_energy.json", "w"))

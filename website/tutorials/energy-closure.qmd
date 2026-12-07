@@ -1,166 +1,123 @@
 ---
-title: "Energy-closure experiments"
-description: "Running the energy-closure scripts: kicked Burgers from scratch, and the beam, heat and smooth-Burgers studies, comparing energy closure with the variance criterion."
+title: "Energy closure: basis size for a damped beam"
+description: "Choose the number of POD modes of a transient, damped beam ROM with energy closure, where the variance criterion stops too early."
 categories: ["Mode selection"]
 ---
 
 ::: {.callout-note appearance="simple"}
 **Source:** [`examples/energy_closure/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/energy_closure/)
-· scripts, see `README.md` · **Shows:** [energy closure](../concepts/energy-closure.qmd), [POD](../concepts/pod.qmd), [Galerkin](../concepts/galerkin.qmd)
+(`beam_energy.py`, study `problem_beam_vibration`) · **Shows:** [energy closure](../concepts/energy-closure.qmd), [POD](../concepts/pod.qmd), [Galerkin](../concepts/galerkin.qmd)
 :::
 
-This page shows you how to run the experiments. [Energy closure](../appendix/glossary.qmd#energy-closure) picks the number of modes at which the energy dissipated and the work input, computed with the projected field, stop changing. The criterion comes from [Bhattacharyya and Cusumano 2021](../appendix/references.qmd#bhattacharyya2021). Later papers apply it to experimental data ([Bhattacharyya and Cusumano 2022](../appendix/references.qmd#bhattacharyya2022)) and to a nonsmooth oscillator ([Bhattacharyya and Cusumano 2025](../appendix/references.qmd#bhattacharyya2025b)). For the criterion itself and the `energy_closure` API, read the [energy closure concept page](../concepts/energy-closure.qmd).
+This tutorial shows you how to choose the basis size of a damped structural ROM with
+[energy closure](../concepts/energy-closure.qmd). On this problem the variance criterion keeps
+4 modes and the ROM error is 8.8 %. Energy closure keeps 10 modes and the ROM error is 0.023 %.
 
-## The scripts
+## The problem
 
-This section tells you what each script needs.
-
-| Script | Problem | Needs |
-|---|---|---|
-| `burgers_kick.py` | Burgers from rest, kicked by a narrow source at $x = 0.3$ | nothing |
-| `burgers_energy.py` | smooth Burgers, sine initial condition | the studio study `problem_burgers_gnat` with its [snapshots](../appendix/glossary.qmd#snapshot) |
-| `beam_energy.py` | transient 3D cantilever, 3,075 dofs | the studio study `problem_beam_vibration` with its snapshots |
-| `heat_energy.py` | transient heat conduction with a source | the studio study `problem_transient_heat` with its snapshots |
-| `residual_check.py` | projected residual against energy closure | the beam or heat study |
-
-Each script prints, for a range of basis sizes $P$, the closure errors $e_d$ (dissipation) and $e_f$ (work input), the variance not captured (the usual [POD](../appendix/glossary.qmd#pod) criterion), and the test error of a [Galerkin](../appendix/glossary.qmd#galerkin) ROM of size $P$. A closure error is the relative change of that energy between size $P$ and the largest size, $P_{\max}$. It ends with the $P$ each criterion selects at tolerances $10^{-2}$ to $10^{-6}$, and writes a JSON file.
-
-## Run the kicked Burgers case
-
-This section runs the self-contained script.
-
-1. Go to the folder and run the script, giving an output path:
-
-   ```
-   cd examples/energy_closure
-   python burgers_kick.py results/burgers_kick.json
-   ```
-
-2. Wait. The script solves 16 full-order runs and 14 ROM sizes × 8 test runs. It took 7 minutes here.
-
-The script solves
+This section describes the beam.
 
 $$
-u_t + u\,u_x = \nu\,u_{xx} + f(x,t), \qquad u(0) = u(1) = 0, \qquad u(x,0) = 0,
+M\ddot u + C\dot u + K u = f(t), \qquad C = 0.001\,M + 0.1\,K .
 $$
 
-on 4,001 nodes with $\Delta t = 0.0025$ and 401 states. The source is a Gaussian at $x = 0.3$ ($\sigma = 0.01$), on for 0.01 every 0.1 time units. Eight training viscosities span $[0.002, 0.005]$; eight test viscosities lie between them.
+- 3D linear-elastic cantilever, $10 \times 1 \times 1$, 3,075 dofs, clamped at $x = 0$.
+- End traction $-10^5 \sin(3\pi t)$ in $y$, starting from rest.
+- Newmark (average acceleration), $t \in [0, 120]$, 2,000 stored states.
+- Parameters: $E \in [3, 10] \times 10^6$, $\nu \in [0.2, 0.4]$. 16 runs: 8 for training, 8 for testing.
 
-The energy budget is $\frac{d}{dt}\frac12\int u^2 = \int f u - \nu \int u_x^2$. On the first $P$ modes, with $q = U_P^\top u$ and $K_r = U^\top K U$, the script accumulates the dissipation and work input for every $P$ at once:
+For a second-order system, energy closure uses the velocity $\dot u$ as the field, the damping
+matrix $C$ as the dissipative operator, and the load $f$ for the work input.
 
-```python
-Kr, Mr = U.T @ (K @ U), U.T @ (M @ U)
-G = B @ U                                                              # modal load history
-cum2 = lambda A: np.cumsum(np.cumsum(A, axis=0), axis=1).diagonal()
-...
-    D += nu * cum2(((q * w[:, None]).T @ q) * Kr)
-    Wf += np.cumsum(w @ (G * q))
-...
-e_d = np.abs(1 - D / D[-1]); e_f = np.abs(1 - Wf / Wf[-1])
-```
+## Steps
 
-`w` holds the trapezoidal weights in time, so `D[P-1]` is $W_d(P) = \int \nu\, q_P^\top K_r q_P\,dt$.
+This section takes you from snapshots to the selected basis size.
 
-### Results of this run
-
-This section gives the output of the run above. It matches the committed `results/burgers_kick.log` line for line.
-
-- Snapshot rank 176; $P_{\max} = 150$.
-- Full order: work input $1.104$, dissipated $0.432$, stored $0.512$. The full-order budget misses by 14.5 % of the work input: work input minus dissipated and stored energy is not zero. That is why the script compares sizes with closure errors instead of checking the balance.
-
-| Tolerance | Energy closure $P$ | Variance $P$ |
-|---|---|---|
-| $10^{-2}$ | 15 | 6 |
-| $10^{-3}$ | 24 | 11 |
-| $10^{-4}$ | 33 | 18 |
-| $10^{-5}$ | 43 | 25 |
-| $10^{-6}$ | 52 | 33 |
-
-Mean Galerkin ROM test error at some of the sizes printed:
-
-| $P$ | 15 | 20 | 30 | 40 |
-|---|---|---|---|---|
-| ROM error | 1.36 % | 0.56 % | 0.10 % | 0.026 % |
-
-At tolerance $10^{-4}$, variance picks $P = 18$ and energy closure picks $P = 33$. The sweep did not
-run those two sizes. Reading between the neighbours, the error at $P = 18$ is between 1.36 % ($P = 15$)
-and 0.56 % ($P = 20$), and at $P = 33$ between 0.10 % ($P = 30$) and 0.026 % ($P = 40$).
-
-![Left: closure errors and the variance not captured against $P$ (dashed line: $10^{-4}$). Right: mean Galerkin ROM test error and projection error. From the run above.](../assets/images/tutorials/energy-closure/burgers_kick.png){fig-alt="Left: closure errors and the variance not captured against P (dashed line: 10^-4). Right: mean Galerkin ROM test error and projection error. From the run above."}
-
-## Run the study-based scripts
-
-This section runs the scripts that read a studio study.
-
-The three studies are in the repository as studio-generated problem folders: `examples/energy_closure/problem_burgers_gnat`, `problem_beam_vibration` and `problem_transient_heat`. They were written by `skrom.studio.codegen.write_problem` from the validation specs in `src/skrom/studio/validation/` (`burgers_gnat.json`, `beam_vibration.json`, `transient_heat.json`). The folders hold only the problem code; you generate the snapshots.
-
-1. Generate the snapshots. In each study folder, run the studio's mesh and full-order stages, as the studio does:
+1. Generate the snapshots. In the study folder, run the studio's mesh and full-order stages:
 
    ```
-   cd examples/energy_closure/problem_transient_heat
+   cd examples/energy_closure/problem_beam_vibration
    python -m skrom.studio.worker mesh studio/_opts_mesh.json
    python -m skrom.studio.worker fom studio/_opts_fom.json
    ```
 
-   This writes `ROM_data/` (32 runs for heat and Burgers, 16 for the beam; half for training, half for testing).
+2. Compute the POD of the training displacements. The snapshot matrix has rank 65. Keep
+   $P_{\max} = 60$ modes as the reference for the closure errors.
 
-2. Run the script from inside the study folder:
+3. Evaluate energy closure on the training runs and select $P$. `beam_energy.py` does this, with
+   the velocities from the Newmark solver:
 
+   ```python
+   from skrom.workflow import energy_closure
+   from skrom.workflow.energy_closure import EnergyClosure
+
+   runs = []
+   for i in np.flatnonzero(train_mask):
+       u, v, M, K, C, F = full_run(params[i])          # displacements, velocities, operators, load
+       runs.append(energy_closure(U, v, TIMES, C, F, p_max=60))
+   ec = EnergyClosure(runs[0].n_modes,
+                      sum(r.dissipated for r in runs), sum(r.work_input for r in runs),
+                      sum(r.dissipated_full for r in runs), sum(r.work_input_full for r in runs))
+   P = ec.select(tol=1e-4)                              # -> 10
    ```
-   cd examples/energy_closure/problem_transient_heat
-   python ../heat_energy.py heat.json
-   python ../residual_check.py residual_heat.json
 
-   cd ../problem_burgers_gnat
-   python ../burgers_energy.py burgers.json
+   If you do not have the solver's velocities, use `velocity_from_displacement(u, TIMES)`.
 
-   cd ../problem_beam_vibration
-   python ../beam_energy.py beam.json
-   python ../residual_check.py residual_beam.json
-   ```
+4. Check the estimate:
 
-The scripts use the study's own operators. For example `heat_energy.py` calls `energy_closure` once per training run and sums the energies:
+   - `ec.dissipated[-1] / ec.dissipated_full` and `ec.work_input[-1] / ec.work_input_full` are
+     both 1.000000, so $P_{\max} = 60$ is a valid reference.
+   - `ec.plot(tol=1e-4)` shows that $e_d$ and $e_f$ stay below $10^{-4}$ for every $P \ge 10$.
 
-```python
-for i in np.flatnonzero(tr):
-    p = prob.assemble_kwargs(params[i])
-    K = prob.matrices(c, p)["stiffness"]
-    F = np.stack([prob.load(c, p, t) for t in TIMES])
-    one = energy_closure(U, S[i], TIMES, K, F, p_max=Pmax, reference=ref)
-    Wd += one.dissipated; Wf += one.work_input
-    full += [one.dissipated_full, one.work_input_full]
-ec = EnergyClosure(np.arange(1, Pmax + 1), Wd, Wf, *full)
-P = ec.select(1e-4)
+5. Build the Galerkin ROM with the first 10 modes and solve it on the test runs.
+
+To run all of this and the ROM at a range of sizes in one go:
+
+```
+cd examples/energy_closure/problem_beam_vibration
+python ../beam_energy.py ../results/beam.json
 ```
 
-### Results of these runs
+## Result
 
-This section gives the output of the commands above. The beam and heat runs match the committed logs in `examples/energy_closure/results/` line for line, except the ROM error at the largest sizes ($P \ge 12$ for heat, $P = 50$ for the beam), where it is below $10^{-5}$ % and at round-off.
+This section shows what energy closure sees that the variance criterion does not.
 
-At tolerance $10^{-4}$:
+Mean ROM test error is $100\,\lVert u_{\mathrm{ROM}} - u \rVert_F / \lVert u \rVert_F$ over the whole
+trajectory, averaged over the 8 test runs. $\varepsilon^2(P)$ is the fraction of snapshot variance
+not captured by $P$ modes.
 
-| Study | Energy closure: $P$, ROM test error | Variance: $P$, ROM test error |
-|---|---|---|
-| Transient beam (`beam_energy.py`) | 10, 0.023 % | 4, 8.8 % |
-| Smooth Burgers (`burgers_energy.py`) | 5, 0.22 % | 9, 0.0022 % |
-| Transient heat (`heat_energy.py`) | 3, 0.012 % | 2, 0.20 % |
-
-- Beam: rank 65, $P_{\max} = 60$. The full-order budget misses by $7.5 \times 10^{-5}$ of the work input. The ROM error stays near 8.6 % from $P = 4$ to $P = 6$ and drops to 0.44 % at $P = 8$; variance stops too early.
-- Smooth Burgers: rank 25. The script's own solver reproduces the stored run to $3.7 \times 10^{-16}$. Here energy closure picks fewer modes than variance. The tolerances are not comparable, because energy is quadratic in the field.
-- Heat: rank 13. Both criteria pick between 1 and 4 modes at every tolerance from $10^{-2}$ to $10^{-6}$.
-
-`residual_check.py` compares energy closure with the projected full-order [residual](../appendix/glossary.qmd#residual), measured in the Euclidean norm and in the [dual norm](../appendix/glossary.qmd#dual-norm). At tolerance $10^{-4}$:
-
-| Study | Energy closure $P$ | Residual (Euclidean) $P$ | Residual (dual) $P$ | Variance $P$ |
+| $P$ | $\varepsilon^2$ | $e_d$ | $e_f$ | ROM test error |
 |---|---|---|---|---|
-| Beam | 10 | 20 | 6 | 4 |
-| Heat | 3 | 3 | 2 | 2 |
+| 3 | 3.1e-3 | 1.1e-2 | 4.4e-2 | 14.3 % |
+| 4 | 3.9e-5 | 7.2e-3 | 3.4e-3 | 8.8 % |
+| 5 | 6.8e-6 | 1.2e-2 | 4.4e-5 | 8.6 % |
+| 6 | 2.0e-6 | 3.4e-3 | 5.0e-5 | 8.6 % |
+| 7 | 3.7e-7 | 2.8e-4 | 3.7e-5 | 7.3 % |
+| 8 | 4.9e-8 | 2.8e-4 | 3.5e-5 | 0.44 % |
+| 9 | 2.3e-8 | 3.5e-4 | 5.4e-6 | 0.24 % |
+| **10** | 4.1e-9 | 2.1e-5 | 8.0e-7 | **0.023 %** |
 
-On the beam the Euclidean residual asks for twice the modes energy closure needs, and the dual residual stops at $P = 6$, where the ROM error is still 8.6 %.
+- At $\tau = 10^{-4}$, the variance criterion stops at $P = 4$: $\varepsilon^2(4) = 3.9 \times 10^{-5}$.
+  The ROM error is 8.8 %.
+- From $P = 4$ to $P = 7$ the ROM error stays between 7 % and 9 %, while $\varepsilon^2$ keeps
+  falling. The variance curve gives no sign that modes 8 to 10 matter.
+- $e_d$, the error in the energy dissipated by damping, stays between $2.8 \times 10^{-4}$ and
+  $1.2 \times 10^{-2}$ for $P = 4$ to $9$. It first falls below $10^{-4}$ at $P = 10$, where the ROM
+  error is 0.023 %.
+
+![Left: closure errors $e_d$, $e_f$ and the variance fraction $\varepsilon^2$ against $P$ (dotted line: $10^{-4}$). Right: ROM test error against $P$, with the size each criterion selects.](../assets/images/tutorials/energy-closure/beam.png){fig-alt="Left: closure errors e_d, e_f and the variance fraction epsilon squared against P, with a dotted line at 1e-4. Right: ROM test error against P, with the variance choice at P = 4 and the energy-closure choice at P = 10."}
+
+::: {.callout-tip}
+## Check the curve, not only $P^\ast$
+$e_d$ is not monotone here: $7.2 \times 10^{-3}$ at $P = 4$, then $1.2 \times 10^{-2}$ at $P = 5$.
+With `tol=1e-2`, `select` returns 4, but the errors stay below $10^{-2}$ only from $P = 6$. Always
+look at `ec.plot()` before you accept $P^\ast$.
+:::
 
 ## Try it
 
 This section tells you what to change.
 
-- In `burgers_kick.py`, change `lo, hi` (viscosity range), the kick period in `gate`, or the list `Ps` of ROM sizes.
-- To use the criterion in your own workflow, call `energy_closure(V, field, times, dissipation=..., force=...)` and `select(tol)`, as on the [concept page](../concepts/energy-closure.qmd).
+- Change `tol` in `ec.select(tol)`. At $10^{-5}$ it returns 13, with a ROM error of 0.0076 %.
+- To use the estimate on your own second-order problem, pass the velocity histories, the damping
+  matrix and the load histories of the training runs to `energy_closure`, as in step 3.

@@ -222,8 +222,9 @@ too coarse can miss the worst parameter.
 
 ### Energy closure {#energy-closure}
 
-Energy closure picks the basis size at which the energy dissipated and the work done, computed with
-the projected field, stop changing. It suits dynamics with localised or impulsive forcing. See
+Energy closure estimates the basis size as the smallest $P$ at which the energy dissipated and the
+work input, computed on the field projected on $P$ POD modes, are within a tolerance of their values
+at $P_{\max}$. It uses only the snapshots and the full-order operators. See
 [Energy closure](../concepts/energy-closure.qmd). Read:
 [Bhattacharyya and Cusumano 2021](references.qmd#bhattacharyya2021).
 

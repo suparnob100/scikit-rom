@@ -1,107 +1,152 @@
 ---
 title: "Energy closure"
-description: "Choosing the basis size from the convergence of the energy budget instead of variance."
+description: "Estimating the POD subspace dimension from the convergence of the energy dissipated and the work input on the projected data."
 ---
 
 ::: {.callout-note appearance="simple"}
 **Implemented in** [`skrom.workflow.energy_closure`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/workflow/energy_closure.py).
-Experiments: [`examples/energy_closure/`](../tutorials/energy-closure.qmd).
+Experiments: [Energy-closure experiments](../tutorials/energy-closure.qmd).
 :::
 
-## Why not just variance?
+## What it estimates
 
-This section tells you when the variance criterion fails and what energy closure does instead.
+This section states the question energy closure answers.
 
-The [POD tolerance](pod.qmd) keeps the POD (proper orthogonal decomposition) modes that carry most
-of the snapshot variance. In dynamical problems, a mode with little variance can still carry a lot
-of energy dissipation or work input, for example under localised or impulsive forcing. Dropping it
-spoils the ROM.
+You have training snapshots, their POD (proper orthogonal decomposition) modes
+$v_1, v_2, \dots$, and you must choose how many modes $P$ to keep. Energy closure estimates
+$P$ as the smallest dimension at which the projected training data carry the same energy flow
+as the full data: the same energy dissipated and the same work done by the external forces over
+the time window ([Bhattacharyya and Cusumano 2021](../appendix/references.qmd#bhattacharyya2021),
+[2025](../appendix/references.qmd#bhattacharyya2025b)).
 
-Energy closure ([Bhattacharyya and Cusumano 2021](../appendix/references.qmd#bhattacharyya2021),
-[2025](../appendix/references.qmd#bhattacharyya2025b)) picks the dimension $P$ at which the energy
-budget, computed on the projected field, has converged. The energy budget is the balance between
-the work the forces put in and the energy that dissipation takes out.
+The estimate uses only the snapshots and the full-order operators. No ROM is built or solved.
 
-## What is computed and how to call it
+## The estimate, step by step
 
-This section gives you the energy budget, the closure errors, and the call that computes them.
+This section gives the exact computation in `energy_closure` and `EnergyClosure.select`.
 
-The field $w$ and dissipation operator $D$ depend on the system:
+1. Choose the field $w$ the energy flows through and the dissipative operator $D$:
 
-| System | Field $w$ | Dissipation operator $D$ | Work |
-|---|---|---|---|
-| $M\ddot u + C\dot u + K u = f$ | velocity $\dot u$ | $C$ | $f^\top \dot u$ |
-| $M\dot u + K u = f$ | state $u$ | $K$ | $f^\top u$ |
+   | System | Field $w$ | Dissipative operator $D$ | Force term |
+   |---|---|---|---|
+   | $M\ddot u + C\dot u + K u = f$ | velocity $\dot u$ | damping $C$ | $f^\top \dot u$ |
+   | $M\dot u + K u = f$ | state $u$ | stiffness (diffusion) $K$ | $f^\top u$ |
 
-1. Project the field on the first $P$ modes,
-   $w_P = w_{\mathrm{ref}} + V_P V_P^\top (w - w_{\mathrm{ref}})$.
-2. Integrate in time (trapezoidal rule, summed over runs):
+2. For every run $r$ and every $P = 1, \dots, P_{\max}$, project the field on the first $P$ modes:
 
    $$
-   W_d(P) = \int w_P^\top D\, w_P \,dt, \qquad W_f(P) = \int f^\top w_P \,dt .
+   w_P = w_{\mathrm{ref}} + V_P V_P^\top (w - w_{\mathrm{ref}}),
    $$
 
-3. Compare each with its value at the largest dimension considered:
+   where $V_P = [v_1, \dots, v_P]$ and $w_{\mathrm{ref}}$ is the state the POD was centred on
+   (zero for velocities).
+
+3. Evaluate the two energies on the projected field, summed over the runs and integrated in time
+   with the trapezoidal rule:
+
+   $$
+   W_d(P) = \sum_r \int_0^T w_P^\top D_r\, w_P \,dt, \qquad
+   W_f(P) = \sum_r \int_0^T f_r^\top w_P \,dt .
+   $$
+
+4. Measure how far each energy is from its value at $P_{\max}$:
 
    $$
    e_d(P) = \left| 1 - \frac{W_d(P)}{W_d(P_{\max})} \right|, \qquad
    e_f(P) = \left| 1 - \frac{W_f(P)}{W_f(P_{\max})} \right|.
    $$
 
-4. Select the smallest $P$ with both errors below the tolerance (default $10^{-4}$).
+5. The estimate for a tolerance $\tau$ (default $10^{-4}$) is
 
-`energy_closure` computes steps 1 to 3, and `select` does step 4:
+   $$
+   P^\ast(\tau) = \min \{\, P \ge p_{\mathrm{init}} : e_d(P) < \tau \ \text{and}\ e_f(P) < \tau \,\}.
+   $$
+
+   If no $P$ qualifies, $P^\ast = P_{\max}$. Without external forces, or when the forces do no
+   work ($W_f(P_{\max}) = 0$), the condition is $e_d(P) < \tau$ alone.
+
+## Call it
+
+This section shows the call and its options.
 
 ```python
 from skrom.workflow import energy_closure, velocity_from_displacement
 
 v = velocity_from_displacement(displacement, times)        # np.gradient along time
-ec = energy_closure(V, v, times, dissipation=C, force=f)    # -> EnergyClosure
-P = ec.select(tol=1e-4)
-ec.plot(tol=1e-4)
+ec = energy_closure(V, v, times, dissipation=C, force=f)    # steps 2 to 4 -> EnergyClosure
+P = ec.select(tol=1e-4)                                     # step 5
+ec.plot(tol=1e-4)                                           # e_d and e_f against P
 ```
 
 - `field` is `(n_runs, n_t, n_dof)` or `(n_t, n_dof)`.
-- `dissipation` can be one matrix shared by all runs, a list per run, or a callable of the run
-  index. `force` can be an array shaped like `field`, a list per run, or a callable; one array is
-  not shared across runs. `force=None` means only dissipation decides.
-- Use `weight=W` for a $W$-orthonormal basis. The projection in step 1 is then
-  $w_P = w_{\mathrm{ref}} + V_P V_P^\top W (w - w_{\mathrm{ref}})$. Use `reference=` only when the field
-  is the state; leave it out for velocities.
-- `energy_closure` raises an error when the dissipated energy at $P_{\max}$ is zero, for example for
-  an undamped system. Energy closure needs dissipation.
-- `EnergyClosure` holds `n_modes`, `dissipated`, `work_input` (`None` without force or when the
-  force does no work), `dissipated_full`, `work_input_full`, the properties `e_d` and `e_f`,
-  `select(tol=1e-4, *, p_init=1)`, `as_rows()` and `plot()`. `select` falls back to $P_{\max}$ if
-  nothing converges.
+- `dissipation` is one matrix for all runs, a list with one per run, or a callable of the run
+  index. `force` is an array shaped like `field`, a list per run, or a callable. `force=None`
+  means no external force.
+- `weight=W`: the basis is $W$-orthonormal. Step 2 then uses $V_P V_P^\top W$.
+- `reference=`: the centring state $w_{\mathrm{ref}}$. Pass it only when the field is the state.
+- `p_max=`: the largest dimension evaluated. Default: all columns of `V`.
+- The call raises an error when $W_d(P_{\max}) = 0$, for example for an undamped system.
+- `EnergyClosure` holds `n_modes`, `dissipated` ($W_d$), `work_input` ($W_f$, or `None`),
+  `dissipated_full` and `work_input_full` (the same integrals on the unprojected field), the
+  properties `e_d` and `e_f`, and the methods `select`, `as_rows` and `plot`.
+
+## Check the estimate
+
+This section tells you what the estimate does and does not guarantee, and what to check.
+
+- **It is not a ROM error bound.** $P^\ast$ says the projected training data reproduce the energy
+  flow. It says nothing directly about the Galerkin ROM error. Solve the ROM at $P^\ast$ on test
+  parameters to know the error.
+- **The reference is $P_{\max}$, not the full order.** $e_d(P_{\max}) = e_f(P_{\max}) = 0$ by
+  construction. Take $P_{\max}$ at or near the rank of the snapshot matrix, and check that
+  `ec.dissipated[-1] / ec.dissipated_full` and `ec.work_input[-1] / ec.work_input_full` are close to 1.
+- **The errors need not decrease monotonically.** Write $w = w_P + \delta_P$. Then
+  $w^\top D w - w_P^\top D w_P = 2\, w_P^\top D\, \delta_P + \delta_P^\top D\, \delta_P$. The projection
+  is orthogonal in the Euclidean (or $W$) inner product, not in $D$, so the cross term
+  $w_P^\top D\, \delta_P$ is not zero and can have either sign. $W_f(P)$ is linear in $w_P$ and can
+  also overshoot. $P^\ast$ is the *first* dimension below $\tau$. Look at `ec.plot()` and check that
+  both errors stay below $\tau$ for $P > P^\ast$.
+
+## How it differs from the variance criterion
+
+This section explains when the two criteria give different dimensions.
+
+The variance criterion uses the singular values $\sigma_i$ of the snapshot matrix. The fraction of
+variance not captured by $P$ modes is
+
+$$
+\varepsilon^2(P) = \frac{\sum_{i > P} \sigma_i^2}{\sum_i \sigma_i^2},
+$$
+
+and the variance estimate is the smallest $P$ with $\varepsilon^2(P) < \tau$.
+
+- $e_d$ generalises $\varepsilon^2$. Take the snapshot field itself as $w$, $D = I$, no centring,
+  and $P_{\max}$ equal to the rank. Then $W_d(P) = \sum_{i \le P} \sigma_i^2$ and
+  $e_d(P) = \varepsilon^2(P)$ for a uniform time step, up to the trapezoidal end weights. Energy closure replaces the
+  identity by the physical operators $D$ and $f$. This is why the two are compared at the same $\tau$.
+- [`svd_mode_selector`](pod.qmd) uses another convention: its tolerance applies to the square
+  root, and its tail starts at the last kept mode. `svd_mode_selector(tolerance=t)` returns
+  exactly one mode more than the variance estimate at $\tau = t^2$.
+- $\varepsilon^2$ weights every dof equally. $W_d$ weights the field by $D$ (damping, or diffusion,
+  which grows with the gradients), and $W_f$ weights it by where the force acts. A mode with a
+  small $\sigma_i$ can carry a large share of $W_d$ or $W_f$, for example under localised or
+  impulsive forcing. Then $e_d$ or $e_f$ converges later than $\varepsilon^2$, and $P^\ast$ is larger
+  than the variance estimate.
+
+## Example
+
+This section points you to a worked case.
+
+[Energy closure: basis size for a damped beam](../tutorials/energy-closure.qmd) applies the
+estimate to a transient, damped cantilever. At $\tau = 10^{-4}$ the variance criterion keeps
+4 modes, and the Galerkin ROM error is 8.8 %. Energy closure keeps 10 modes, and the ROM error is
+0.023 %. Between $P = 4$ and $P = 7$ the ROM error stays between 7 % and 9 % while $\varepsilon^2$
+keeps falling. $e_d$ stays above $10^{-4}$ until $P = 10$.
 
 ::: {.callout-warning}
-The reference is the energy at $P_{\max}$, **not** the full-order energy. Choose `p_max` close to the
-rank of the snapshot data (the default uses all columns of `V`). The criterion was developed for
-steady-state structural vibration; transient windows and first-order systems are marked
-experimental in the module.
+The criterion was developed for the steady-state vibration of structures. Transient windows and
+first-order systems are marked experimental in the module.
 :::
-
-## Results in the repository
-
-This section gives you the comparison recorded in the repository and its limits.
-
-`examples/energy_closure/README.md` compares the two criteria at tolerance $10^{-4}$. The ROM
-error is the mean relative error over test runs.
-
-| Problem | Variance: modes, ROM error | Energy closure: modes, ROM error |
-|---|---|---|
-| Transient beam | 4, 8.8 % | 10, 0.023 % |
-| Kicked Burgers | 18, about 0.7 % (estimated) | 33, about 0.07 % (estimated) |
-| Smooth Burgers | 9, 0.002 % | 5, 0.22 % |
-| Transient heat | 2, 0.20 % | 3, 0.012 % |
-
-- The Kicked Burgers errors are estimated from the neighbouring sizes in the sweep; the selected
-  sizes 18 and 33 were not run. See [the tutorial](../tutorials/energy-closure.qmd).
-- With localised or impulsive forcing, energy closure keeps the modes the ROM needs.
-- For smooth Burgers both criteria track accuracy. The tolerances are not directly comparable,
-  because energy is quadratic in the field.
-- These are small studies. They do not establish the criterion in general.
 
 ## Further reading
 
@@ -109,4 +154,4 @@ This section points you to the papers behind energy closure.
 
 - [Bhattacharyya and Cusumano 2021](../appendix/references.qmd#bhattacharyya2021): the criterion, on a kicked beam.
 - [Bhattacharyya and Cusumano 2022](../appendix/references.qmd#bhattacharyya2022): an experimental test.
-- [Bhattacharyya and Cusumano 2025](../appendix/references.qmd#bhattacharyya2025b): a nonsmooth oscillator.
+- [Bhattacharyya and Cusumano 2025](../appendix/references.qmd#bhattacharyya2025b): the convergence rule implemented here, on a nonsmooth oscillator.
