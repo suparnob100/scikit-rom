@@ -69,7 +69,8 @@ def reveal(folder):
     import sys
     folder = str(Path(folder).resolve())
     if sys.platform.startswith("win"):
-        os.startfile(folder)                     # noqa: S606 - a local folder of this workspace
+        from .winfront import reveal_in_front    # opened by a background process: raise it over the browser
+        reveal_in_front(folder)
     elif sys.platform == "darwin":
         subprocess.Popen(["open", folder])
     else:
@@ -174,9 +175,11 @@ class StudyBusy(RuntimeError):
 
 
 _PICK_FOLDER = r"""
-import sys, tkinter
+import runpy, sys, tkinter
 from tkinter import filedialog
+front = runpy.run_path(sys.argv[2])            # winfront.py: raise the dialog over the browser
 root = tkinter.Tk(); root.withdraw(); root.attributes("-topmost", True)
+front["raise_own_dialog"]()
 print(filedialog.askdirectory(parent=root, initialdir=sys.argv[1], title="Where should the study folder go?", mustexist=False) or "")
 """
 
@@ -185,7 +188,8 @@ def _pick_folder(start):
     """The folder chosen in this machine's own folder dialog ('' when cancelled or when no dialog can open)."""
     import subprocess
     try:
-        r = subprocess.run([sys.executable, "-c", _PICK_FOLDER, start], capture_output=True, text=True, timeout=600)
+        r = subprocess.run([sys.executable, "-c", _PICK_FOLDER, start, str(Path(__file__).with_name("winfront.py"))],
+                           capture_output=True, text=True, timeout=600)
         return str(Path(r.stdout.strip())) if r.stdout.strip() else ""
     except (OSError, subprocess.SubprocessError):
         return ""

@@ -4,6 +4,12 @@
 'use strict';
 
 const TEMPLATES = {
+  // no example: a unit square, P1 elements and nothing else; parameters, weak forms and boundary conditions are added
+  // in Preprocessing (the checks list what is still missing)
+  blank: { blank: true, label: 'Blank study', desc: 'Start from nothing: no parameters, no weak forms, no boundary conditions. Add your own in Preprocessing.', study: {
+    title: 'New study', mesh: { source: 'constructor', class: 'MeshTri', constructor: 'init_sqsymmetric', args: '', refine: 3 },
+    element: { name: 'ElementTriP1' }, parameters: [],
+    equation: { type: 'linear', terms: [], dirichlet: [] }, run: { n_snapshots: 16 } } },
   poisson: { group: 'Thermal', label: 'Poisson equation on a square', desc: 'Steady diffusion with a source; Galerkin POD on affine terms. The usual starting point for heat or potential problems.', study: {
     title: 'Poisson problem', mesh: { source: 'constructor', class: 'MeshTri', constructor: 'init_sqsymmetric', args: '', refine: 4 },
     element: { name: 'ElementTriP1' }, parameters: [{ name: 'k', low: 1, high: 10 }, { name: 'f0', low: 0.5, high: 2 }],

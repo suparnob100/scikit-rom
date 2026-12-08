@@ -52,7 +52,8 @@ window.STUDIO_UI = (function () {
     close();
     const T = window.STUDY_TEMPLATES || {}, keys = Object.keys(T), list = studies();
     const welcome = mode === 'welcome';
-    let tab = mode === 'open' ? 'open' : 'new', tpl = keys[0], loc = '';
+    const BLANK = keys.find((k) => T[k].blank);           // the blank study: not an example, offered next to the areas
+    let tab = mode === 'open' ? 'open' : 'new', tpl = keys.find((k) => !T[k].blank), loc = '';
     const back = document.createElement('div');
     back.className = 'sp-back';
     back.innerHTML = `<div class="sp-dlg" role="dialog" aria-modal="true" aria-labelledby="sp-h"></div>`;
@@ -66,9 +67,9 @@ window.STUDIO_UI = (function () {
       ['Fluid', 'Flow: Stokes, viscous Burgers.'],
       ['Transport and reaction', 'Advection, diffusion and reaction of species, several materials.']];
     let area = null;
-    const inArea = (a) => keys.filter((k) => (T[k].group || 'Other') === a)
+    const inArea = (a) => keys.filter((k) => !T[k].blank && (T[k].group || 'Other') === a)
       .sort((x, y) => !!T[x].example - !!T[y].example);
-    const areas = () => AREAS.concat(keys.some((k) => !AREAS.some(([a]) => a === (T[k].group || 'Other'))) ? [['Other', 'Further examples.']] : []);
+    const areas = () => AREAS.concat(keys.some((k) => !T[k].blank && !AREAS.some(([a]) => a === (T[k].group || 'Other'))) ? [['Other', 'Further examples.']] : []);
     if (!window.STUDY_EXAMPLES_LOADED) {
       window.STUDY_EXAMPLES_LOADED = fetch('/api/examples').then((r) => (r.ok ? r.json() : [])).then((list) => {
         for (const e of list) if (!T[e.key]) T[e.key] = Object.assign({ example: true }, e);
@@ -83,17 +84,19 @@ window.STUDIO_UI = (function () {
       const exists =(n) => list.some((s) => s.name === n) || (window.STUDIO && window.STUDIO.studies && window.STUDIO.studies[n]);
       dlg.innerHTML = `
         <h2 id="sp-h">${welcome ? 'Welcome to scikit-rom studio' : tab === 'new' ? 'New study' : 'Open a study'}</h2>
-        <p class="sp-sub">${welcome && tab === 'new' ? 'This workspace has no studies yet. A study is a scikit-rom problem folder (domain, parameters, weak forms, problem definition) that the studio writes and runs for you. Start from any example and edit every part of it.'
-          : tab === 'new' ? 'Start from any example and change everything: mesh, unknowns, bilinear and linear forms, residual and Jacobian, boundary conditions, parameters. These are examples, not a list of the problems the studio can handle; any weak form you can write works.' : 'Studies in this workspace, most recently run first.'}</p>
+        <p class="sp-sub">${welcome && tab === 'new' ? 'This workspace has no studies yet. A study is a scikit-rom problem folder (domain, parameters, weak forms, problem definition) that the studio writes and runs for you. Start blank, or from any example, and edit every part of it.'
+          : tab === 'new' ? 'Start blank, or from any example, and change everything: mesh, unknowns, bilinear and linear forms, residual and Jacobian, boundary conditions, parameters. These are examples, not a list of the problems the studio can handle; any weak form you can write works.' : 'Studies in this workspace, most recently run first.'}</p>
         <div class="sp-tabs" role="tablist"><button class="sp-tab" role="tab" data-tab="new" aria-selected="${tab === 'new'}">New study</button><button class="sp-tab" role="tab" data-tab="open" aria-selected="${tab === 'open'}">Open (${list.length})</button></div>
         ${tab === 'new' && !area ? `
+          ${BLANK ? `<button class="sp-card" data-blank="1" style="padding:16px;margin-top:14px;width:100%"><b style="font-size:16px">${esc(T[BLANK].label)}</b><span>${esc(T[BLANK].desc)}</span></button>` : ''}
           <h3>Examples</h3>
           <div class="sp-grid">${areas().map(([a, d]) => `<button class="sp-card" data-area="${esc(a)}" style="padding:16px"><b style="font-size:16px">${esc(a)}</b><span>${esc(d)}</span>
             <span style="margin-top:6px">${inArea(a).length} examples</span></button>`).join('')}</div>
           <div class="sp-foot">${welcome ? '' : '<button class="sp-btn" data-act="cancel">Cancel</button>'}</div>`
         : tab === 'new' ? `
-          <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><button class="sp-btn" data-act="areas" type="button">← All examples</button><h3 style="margin:0">${esc(area)}</h3></div>
-          <div class="sp-grid" style="margin-top:10px">${inArea(area).map((k) => `<button class="sp-card" data-tpl="${k}" aria-pressed="${k === tpl}"${T[k].missing && T[k].missing.length ? ' disabled title="Needs ' + esc(T[k].missing.join(', ')) + ' from a scikit-rom source checkout"' : ''}><b>${esc(T[k].label)}</b><span>${esc(T[k].desc || '')}</span>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><button class="sp-btn" data-act="areas" type="button">${area === BLANK ? '← Back' : '← All examples'}</button><h3 style="margin:0">${esc(area === BLANK ? T[BLANK].label : area)}</h3></div>
+          ${area === BLANK ? `<p class="sp-sub" style="margin-top:10px">${esc(T[BLANK].desc)}</p>` : ''}
+          <div class="sp-grid" style="margin-top:10px">${(area === BLANK ? [] : inArea(area)).map((k) => `<button class="sp-card" data-tpl="${k}" aria-pressed="${k === tpl}"${T[k].missing && T[k].missing.length ? ' disabled title="Needs ' + esc(T[k].missing.join(', ')) + ' from a scikit-rom source checkout"' : ''}><b>${esc(T[k].label)}</b><span>${esc(T[k].desc || '')}</span>
             <span style="margin-top:6px"><code>${esc((T[k].study.element || {}).name || '')}</code> &middot; ${esc((T[k].study.parameters || []).map((p) => p.name).join(', '))}${T[k].slow ? ' &middot; larger model, minutes per run' : ''}</span></button>`).join('')}</div>
           <div class="sp-row"><label for="sp-name">Study name</label><input id="sp-name" spellcheck="false" autocomplete="off" value="${esc(suggest(tpl, exists))}"></div>
           <div class="sp-row"><label for="sp-loc">Location</label><input id="sp-loc" spellcheck="false" autocomplete="off" value="${esc(loc)}" placeholder="${esc(window.WORKSPACE || '')}"><button class="sp-btn" data-act="browse" type="button">Browse…</button></div>
@@ -107,6 +110,8 @@ window.STUDIO_UI = (function () {
           <div class="sp-err" id="sp-oferr" role="alert"></div>
           <div class="sp-foot">${welcome ? '' : '<button class="sp-btn" data-act="cancel">Cancel</button>'}</div>`}`;
       if (tab === 'new' && !area) {
+        const blankCard = dlg.querySelector('[data-blank]');
+        if (blankCard) blankCard.addEventListener('click', () => { area = BLANK; tpl = BLANK; draw(); });
         dlg.querySelectorAll('[data-area]').forEach((b) => b.addEventListener('click', () => {
           area = b.dataset.area; const ks = inArea(area); if (ks.indexOf(tpl) < 0) tpl = ks[0]; draw();
         }));
@@ -204,8 +209,9 @@ window.STUDIO_UI = (function () {
   }
 
   function suggest(tpl, exists) {
-    for (let i = 1; i < 1000; i++) { const n = tpl + '_' + i; if (!exists(n)) return n; }
-    return tpl + '_new';
+    const base = (window.STUDY_TEMPLATES || {})[tpl] && window.STUDY_TEMPLATES[tpl].blank ? 'study' : tpl;
+    for (let i = 1; i < 1000; i++) { const n = base + '_' + i; if (!exists(n)) return n; }
+    return base + '_new';
   }
 
   function download(blob, name) {

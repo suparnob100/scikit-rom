@@ -174,7 +174,7 @@ window.STUDIO = {
     st.name = name;
     if (!st.category && window.STUDY_TEMPLATES[tpl].group) st.category = window.STUDY_TEMPLATES[tpl].group;   // Study menu: "Thermal / ..."
     this.studies[name] = st;
-    this.push('new study ' + name + ' from the example "' + window.STUDY_TEMPLATES[tpl].label + '"');
+    this.push(window.STUDY_TEMPLATES[tpl].blank ? 'new blank study ' + name : 'new study ' + name + ' from the example "' + window.STUDY_TEMPLATES[tpl].label + '"');
     await this.commit(name);
   },
 

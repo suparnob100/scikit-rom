@@ -36,8 +36,8 @@ $[0, 10]$ without solving the [full-order model](../appendix/glossary.qmd#fom) e
 This section creates the study folder.
 
 1. In the ribbon, under **Problem folder**, click **New study**.
-2. Studio has no blank study, so start from an example. Choose **Thermal**, then
-   **Poisson equation on a square**. You replace its mesh, forms and parameter in the next steps.
+2. Choose **Thermal**, then **Poisson equation on a square**. You replace its mesh, forms and
+   parameter in the next steps. To start with nothing at all, choose **Blank study** instead.
 3. In **Study name**, type `mwe_diffusion`.
 4. Leave **Location** at the workspace, or click **Browse…** to pick a folder.
 5. Click **Create study**.
