@@ -114,7 +114,7 @@ if /i "%~1"=="setup" (
 )
 powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%REPO%\stop_studio_sessions.ps1" -Workspace "%STUDIO_WORKSPACE%" -Port "%PORT%" -Launcher "%~f0"
 if errorlevel 1 goto fail
-echo Starting scikit-rom studio at http://127.0.0.1:%PORT%/  with "%PY%"
+echo Starting scikit-rom studio with "%PY%" (port %PORT%, or the next free one; the address is printed below)
 echo Studies are stored in "%STUDIO_WORKSPACE%"
 "%PY%" -m skrom.studio --workspace "%STUDIO_WORKSPACE%" --port %PORT%
 if errorlevel 1 (

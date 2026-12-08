@@ -112,6 +112,10 @@ def normalize(study):
         # one total and three shares, chosen together before the runs (was: N training + N test, re-split later).
         # A study that names its design ("separate": N + N, "pool") keeps it, so its stored results stay valid.
         sm["design"] = "split"
+    if uses_listed_points(s):
+        # listed points (Snapshots table or CSV) are one pool cut by the study's shares: the older designs would
+        # train on all of them and draw extra test runs, out of step with the shares the Snapshots panel shows
+        sm["design"] = "split"
     if sm.get("design") == "split":
         sm["split"] = split_settings(s)
         run.setdefault("n_runs", 2 * int(run["n_snapshots"]))
@@ -386,10 +390,10 @@ def render_params(study):
     rng = ", ".join(f"({_pyval(p['low'])}, {_pyval(p['high'])})" for p in ps)
     names = [p["name"] for p in ps]
     smp = sm.get("sampler", "generate_sobol")
-    design = sm.get("design", "separate")
     custom = smp == "python"
     listed = uses_listed_points(study)       # points typed in the Snapshots table or uploaded as CSV
-    imports = ["generate_sobol"] if smp == "generate_sobol" or (listed and design == "separate") else ([] if custom or listed else [smp])
+    design = "split" if listed else sm.get("design", "separate")   # listed points: one pool cut by the shares (normalize)
+    imports = [] if custom or listed else [smp]
     if design == "pool":
         imports.append(sm.get("splitter", "train_test_split"))
 
@@ -449,10 +453,8 @@ def parameters(N_runs={n_runs(study)}):
         body = f"""    params = {draw("2 * N_snap", int(sm.get("train_seed", 0)))}
     train_mask, test_mask = {sp}(len(params), train_percentage={pct!r})"""
     else:
-        test_draw = (f"generate_sobol(len(param_ranges), N_snap, param_ranges, seed={int(sm.get('test_seed', 1))})"
-                     if listed else draw("N_snap", int(sm.get("test_seed", 1))))   # listed points train; test runs are drawn
         body = f"""    params_train = {draw("N_snap", int(sm.get("train_seed", 0)))}
-    params_test = {test_draw}
+    params_test = {draw("N_snap", int(sm.get("test_seed", 1)))}
     params = np.vstack([params_train, params_test])
     train_mask = np.zeros(len(params), dtype=bool)
     train_mask[:N_snap] = True
@@ -462,7 +464,7 @@ PARAMETER_NAMES = {names!r}
 SAMPLING_KEY = {sampling_key(study)!r}   # which points are run (the studio flags stored runs made with another)
 
 
-def parameters(N_snap={n_runs(study) if listed else int(study["run"]["n_snapshots"])}):
+def parameters(N_snap={int(study["run"]["n_snapshots"])}):
     """Parameter samples and train / test masks ({"one pool split by " + sm.get("splitter", "train_test_split") if design == "pool" else "training samples first, then test samples"})."""
     param_ranges = [{rng}]
 {body}

@@ -29,14 +29,15 @@ foreach ($proc in $processes) {
 }
 
 function Get-StudioPortListeners {
-    Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq $Port
+    # listeners on the port that belong to a Studio of this workspace (the ones closed below)
+    Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+        Where-Object { $_.LocalPort -eq $Port -and $studios.ContainsKey([int]$_.OwningProcess) }
 }
 
-# Leave a listener alone unless it is a Studio server for this workspace.
-$listeners = @(Get-StudioPortListeners)
-foreach ($listener in $listeners) {
+# Leave a listener alone unless it is a Studio server for this workspace: the Studio then starts on the next free port.
+foreach ($listener in @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object LocalPort -eq $Port)) {
     if (!$studios.ContainsKey([int]$listener.OwningProcess)) {
-        throw "Port $Port is in use by PID $($listener.OwningProcess). Choose another SCIKIT_ROM_PORT."
+        Write-Host "Port $Port is in use by another program (PID $($listener.OwningProcess)); the Studio will use the next free port."
     }
 }
 
@@ -71,7 +72,7 @@ foreach ($proc in $roots.Values) {
 if ($roots.Count -gt 0) {
     $deadline = (Get-Date).AddSeconds(10)
     while (@(Get-StudioPortListeners).Count -gt 0) {
-        if ((Get-Date) -ge $deadline) { throw "Port $Port did not become free." }
+        if ((Get-Date) -ge $deadline) { break }   # the Studio then starts on the next free port
         Start-Sleep -Milliseconds 200
     }
 }

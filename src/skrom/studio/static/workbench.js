@@ -164,7 +164,7 @@ class Component extends DCLogic {
       this.setState({ queryTables: { ...tables, [physKey]: { ...(latest?.schema === querySchema ? latest : queryTable), ...change } } });
     };
     const numericCell = (value) => /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()) && Number.isFinite(Number(value));
-    const validPoint = (row) => row.length === queryColumns.length && row.every(numericCell);
+    const validPoint = (row) => Array.isArray(row) && row.length === queryColumns.length && row.every((v) => numericCell(String(v ?? '')));
     const queryFomFlags = queryTable.rows.map((_, i) => !!queryTable.fomRows?.[i]);
     const activePoint = queryTable.rows[queryTable.selected];
     const queryMu = () => (validPoint(activePoint) ? activePoint : defaultPoint).map(Number);
@@ -191,10 +191,20 @@ class Component extends DCLogic {
     // training points table (Snapshots > 1, listed points): the cells as typed are a draft; the study keeps the last
     // complete list (sampling.points), so params.py, the checks and the parameter plot always see valid numbers
     const listBase = JSON.stringify((SD && SD.sampling && SD.sampling.points) || []);
+    // the stored list as table cells, one per parameter: a list saved before the parameters changed (one added or
+    // removed) has rows of another width; those rows are shown to be filled in again, never drawn as they are
+    const draftOf = () => {
+      const raw = JSON.parse(listBase), stored = Array.isArray(raw) ? raw : [];
+      const rows = stored.map((r) => Array.isArray(r) && r.length === queryColumns.length ? r.map((v) => v == null ? '' : String(v)) : queryColumns.map(() => ''));
+      const kept = rows.map(validPoint), off = kept.map((ok, i) => ok ? 0 : i + 1).filter(Boolean);
+      return { study: PB.study, base: listBase, schema: querySchema, rows, kept, kbase: JSON.stringify(rows.filter(validPoint).map((r) => r.map(Number))),
+        notice: off.length ? (off.length === 1 ? 'Row ' + off[0] + ' does' : 'Rows ' + off.slice(0, 8).join(', ') + ' do') + ' not have one number per parameter ('
+          + queryColumns.map((q) => q.l).join(', ') + '). Fill in the empty cells or remove the row(s).' : '' };
+    };
     const trainDraft = st.trainDraft && st.trainDraft.study === PB.study && st.trainDraft.base === listBase && st.trainDraft.schema === querySchema
-      ? st.trainDraft : { study: PB.study, base: listBase, schema: querySchema, rows: JSON.parse(listBase).map((r) => r.map(String)), kept: JSON.parse(listBase).map(() => true), notice: '' };
+      ? st.trainDraft : draftOf();
     // complete rows go to the study; a row being retyped keeps its last complete value, a new row waits until complete
-    const prevByRow = (d) => { const base = JSON.parse(d.base); let n = 0; return (d.kept || []).map((on) => on ? base[n++] ?? null : null); };
+    const prevByRow = (d) => { const base = JSON.parse(d.kbase || d.base); let n = 0; return (d.kept || []).map((on) => on ? base[n++] ?? null : null); };
     const commitTrain = (rows, notice, prev = prevByRow(trainDraft)) => {
       const open = rows.map((r, i) => validPoint(r) ? 0 : i + 1).filter(Boolean);
       const kept = rows.map((r, i) => validPoint(r) || prev[i] != null);      // rows that are in the study's list
@@ -205,13 +215,18 @@ class Component extends DCLogic {
       set({ trainDraft: { study: PB.study, base, schema: querySchema, rows, kept,
         notice: open.length ? (open.length === 1 ? 'Row ' + open[0] + ' is' : 'Rows ' + open.join(', ') + ' are') + ' not complete: ' + (open.every((i) => kept[i - 1]) ? 'the runs keep the last complete values' : 'a new row joins the runs') + ' until every cell has a number.' : notice || '' } });
     };
-    const SMPd = (SD && SD.sampling) || {}, isSplitD = SMPd.design === 'split';
-    const SPLS = Object.assign({ train: 0.6, val: 0.2, test: 0.2, method: 'random' }, SMPd.split || {});
-    // listed points (Snapshots > 1: table or CSV) replace the sampler for the fixed sample only; greedy never reads them
+    const SMPd = (SD && SD.sampling) || {};
+    // listed points (Snapshots > 1: table or CSV) replace the sampler for the fixed sample only; greedy never reads them.
+    // They are always one pool cut by the shares below (codegen.normalize sets the split design), so the
+    // training / validation / test counts shown here are the ones the runs get
     const useList = !!SMPd.use_points && !greedy, LISTED = useList ? (SMPd.points || []) : null;
+    const isSplitD = SMPd.design === 'split' || useList;
+    const SPLS = Object.assign({ train: 0.6, val: 0.2, test: 0.2, method: 'random' }, SMPd.split || {});
+    // [train, val, test] runs of n as skrom.workflow.train_val_test_split counts them (a share above zero keeps a run)
+    const splitCounts = (n, val, test) => { let v = Math.round(n * val), t = Math.round(n * test);
+      if (test > 0 && !t && n - v >= 2) t = 1; if (val > 0 && !v && n - t >= 2) v = 1; return [n - v - t, v, t]; };
     const perSet = useList ? Math.max(1, LISTED.length) : Math.max(1, parseInt(RUN.n_snapshots, 10) || 16);
-    const sepD = !SMPd.design || SMPd.design === 'separate';   // separate design: the listed points train, test runs are drawn
-    const planned = useList ? (sepD ? 2 * perSet : perSet) : isSplitD ? Math.max(3, parseInt(RUN.n_runs, 10) || 2 * perSet) : 2 * perSet;
+    const planned = useList ? perSet : isSplitD ? Math.max(3, parseInt(RUN.n_runs, 10) || 2 * perSet) : 2 * perSet;
     const runArg = useList ? perSet : isSplitD ? planned : perSet;          // what parameters(N) is called with
     if (isSplitD) { st.trainPct = Math.round(SPLS.train * 100); st.valPct = Math.round(SPLS.val * 100);
       st.split = { random: 'random', stratified: 'strat', extrapolation: 'extrap' }[SPLS.method] || 'random'; }
@@ -367,6 +382,7 @@ class Component extends DCLogic {
       (wrap ? '; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.25' : '; white-space: nowrap');
     const setUseList = (on) => { if (!SD) return;
       window.STUDIO.edit(PB.study, () => { SD.sampling = SD.sampling || {}; SD.sampling.use_points = on;
+        if (on) SD.sampling.design = 'split';                    // the listed points are cut by the shares of step 1
         if (on && !(SD.sampling.points || []).length) {         // start from the planned points (or the box centre), then edit
           const P0 = PLAN && !PLAN.error && PLAN.params ? PLAN.params : [queryColumns.map((q) => +lerp(0.5, q.min, q.max).toPrecision(12))];
           SD.sampling.points = P0.map((r) => r.map((v) => +Number(v).toPrecision(12))); } }); };
@@ -396,7 +412,7 @@ class Component extends DCLogic {
     const SPL = STG.split;
     const SMP = (SD && SD.sampling) || {};
     if (!FOM && !isKF) {                 // before the runs: the shares chosen in step 1, of the planned total
-      if (isSplitD) { nTrain = Math.round(planned * SPLS.train); nVal = Math.round(planned * SPLS.val); nTest = planned - nTrain - nVal; }
+      if (isSplitD) [nTrain, nVal, nTest] = splitCounts(planned, SPLS.val, SPLS.test);
       else { const pct = SMP.design === 'pool' ? Number(SMP.train_percentage || 0.5) : 0.5;
         nTrain = SMP.design === 'pool' ? Math.round(planned * pct) : perSet; nVal = 0; nTest = planned - nTrain; } }
     // shares or total changed after the runs: the stored split is the old one until Run full model re-applies it (stored runs load)
@@ -419,6 +435,7 @@ class Component extends DCLogic {
     // the exact counts of the planned split (train_val_test_split rounds), once the preview has them
     const planCnt = PLAN && PLAN.key === planKey && !PLAN.error ? [PLAN.train, PLAN.val, PLAN.test].map((m) => m.filter(Boolean).length) : null;
     if (!FOM && planCnt) [nTrain, nVal, nTest] = planCnt;
+    const tgtCnt = planCnt || splitCounts(planned, st.valPct / 100, Math.max(0, 100 - st.trainPct - st.valPct) / 100);   // the shares' run counts
     if (FOM) { const tm_ = (SPL || FOM).train_mask, te_ = (SPL || FOM).test_mask;
       nTrain = tm_.filter(Boolean).length; nVal = SPL ? SPL.val_mask.filter(Boolean).length : 0; nTest = te_.filter(Boolean).length; }
     const GIND = [
@@ -1707,15 +1724,14 @@ class Component extends DCLogic {
       comparisonGrid,
       noData: noData || (isRes && st.rtab === 'cmp' && !rows.length ? 'Evaluate a method to compare results on the current basis and test set.'
         : isRes && st.rtab === 'exp' && !exps.length ? 'ROM evaluations will appear here.' : ''), isCmp: isRes && st.rtab === 'cmp' && rows.length > 0, isExp: isRes && st.rtab === 'exp' && exps.length > 0, exps, sweep: () => set({ rtab: 'exp' }), paths, rects, trun: trun, trunTxt: FOM && nTest ? 'p' + trun + ' of ' + nTest : 'no test runs yet', trunMax: Math.max(1, FOM ? nTest : 1), setTrun: (e) => set({ trun: Number(e.target.value) }),
-      tgtTrain: planCnt ? planCnt[0] : Math.round(planned * st.trainPct / 100), tgtVal: planCnt ? planCnt[1] : Math.round(planned * st.valPct / 100), testPct: 100 - st.trainPct - st.valPct,
-      tgtTest: planCnt ? planCnt[2] : planned - Math.round(planned * st.trainPct / 100) - Math.round(planned * st.valPct / 100),
+      tgtTrain: tgtCnt[0], tgtVal: tgtCnt[1], testPct: 100 - st.trainPct - st.valPct, tgtTest: tgtCnt[2],
       valHint: st.valPct === 0 ? 'No validation runs: choose modes by variance tolerance or a fixed number.' : 'Validation runs are used only to choose the number of modes by validation error (Basis) and for the learning curve. Set 0 if you choose modes by variance or a fixed number.',
       splitPending, splitPendingTxt: splitPending ? 'The number of runs or the shares changed since the runs were split. Press ' + (FOM.n_samples === planned ? 'Load the ' + planned + ' stored runs' : 'Run full model') + ' below to apply them' + (FOM.n_samples === planned ? ' (nothing is solved again).' : '.') : '',
       tgtNote: 'Current split above: ' + nTrain + ' / ' + nVal + ' / ' + nTest + '. Apply split would give ' + Math.round(N * st.trainPct / 100) + ' / ' + Math.round(N * st.valPct / 100) + ' / ' + (N - Math.round(N * st.trainPct / 100) - Math.round(N * st.valPct / 100)) + (FOM ? ' of the ' + N + ' stored runs.' : ' once the runs exist.'),
       nRuns: planned, nStored: FOM ? FOM.n_samples : 0, nSnapMax: Math.max(1, N), nTrain, nVal, nTest, seed: String(SD && SD.sampling && SD.sampling.train_seed !== undefined ? SD.sampling.train_seed : SEED),
       setSeed: (e) => { const n = parseInt(e.target.value, 10); if (!SD || !(n >= 0)) return set({ _t: Date.now() });
         window.STUDIO.edit(PB.study, () => { SD.sampling = SD.sampling || {}; SD.sampling.train_seed = n; SD.sampling.test_seed = n + 1; }); },
-      runsNote: (FOM && FOM.n_samples !== planned ? FOM.n_samples + ' runs are stored; Run full model will use ' + planned + ' (stored ones are loaded). ' : '') + (useList ? 'params.py solves the ' + perSet + ' listed points' + (isSplitD ? ' and splits them with skrom.workflow.train_val_test_split, as set below.' : sepD ? ' as training runs, plus ' + perSet + ' test runs drawn with generate_sobol.' : '.') : isSplitD ? 'params.py draws ' + planned + ' points and splits them with skrom.workflow.train_val_test_split, as set below.' : SMP.design === 'pool' ? 'params.py draws one pool of ' + planned + ' samples and splits it (' + Math.round(100 * Number(SMP.train_percentage || 0.5)) + '% training).' : 'params.py draws ' + perSet + ' training + ' + perSet + ' test samples.'),
+      runsNote: (FOM && FOM.n_samples !== planned ? FOM.n_samples + ' runs are stored; Run full model will use ' + planned + ' (stored ones are loaded). ' : '') + (useList ? 'params.py solves the ' + perSet + ' listed points and splits them with skrom.workflow.train_val_test_split, as set below.' : isSplitD ? 'params.py draws ' + planned + ' points and splits them with skrom.workflow.train_val_test_split, as set below.' : SMP.design === 'pool' ? 'params.py draws one pool of ' + planned + ' samples and splits it (' + Math.round(100 * Number(SMP.train_percentage || 0.5)) + '% training).' : 'params.py draws ' + perSet + ' training + ' + perSet + ' test samples.'),
       staleOn: !!PB.stale, staleTxt: PB.stale || '',     // results the record set aside (lineage: physics, sampling, split, mesh changed)
       listOn: useList, runsEditable: !useList,
       trainHeaders: queryColumns.map((q) => q.l),
@@ -1725,7 +1741,7 @@ class Component extends DCLogic {
         cells: row.map((value, j) => ({ value, label: queryColumns[j].l + ', training row ' + (i + 1),
           edit: (e) => commitTrain(trainDraft.rows.map((r, k) => k === i ? r.map((v, c) => c === j ? e.target.value : v) : r)) })) })),
       addTrainRow: () => set({ trainDraft: Object.assign({}, trainDraft, { rows: [...trainDraft.rows, queryColumns.map(() => '')], kept: [...(trainDraft.kept || []), false], notice: 'Fill in the new row; it is added to the runs once every cell has a number.' }) }),
-      trainNotice: trainDraft.notice || (useList ? trainDraft.rows.length + ' listed point' + (trainDraft.rows.length === 1 ? '' : 's') + (isSplitD ? ', split into training / validation / test below.' : sepD ? ' for training; ' + perSet + ' test runs are drawn with the sampler.' : '.') : ''),
+      trainNotice: trainDraft.notice || (useList ? trainDraft.rows.length + ' listed point' + (trainDraft.rows.length === 1 ? '' : 's') + ', split into training / validation / test below.' : ''),
       downloadTrainTemplate: () => window.STUDIO_UI.save(new Blob([queryColumns.map((q) => q.l).join(',') + '\r\n' + (trainDraft.rows.filter(validPoint).length ? trainDraft.rows.filter(validPoint) : [defaultPoint]).map((r) => r.join(',')).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), (PB.study || 'study') + '_training_points.csv'),
       uploadTrainCsv: async (e) => {
         const file = e.target.files?.[0];

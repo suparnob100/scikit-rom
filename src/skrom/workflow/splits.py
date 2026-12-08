@@ -76,6 +76,12 @@ def _counts(n, val_fraction, test_fraction):
         raise ValueError("val_fraction and test_fraction must be in [0, 1) with a sum below 1")
     n_val = int(round(n * val_fraction))
     n_test = int(round(n * test_fraction))
+    # a share above zero never rounds to an empty set while a training sample is left: 8 samples at 5 % test
+    # would otherwise have no test set at all
+    if test_fraction > 0 and n_test == 0 and n - n_val >= 2:
+        n_test = 1
+    if val_fraction > 0 and n_val == 0 and n - n_test >= 2:
+        n_val = 1
     if n - n_val - n_test < 1:
         raise ValueError("the split leaves no training samples")
     return n_val, n_test

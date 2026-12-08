@@ -1178,14 +1178,41 @@ class _StudioServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+PORT_TRIES = 50     # ports tried from the requested one up when it is taken
+
+
+def _bind(studio, port):
+    """The server on ``port``, or on the next free port above it when another program (or another studio) holds
+    it. Port 0 lets the OS pick any free port."""
+    last = None
+    for p in range(port, port + PORT_TRIES) if port else [0]:
+        try:
+            return _StudioServer(("127.0.0.1", p), _handler(studio))
+        except OSError as exc:
+            last = exc
+    raise SystemExit(f"scikit-rom studio: ports {port} to {port + PORT_TRIES - 1} are all in use "
+                     f"({last.strerror or last}). Start it with --port <another port>, or --port 0 for any free port.")
+
+
+def _with_port(argv, port):
+    """``argv`` with its --port set to ``port``: a restarted studio comes back on the port the page is open at."""
+    out, skip = [], False
+    for a in argv:
+        if skip:
+            skip = False
+        elif a == "--port":
+            skip = True
+        elif not a.startswith("--port="):
+            out.append(a)
+    return out + ["--port", str(port)]
+
+
 def serve(workspace=".", port=8765, open_browser=True):
     studio = Studio(Path(workspace))
-    try:
-        httpd = _StudioServer(("127.0.0.1", port), _handler(studio))
-    except OSError as exc:
-        raise SystemExit(f"scikit-rom studio: port {port} is already in use ({exc.strerror or exc}). "
-                         f"Another studio (or another program) is running there: use it, close it, "
-                         f"or start this one with --port <another port>.") from None
+    httpd = _bind(studio, port)
+    if port and httpd.server_address[1] != port:
+        print(f"scikit-rom studio: port {port} is in use by another program; using port {httpd.server_address[1]}")
+    port = httpd.server_address[1]
     studio.httpd = httpd
     for mod in ("checks", "pyenv"):                   # loaded on demand otherwise; load now, so their changes count too
         try:
@@ -1207,7 +1234,7 @@ def serve(workspace=".", port=8765, open_browser=True):
         studio.renderer.close()
     if getattr(httpd, "restart", False):             # Restart studio: the new server runs in this console; wait for it
         import subprocess
-        argv = list(getattr(sys, "orig_argv", None) or [sys.executable, "-m", "skrom.studio"] + sys.argv[1:])
+        argv = _with_port(list(getattr(sys, "orig_argv", None) or [sys.executable, "-m", "skrom.studio"] + sys.argv[1:]), port)
         if "--no-browser" not in argv:
             argv.append("--no-browser")               # the page that asked reloads itself
         print("scikit-rom studio: restarting with the current code")

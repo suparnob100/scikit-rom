@@ -251,7 +251,7 @@ def validate_study(study, folder=None):
                 bad.append(i + 1)
         if bad:
             err("sampling.points", f"Listed parameter points: row(s) {', '.join(map(str, bad[:8]))} need one finite number per parameter ({n_p}).")
-        elif pts and sm.get("design") == "split" and len(pts) < 3:
+        elif pts and len(pts) < 3:
             err("sampling.points", "List at least 3 parameter points: the runs are split into training, validation and test sets.")
         elif pts:
             outside = [i + 1 for i, row in enumerate(pts) for v, p in zip(row, s.get("parameters", []))
