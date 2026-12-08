@@ -634,8 +634,9 @@ class Component extends DCLogic {
     const meshLines = mode === 'mesh' && PB.edges ? PB.edges.map((e) => ({ x1: mx(e[0]), y1: my(e[1]), x2: mx(e[2]), y2: my(e[3]) })) : [];
     const outline = PB.outline ? PB.outline.map((e) => ({ x1: mx(e[0]), y1: my(e[1]), x2: mx(e[2]), y2: my(e[3]) })) : [];
     let curve = '';
-    if (PB.plot === 'curve' && id !== 'hooks') { const fr = mode === 'mode' && PB.modes ? PB.modes[(modeN - 1) % PB.modes.length]
-      : (id === 'online' && queryFrame ? PB.query_frame[0] : ph.frame(pa) || []); const n = fr.length || 1;
+    if (PB.plot === 'curve' && id !== 'hooks') {   // 1D: one curve; a basis without stored mode frames draws none
+      const fr = (mode === 'mode' && PB.modes ? (PB.modes.length ? PB.modes[(modeN - 1) % PB.modes.length] : [])
+        : (id === 'online' && queryFrame ? PB.query_frame[0] : ph.frame(pa))) || []; const n = fr.length || 1;
       curve = fr.map((v, i) => (X0 + (i + 0.5) / n * g.W).toFixed(1) + ',' + (Y0 - 16 - v / 250 * 140).toFixed(1)).join(' '); }
     const showBar = mode === 'field' || mode === 'mode' || mode === 'err' || mode === 'res';
     const stops = mode === 'mode' ? diverg : rainbow;
