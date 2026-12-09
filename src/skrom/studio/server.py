@@ -849,6 +849,10 @@ def code_state():
     return {"started": _STARTED["time"], "changed": changed, "restartable": True, "page": page}
 
 
+_UPDATE = {}                 # the last update.check() answer, with the time it was made
+UPDATE_EVERY = 6 * 3600      # seconds between checks for a newer scikit-rom
+
+
 def _restart(httpd):
     """Stop serving; serve() then frees the port and starts the studio again with the same command line."""
     time.sleep(0.3)                                   # let the reply to /api/restart go out
@@ -926,6 +930,25 @@ def _handler(studio: Studio):
                     return self._send(200, studio.workbench())
                 if api == ["version"]:         # the page compares this with the code on disk: restart when changed
                     return self._send(200, code_state())
+                if api == ["update"]:          # a newer scikit-rom on GitHub: GET checks (cached), POST installs it
+                    from . import update
+                    if method == "POST":
+                        with studio.jobs.lock:
+                            if studio.jobs.active():
+                                return self._send(409, {"error": "a stage is still running; wait for it or stop it first"})
+                        try:
+                            res = update.apply(log=lambda m: print("scikit-rom update: " + m))
+                        except Exception as exc:
+                            return self._send(400, {"error": str(exc)})
+                        _UPDATE.clear()
+                        return self._send(200, res)
+                    if q.get("refresh") == "1" or time.time() - _UPDATE.get("at", 0) > UPDATE_EVERY:
+                        try:
+                            _UPDATE.update(update.check(), at=time.time(), error="")
+                        except Exception as exc:               # offline, GitHub unreachable: say so, check again later
+                            _UPDATE.clear()
+                            _UPDATE.update(available=False, error=str(exc), at=time.time())
+                    return self._send(200, {k: v for k, v in _UPDATE.items() if k != "at"})
                 if api == ["restart"] and method == "POST":
                     with studio.jobs.lock:
                         busy = studio.jobs.active()

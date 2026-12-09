@@ -65,7 +65,7 @@ Studio opens in your browser. Options:
 | Option | Default | What it does |
 |---|---|---|
 | `--workspace` | `%LOCALAPPDATA%\skrom\studio-workspace` on Windows, `~/.local/share/skrom/studio-workspace` elsewhere (`$XDG_DATA_HOME` if set) | Folder that holds your studies |
-| `--port` | `8765` | Local port. The server listens on `127.0.0.1` only |
+| `--port` | `8765` | First port to try; if it is taken, the next free one. `0` picks any free port. The server listens on `127.0.0.1` only |
 | `--no-browser` | off | Do not open a browser window |
 
 `python -m skrom.studio` takes the same options.
@@ -75,7 +75,29 @@ environment with scikit-rom (or sets one up), adds the 3D packages if needed, pu
 `src` on `PYTHONPATH`, and starts Studio. Set `SCIKIT_ROM_PYTHON` to force a Python, or
 `SCIKIT_ROM_PORT` to change the port.
 
-If the port is taken, Studio stops with a message. Close the other server or pass `--port`.
+If the port is taken, Studio uses the next free port and prints the address it opened.
+
+## Update
+
+This section gets the latest scikit-rom from GitHub.
+
+When a newer version exists, Studio shows a banner with **Update**. Click it, then click
+**Restart studio**. Your studies are kept: they live in the workspace, not in the scikit-rom folder.
+
+From a terminal, run:
+
+```bash
+run_studio.bat update
+```
+
+or `python -m skrom.studio.update` (add `--check` to only check).
+
+- A git clone is updated with `git pull --ff-only`. Studio does not update a clone that has its own
+  commits or is on another branch; update those with git.
+- A folder downloaded as a ZIP gets the latest ZIP. Changed files are replaced, so edits you made
+  inside the scikit-rom folder are lost. Keep your own files elsewhere.
+- New Python packages are not installed. If an update needs one, the stage that uses it fails and
+  names the missing module. Install it with `pip install <name>`.
 
 ## Find help in Studio
 
@@ -124,7 +146,7 @@ The generated folder has the same files as a hand-written one:
 | File | What Studio puts in it |
 |---|---|
 | `domain.py` | `domain_()`: the scikit-fem mesh, named boundaries and subdomains, the `Basis`, the Dirichlet dofs |
-| `params.py` | `parameters(...)`: the parameter ranges, the sampler, and the train/validation/test split |
+| `params.py` | `parameters(...)`: the parameter ranges, the sampler, and the training and test runs |
 | `properties.py` | Your *Definitions* code: constants and coefficient functions |
 | `bilinear_forms.py`, `linear_forms.py` | One scikit-fem `BilinearForm` / `LinearForm` per term |
 | `problem_def.py` | `StudioProblem(Problem)`, registered with `@register_problem` |

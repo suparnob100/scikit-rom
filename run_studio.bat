@@ -2,6 +2,7 @@
 rem scikit-rom studio launcher.
 rem   run_studio.bat          find (or set up) Python, then replace this workspace's Studio sessions
 rem   run_studio.bat setup    only find / set up, do not start
+rem   run_studio.bat update   update this scikit-rom folder from GitHub (git pull, or the latest ZIP)
 rem
 rem Which Python runs the studio, first match wins:
 rem   1. SCIKIT_ROM_PYTHON, if set (full path to a python.exe)
@@ -110,6 +111,11 @@ goto fail
 :ready
 if /i "%~1"=="setup" (
     echo Ready: "%PY%"
+    goto end
+)
+if /i "%~1"=="update" (
+    "%PY%" -m skrom.studio.update
+    pause
     goto end
 )
 powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%REPO%\stop_studio_sessions.ps1" -Workspace "%STUDIO_WORKSPACE%" -Port "%PORT%" -Launcher "%~f0"

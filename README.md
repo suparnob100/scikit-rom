@@ -93,6 +93,12 @@ pip install -e ".[studio]"              # scikit-rom Studio
 pip install -e ".[examples,test,dev]"   # development and tests
 ```
 
+### Updating
+
+Studio shows a banner when a newer version is on GitHub; click **Update**, then **Restart studio**.
+From a terminal, run `run_studio.bat update` (Windows) or `python -m skrom.studio.update`. A git
+clone is fast-forwarded; a folder downloaded as a ZIP gets the latest ZIP. Studies are kept.
+
 ### PETSc (optional)
 
 Some workflows can use PETSc. The source checkout ships `petsc4py` wheels for

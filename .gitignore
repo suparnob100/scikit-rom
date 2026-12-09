@@ -65,3 +65,7 @@ examples/computational_mechanics/static/non_linear/problem_1_h/Paper_Figure
 # Research study kept private for now (3D moving laser heat source)
 examples/heat_transfer/dynamic/moving_heat_source*.study.json
 examples/heat_transfer/dynamic/compare_moving_heat_hyperreduction.py
+
+# written by the studio updater in folders downloaded as a ZIP
+.scikit_rom_version
+.scikit_rom_files

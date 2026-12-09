@@ -368,7 +368,7 @@ window.STUDIO = {
    changed (then the page needs a reload). A server without /api/version predates this check. */
 (function () {
   let pageAt = null, shown = '';
-  const bar = (key, html, btn, go) => {
+  const bar = (key, html, btn, go, btn2, go2) => {
     if (shown === key) return;
     shown = key;
     let el = document.getElementById('studio-stale');
@@ -377,15 +377,42 @@ window.STUDIO = {
     el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9999;max-width:min(760px,calc(100vw - 32px));'
       + 'display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:8px;font:13px/1.4 Segoe UI,sans-serif;'
       + 'background:#fff4e5;color:#7a4100;border:1px solid #f0c48a;box-shadow:0 2px 10px rgba(0,0,0,.12)';
-    el.innerHTML = '<span style="flex:1"></span>';
+    el.innerHTML = '<span style="flex:1;white-space:pre-line"></span>';
     el.firstChild.textContent = html;
-    if (btn) {
+    [[btn, go, true], [btn2, go2, false]].forEach(([label, fn, main]) => {
+      if (!label) return;
       const b = document.createElement('button');
-      b.textContent = btn;
-      b.style.cssText = 'border:1px solid #1f5f8b;background:#1f5f8b;color:#fff;font-weight:600;padding:5px 12px;border-radius:6px;cursor:pointer;white-space:nowrap';
-      b.onclick = go;
+      b.textContent = label;
+      b.style.cssText = 'border:1px solid #1f5f8b;background:' + (main ? '#1f5f8b' : '#fff') + ';color:' + (main ? '#fff' : '#1f5f8b')
+        + ';font-weight:600;padding:5px 12px;border-radius:6px;cursor:pointer;white-space:nowrap';
+      b.onclick = fn;
       el.appendChild(b);
+    });
+  };
+  // a newer scikit-rom on GitHub (/api/update: the server checks every few hours): offered once per version;
+  // Later hides it until the next version. Updating replaces the code on disk, then the studio restarts.
+  let upd = null, updAt = 0;
+  const later = (sha) => { try { localStorage.setItem('skrom-update-later', sha); } catch (e) { /* private mode */ } shown = ''; bar(''); };
+  const doUpdate = async () => {
+    bar('updating', 'Downloading and installing the latest scikit-rom...');
+    let j = {};
+    try { const r = await fetch('/api/update', { method: 'POST' }); j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); }
+    catch (e) { shown = ''; return bar('update-failed', 'The update did not finish: ' + e.message, 'Try again', doUpdate, 'Close', () => later(upd && upd.latest)); }
+    upd = null; updAt = 0;
+    bar('updated', (j.message || 'scikit-rom was updated.') + ' Restart the studio to use the new version (your studies are kept).', 'Restart studio', restart);
+  };
+  const updateBar = async () => {
+    if (Date.now() - updAt > 10 * 60 * 1000) {
+      updAt = Date.now();
+      try { const r = await fetch('/api/update'); upd = r.ok ? await r.json() : null; } catch (e) { upd = null; }
     }
+    let skip = '';
+    try { skip = localStorage.getItem('skrom-update-later') || ''; } catch (e) { /* private mode */ }
+    if (!upd || !upd.available || !upd.can_apply || upd.latest === skip) return bar('');
+    const what = (upd.changes || []).slice(0, 3).join('; ');
+    bar('update', 'A newer version of scikit-rom is available' + (what ? ': ' + what + ((upd.changes || []).length > 3 ? '; ...' : '') : '.')
+      + (upd.method === 'zip' ? '\nUpdating replaces the scikit-rom files in its folder; your studies are kept.' : ''),
+      'Update', doUpdate, 'Later', () => later(upd.latest));
   };
   const restart = async () => {
     bar('restarting', 'Restarting the studio server...');
@@ -402,7 +429,7 @@ window.STUDIO = {
     bar('down', 'The studio server did not come back. Start it again (run_studio.bat), then reload this page.', 'Reload', () => location.reload());
   };
   const check = async () => {
-    if (shown === 'restarting') return;
+    if (shown === 'restarting' || shown === 'updating' || shown === 'updated') return;
     let r;
     try { r = await fetch('/api/version'); } catch (e) { return bar('down', 'The studio server is not answering. Start it again (run_studio.bat), then reload.', 'Reload', () => location.reload()); }
     if (r.status === 404) return bar('old', 'This studio server is older than the studio code: some buttons (Folder, Clear) will not work. Close the studio window and start it again (run_studio.bat).');
@@ -410,7 +437,8 @@ window.STUDIO = {
     if (pageAt === null) pageAt = v.page;
     if (v.changed && v.changed.length) return bar('restart', 'The studio code changed after this server started (' + v.changed.slice(0, 4).join(', ') + (v.changed.length > 4 ? ', ...' : '') + '). Restart it so every button uses the new code.', 'Restart studio', restart);
     if (v.page > pageAt + 0.5) return bar('reload', 'The studio page was updated. Reload to use it (your study is saved).', 'Reload', () => location.reload());
-    bar('');
+    if (shown === 'update-failed') return;
+    updateBar();
   };
   setTimeout(check, 1500);
   setInterval(() => { if (!document.hidden) check(); }, 15000);
