@@ -166,6 +166,57 @@ def _planned_samples(study):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+def _same_points(stored, plan):
+    """True when stored full-model runs (fom.json) were made at exactly the planned points, in the same sets."""
+    import numpy as np
+    try:
+        p, q = np.asarray(stored["params"], float), np.asarray(plan["params"], float)
+        p, q = p.reshape(len(p), -1), q.reshape(len(q), -1)
+        if p.shape != q.shape or not np.allclose(p, q, rtol=1e-12, atol=0.0):
+            return False
+        return all(np.array_equal(np.asarray(stored[a], bool), np.asarray(plan[b], bool))
+                   for a, b in (("train_mask", "train"), ("test_mask", "test")))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _rekey_plan(study, folder):
+    """The planned points when the stored full-model runs carry another sampling key than ``study`` (a study run
+    before the key was computed differently, or after a setting changed): None when there is nothing to compare."""
+    from . import lineage
+    r = lineage.load("fom", folder)
+    cur = codegen.sampling_key(study)
+    if (not r or r.get("greedy") or not r.get("sampling_key") or r["sampling_key"] == cur
+            or "params" not in r or r.get("rekey_checked") == cur
+            or lineage.current_sampling(folder) != cur):     # params.py on disk is what lineage.check compares with
+        return None
+    try:
+        return cur, r, _planned_samples(study)
+    except RuntimeError:
+        return None
+
+
+def _rekey_write(folder, cur, seen, plan):
+    """Stamp the stored runs with the current sampling key when they were made at the planned points; else remember
+    that this key was compared, so the points are not computed again. The runs' data_id does not use the key."""
+    from . import lineage
+    f = Path(folder) / lineage.OUT / "fom.json"
+    r = lineage.load("fom", folder)
+    if not r or r.get("data_id") != seen.get("data_id") or r.get("sampling_key") != seen.get("sampling_key"):
+        return False                                  # replaced meanwhile
+    r = dict(r)
+    same = _same_points(r, plan)
+    if same:
+        r["sampling_key"] = cur
+        r.pop("rekey_checked", None)
+    else:
+        r["rekey_checked"] = cur
+    tmp = f.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(r), encoding="utf-8")
+    os.replace(tmp, f)
+    return same
+
+
 class RenderError(RuntimeError):
     """render.py could not produce the PyVista scene."""
 
@@ -391,7 +442,10 @@ class Studio:
                 # it once; running the record stage regenerates the problem files first.
                 try:
                     expected = "studio-" + codegen.problem_fingerprint(self.load(st["name"]), folder)
-                    rec["needs_record"] = rec.get("version") != expected
+                    # a stored, current result the record does not show (it was judged stale when the record was
+                    # built, e.g. runs re-stamped since with the current sampling key): rebuild the record too
+                    behind = any(saved.get(s) and s not in why and s not in cached for s in ("fom", "basis", "rom"))
+                    rec["needs_record"] = rec.get("version") != expected or behind
                 except Exception:
                     rec["needs_record"] = False
                 rec["files"] = {n: (folder / n).read_text(encoding="utf-8") for n in FILES if (folder / n).exists()}
@@ -590,6 +644,12 @@ class Studio:
             name = f.name[: -len(".study.json")]
             from . import lineage
             folder = self.folder(name)
+            try:
+                study = self.load(name)
+                if study and not self.jobs.active(folder):
+                    self.rekey(study, folder)
+            except (OSError, ValueError):
+                pass
             saved = {s: lineage.load(s, folder) for s in lineage.INPUTS}
             why = lineage.check(lineage.current_version(folder), saved, folder)    # as the workbench does
             done = (["mesh"] if (folder / "studio" / "mesh.json").exists() else []) + [
@@ -617,7 +677,19 @@ class Studio:
             if self.jobs.active(folder):
                 raise StudyBusy("a stage is still running for this study")
             importlib.reload(codegen)
-            return codegen.write_problem(study, folder)
+            out = codegen.write_problem(study, folder)
+        self.rekey(study, folder)
+        return out
+
+    def rekey(self, study, folder):
+        """Stored runs with another sampling key may still be at the planned points (a key from an older studio):
+        stamp them with the current key so they stay in use. Each key is compared once."""
+        found = _rekey_plan(study, folder)            # runs params.py in the jobs' Python, so outside the lock
+        if found:
+            cur, seen, plan = found
+            with self.jobs.lock:
+                if not self.jobs.active(folder):
+                    _rekey_write(folder, cur, seen, plan)
 
     # ------------------------------------------------------------ PyVista views
     def _field_sources(self, name, spec):
