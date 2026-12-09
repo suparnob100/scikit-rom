@@ -256,11 +256,12 @@ window.studyEditor = function (PB, st, set, SKFEM) {
       [{ name: '+ parameter', go: () => edit(() => sd.parameters.push({ name: 'p' + (sd.parameters.length + 1), low: 0, high: 1 })) }]));
     const smp = sd.sampling;
     const SMPN = { generate_sobol: 'Sobol', generate_lhs: 'Latin hypercube', generate_gaussian_samples: 'Gaussian', python: 'Python (my_sampler)' };
-    const spl = smp.split, nr = sd.run.n_runs || 2 * (sd.run.n_snapshots || 16);
+    const nr = sd.run.n_runs || 2 * (sd.run.n_snapshots || 16), listed = smp.use_points && (smp.points || []).length && smp.strategy !== 'greedy';
     const pc = (f) => Math.round(100 * f) + '%';
-    secs.push(sec('Sampling', 'Set in Snapshots > 1 Parameter samples: ' + (smp.strategy === 'greedy' ? 'greedy over a pool drawn with ' : '') + (SMPN[smp.sampler] || smp.sampler)
-      + (smp.design === 'split' && spl ? ', ' + nr + ' runs split ' + pc(spl.train) + ' training / ' + pc(spl.val) + ' validation / ' + pc(spl.test) + ' test (' + spl.method + ')'
-        : ', ' + (sd.run.n_snapshots || 16) + ' training + ' + (sd.run.n_snapshots || 16) + ' test samples') + ', seed ' + (smp.train_seed || 0) + '. params.py is written from those settings.',
+    secs.push(sec('Sampling', 'Set in Snapshots > 1 Parameter samples: ' + (listed ? smp.points.length + ' listed points, Train / Test per row'
+      : (smp.strategy === 'greedy' ? 'greedy over a pool drawn with ' : '') + (SMPN[smp.sampler] || smp.sampler)
+      + ', ' + nr + ' runs: ' + pc(Number(smp.train_share) || 0.8) + ' training, the rest test, each set drawn on its own (seeds ' + (smp.train_seed || 0) + ' / ' + (smp.test_seed === undefined ? 1 : smp.test_seed) + ')')
+      + '. params.py is written from those settings.',
       smp.sampler === 'python' ? [F('my_sampler', smp, 'python', 'area', { rows: 6, api: 'def my_sampler(param_ranges, n, seed=0) -> array (n, n_params)' })] : [],
       [{ name: 'Open Snapshots', go: () => set({ stage: 1 }) }]));
   } else if (tab === 'properties') {

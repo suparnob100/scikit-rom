@@ -1,7 +1,7 @@
 class Component extends DCLogic {
   renderVals() {
     const st = Object.assign({ phys: 'problem_star_heat', pfile: 'domain', sk: {}, stage: 0, tol: 6, mode: 2, method: 'none', p1: 0.45, p2: 0.6, sampler: 'Sobol', snap: 7, tab: 'msg', mapAll: false, view: 'field', comp: 'mag', clipAx: '', clipPos: 50, computed: '', fn: 'h0', tested: false, rtab: 'report', rview: 'error', qview: 'field', trun: 3, escale: 'log', dist: 'rain', fmt: 'png', savedPlot: '', savedGfx: '',
-      split: 'random', trainPct: 60, valPct: 20, msel: 'tol', bplot: 'sv', splot: 'space', gTgt: 4, gRuns: 18, gInd: 'resid', est: 'off', oplot: 'est',
+      trainPct: 80, msel: 'tol', bplot: 'sv', splot: 'space', gTgt: 4, gRuns: 18, gInd: 'resid', est: 'off', oplot: 'est',
       att: { h0: true, h1: true, mesh: false, samp: false, ind: false, snapchk: false, basis: false, h2: true, err: true } }, this.state || {});
     const A = this.props.accent ?? '#1f5f8b';
     const PY = '#6f42c1';
@@ -176,7 +176,6 @@ class Component extends DCLogic {
       window.STUDIO.run(PB.study, stage, stageOpts(stage, name));
       set({ tab: 'msg' });
     };
-    const splitMethod = { random: 'random', strat: 'stratified', extrap: 'extrapolation', time: 'ordered', kfold: 'random' };
     const SD = PB.study && window.STUDIO && window.STUDIO.studies[PB.study];
     const RUN = (SD && SD.run) || CFG.run || {}, ROMC = (SD && SD.rom) || CFG.rom || {};
     if (SD && Number(ROMC.tolerance) > 0) st.tol = Math.max(2, Math.min(14, Math.round(-Math.log10(Number(ROMC.tolerance)))));
@@ -187,53 +186,55 @@ class Component extends DCLogic {
     const ecOK = !!(SD && SD.equation && (SD.equation.type === 'dynamic' || SD.equation.type === 'transient'
       || (SD.equation.type === 'nonlinear_dynamic' && ecDamped(SD.equation.damping))));
     if (st.msel === 'ec' && !ecOK) st.msel = 'tol';
+    // no validation runs (training and test only): the rules that need them are shown greyed out, never applied
+    const NOVAL = 'Needs validation runs; this study has training and test runs only.';
+    if (st.msel === 'val' || st.msel === 'elbow') st.msel = 'tol';
+    if (st.bplot === 'learn') st.bplot = 'sv';
     if (st.bplot === 'ec' && !ecOK) st.bplot = 'sv';
     // training points table (Snapshots > 1, listed points): the cells as typed are a draft; the study keeps the last
     // complete list (sampling.points), so params.py, the checks and the parameter plot always see valid numbers
     const listBase = JSON.stringify((SD && SD.sampling && SD.sampling.points) || []);
+    const setsBase = JSON.stringify((SD && SD.sampling && SD.sampling.point_sets) || []);
+    const setOfRow = (sets, i) => (sets[i] === 'test' ? 'test' : 'train');     // "train" / "test" per row; missing: train
     // the stored list as table cells, one per parameter: a list saved before the parameters changed (one added or
     // removed) has rows of another width; those rows are shown to be filled in again, never drawn as they are
     const draftOf = () => {
-      const raw = JSON.parse(listBase), stored = Array.isArray(raw) ? raw : [];
+      const raw = JSON.parse(listBase), stored = Array.isArray(raw) ? raw : [], storedSets = JSON.parse(setsBase);
       const rows = stored.map((r) => Array.isArray(r) && r.length === queryColumns.length ? r.map((v) => v == null ? '' : String(v)) : queryColumns.map(() => ''));
       const kept = rows.map(validPoint), off = kept.map((ok, i) => ok ? 0 : i + 1).filter(Boolean);
-      return { study: PB.study, base: listBase, schema: querySchema, rows, kept, kbase: JSON.stringify(rows.filter(validPoint).map((r) => r.map(Number))),
+      return { study: PB.study, base: listBase, sbase: setsBase, schema: querySchema, rows, kept, sets: rows.map((_, i) => setOfRow(storedSets, i)),
+        kbase: JSON.stringify(rows.filter(validPoint).map((r) => r.map(Number))),
         notice: off.length ? (off.length === 1 ? 'Row ' + off[0] + ' does' : 'Rows ' + off.slice(0, 8).join(', ') + ' do') + ' not have one number per parameter ('
           + queryColumns.map((q) => q.l).join(', ') + '). Fill in the empty cells or remove the row(s).' : '' };
     };
-    const trainDraft = st.trainDraft && st.trainDraft.study === PB.study && st.trainDraft.base === listBase && st.trainDraft.schema === querySchema
-      ? st.trainDraft : draftOf();
+    const trainDraft = st.trainDraft && st.trainDraft.study === PB.study && st.trainDraft.base === listBase && st.trainDraft.sbase === setsBase
+      && st.trainDraft.schema === querySchema ? st.trainDraft : draftOf();
     // complete rows go to the study; a row being retyped keeps its last complete value, a new row waits until complete
     const prevByRow = (d) => { const base = JSON.parse(d.kbase || d.base); let n = 0; return (d.kept || []).map((on) => on ? base[n++] ?? null : null); };
-    const commitTrain = (rows, notice, prev = prevByRow(trainDraft)) => {
+    const commitTrain = (rows, notice, prev = prevByRow(trainDraft), sets = trainDraft.sets) => {
       const open = rows.map((r, i) => validPoint(r) ? 0 : i + 1).filter(Boolean);
       const kept = rows.map((r, i) => validPoint(r) || prev[i] != null);      // rows that are in the study's list
-      const pts = rows.map((r, i) => validPoint(r) ? r.map(Number) : prev[i]).filter((r) => r != null);
-      if (!pts.length) return set({ trainDraft: Object.assign({}, trainDraft, { rows, notice: 'Enter at least one complete row: the runs keep the last complete list until then.' }) });
-      const base = JSON.stringify(pts);
-      if (SD && base !== listBase) window.STUDIO.edit(PB.study, () => { SD.sampling = SD.sampling || {}; SD.sampling.points = pts; });
-      set({ trainDraft: { study: PB.study, base, schema: querySchema, rows, kept,
+      const pts = [], psets = [];
+      rows.forEach((r, i) => { const v = validPoint(r) ? r.map(Number) : prev[i]; if (v != null) { pts.push(v); psets.push(setOfRow(sets, i)); } });
+      if (!pts.length) return set({ trainDraft: Object.assign({}, trainDraft, { rows, sets, notice: 'Enter at least one complete row: the runs keep the last complete list until then.' }) });
+      const base = JSON.stringify(pts), sbase = JSON.stringify(psets);
+      if (SD && (base !== listBase || sbase !== setsBase)) window.STUDIO.edit(PB.study, () => { SD.sampling = SD.sampling || {}; SD.sampling.points = pts; SD.sampling.point_sets = psets; });
+      set({ trainDraft: { study: PB.study, base, sbase, schema: querySchema, rows, kept, sets,
         notice: open.length ? (open.length === 1 ? 'Row ' + open[0] + ' is' : 'Rows ' + open.join(', ') + ' are') + ' not complete: ' + (open.every((i) => kept[i - 1]) ? 'the runs keep the last complete values' : 'a new row joins the runs') + ' until every cell has a number.' : notice || '' } });
     };
     const SMPd = (SD && SD.sampling) || {};
-    // listed points (Snapshots > 1: table or CSV) replace the sampler for the fixed sample only; greedy never reads them.
-    // They are always one pool cut by the shares below (codegen.normalize sets the split design), so the
-    // training / validation / test counts shown here are the ones the runs get
+    // N full-model runs: a training share of them, the rest test runs, each set drawn on its own with the sampler
+    // (params.py: training seed, test seed). Listed points (Snapshots > 1: table or CSV) replace the sampler for the
+    // fixed sample only and carry their own Train / Test mark per row; greedy never reads them. No validation runs.
     const useList = !!SMPd.use_points && !greedy, LISTED = useList ? (SMPd.points || []) : null;
-    const isSplitD = SMPd.design === 'split' || useList;
-    const SPLS = Object.assign({ train: 0.6, val: 0.2, test: 0.2, method: 'random' }, SMPd.split || {});
-    // [train, val, test] runs of n as skrom.workflow.train_val_test_split counts them (a share above zero keeps a run)
-    const splitCounts = (n, val, test) => { let v = Math.round(n * val), t = Math.round(n * test);
-      if (test > 0 && !t && n - v >= 2) t = 1; if (val > 0 && !v && n - t >= 2) v = 1; return [n - v - t, v, t]; };
-    const perSet = useList ? Math.max(1, LISTED.length) : Math.max(1, parseInt(RUN.n_snapshots, 10) || 16);
-    const planned = useList ? perSet : isSplitD ? Math.max(3, parseInt(RUN.n_runs, 10) || 2 * perSet) : 2 * perSet;
-    const runArg = useList ? perSet : isSplitD ? planned : perSet;          // what parameters(N) is called with
-    if (isSplitD) { st.trainPct = Math.round(SPLS.train * 100); st.valPct = Math.round(SPLS.val * 100);
-      st.split = { random: 'random', stratified: 'strat', extrapolation: 'extrap' }[SPLS.method] || 'random'; }
-    const editSplit = (ch) => { if (SD) window.STUDIO.edit(PB.study, () => { SD.sampling = SD.sampling || {}; SD.sampling.design = 'split';
-      const o = Object.assign({}, SPLS, SD.sampling.split || {}, ch), r2 = (x) => Math.round(x * 100) / 100;   // the share just moved wins
-      if (o.train + o.val > 0.95) { if ('val' in ch) o.train = r2(0.95 - o.val); else o.val = r2(0.95 - o.train); }
-      o.test = Math.round((1 - o.train - o.val) * 100) / 100; SD.sampling.split = o; }); };
+    const SHARE = Math.min(0.95, Math.max(0.05, Number(SMPd.train_share) || 0.8));
+    const pyRound = (x) => { const f = Math.floor(x), d = x - f; return d > 0.5 + 1e-9 ? f + 1 : d < 0.5 - 1e-9 ? f : f % 2 ? f + 1 : f; };   // Python round()
+    const nTrainOf = (n) => n >= 2 ? Math.min(n - 1, Math.max(1, pyRound(n * SHARE))) : n;            // as params.py counts them
+    const listTrain = useList ? LISTED.filter((_, i) => setOfRow(SMPd.point_sets || [], i) === 'train').length : 0;
+    const planned = useList ? Math.max(1, LISTED.length) : Math.max(2, parseInt(RUN.n_runs, 10) || 2 * (parseInt(RUN.n_snapshots, 10) || 16));
+    const runArg = planned;                                                    // what parameters(N) is called with
+    st.trainPct = Math.round(SHARE * 100);
+    const setShare = (pct) => { if (SD) window.STUDIO.edit(PB.study, () => { SD.sampling = SD.sampling || {}; SD.sampling.train_share = Math.round(pct) / 100; }); };
     // the sampler buttons show and set the study's sampler (params.py); Greedy is the separate residual_greedy mode
     const SMPL = { generate_sobol: 'Sobol', generate_lhs: 'Latin hyp.', python: 'Python', generate_gaussian_samples: 'Gaussian' };
     if (SD) st.sampler = SMPL[(SD.sampling || {}).sampler || 'generate_sobol'] || 'Sobol';
@@ -250,7 +251,6 @@ class Component extends DCLogic {
       : stage === 'learn' ? { tolerance: Math.pow(10, -st.tol) }
       : stage === 'export' ? (name === 'HTML report' ? { kind: 'report', sweep: !!(STG.sweep && st.rpSweep), fields: st.rpFields !== false } : { kind: { VTU: 'vtk', 'All runs': 'paraview', ParaView: 'query', NPZ: 'query_npz', Notebook: 'notebook', HDF5: 'hdf5' }[name] })
       : stage === 'hyper' ? Object.assign({ method: st.method }, (((SD && SD.hyper) || CFG.hyper || {})[st.method]) || {})
-      : stage === 'split' ? { method: splitMethod[st.split] || 'random', val_fraction: st.valPct / 100, test_fraction: Math.max(0.05, (100 - st.trainPct - st.valPct) / 100), seed: Number(SMPd.train_seed) || 0 }
       : stage === 'greedy' ? { workers: SG.workers ?? (RUN.parallel ? RUN.workers : null), sampler: SMPd.sampler || 'generate_sobol', seed: Number(SMPd.train_seed) || 0, fresh_pool: SG.fresh_pool !== false,
         n_test: SG.n_test !== undefined ? Math.max(0, parseInt(SG.n_test, 10) || 0) : 4,
         tol: Math.pow(10, -st.gTgt), max_iter: gRuns, n_candidates: Math.max(4, parseInt(st.gPool, 10) || 2 * N), modes_per_step: Math.max(1, parseInt(st.gBatch, 10) || 1) }
@@ -285,8 +285,8 @@ class Component extends DCLogic {
       problem: [{ name: 'Problem folder', items: [rb('Open', 'folder', false, () => window.STUDIO_UI.picker('open', pickStudy)), rb('New study', 'plus', false, () => window.STUDIO_UI.picker('new', pickStudy))] },
         { name: 'Files', items: PFILES.map((x) => rb(x[3], x[2], st.pfile === x[0], () => set({ pfile: x[0] }))) },
         { name: 'scikit-fem', items: [rb('Check', 'check'), rb('load_domain', 'run', false, () => set({ computed: 'load_domain', tab: 'msg' })), rb('Mesh view', 'grid', st.view === 'mesh', () => set({ view: st.view === 'mesh' ? 'field' : 'mesh' }))] }, pyGroup],
-      snap: [{ name: 'Full model', items: greedy ? [rb('Run greedy', 'run')] : [rb('Run full model', 'run'), rb('Recompute all', 'sweep')] }, { name: 'ParaView', items: [rb('All runs', 'export')] }].concat(isSplitD ? [] : [{ name: 'Sets', items: [rb('Apply split', 'grid')] }]).concat([pyGroup]),
-      basis: [{ name: 'POD', items: [rb('Compute SVD', 'run'), rb('Learning curve', 'chart')] }, { name: 'Show', items: [rb('Modes', 'stack', st.view === 'field', () => set({ view: 'field' })), rb('Mesh', 'mesh', st.view === 'mesh', () => set({ view: 'mesh' }))] }, pyGroup],
+      snap: [{ name: 'Full model', items: greedy ? [rb('Run greedy', 'run')] : [rb('Run full model', 'run'), rb('Recompute all', 'sweep')] }, { name: 'ParaView', items: [rb('All runs', 'export')] }].concat([pyGroup]),
+      basis: [{ name: 'POD', items: [rb('Compute SVD', 'run'), { ...rb('Learning curve', 'chart'), disabled: true, title: NOVAL }] }, { name: 'Show', items: [rb('Modes', 'stack', st.view === 'field', () => set({ view: 'field' })), rb('Mesh', 'mesh', st.view === 'mesh', () => set({ view: 'mesh' }))] }, pyGroup],
       hyper: [{ name: 'Method', items: M.map((m) => ({ ...rb(m.name.split(' ')[0], 'grid', m.id === st.method, () => { if (!m.na) set({ method: m.id }); }), disabled: !!m.na, title: m.na ? m.desc : m.name })) },
         // Train reuses a model already trained on the same basis, runs and options (studio/hyper_cache); this forces a new fit
         { name: 'Model', items: [{ ...rb('Train again', 'run', false, () => {
@@ -324,7 +324,7 @@ class Component extends DCLogic {
       snap: { 'Run full model': 'Solve the full model at every planned run not stored yet. Stored runs are loaded, not solved again.',
         'Recompute all': 'Solve the full model again at every run and replace the stored snapshots.',
         'Run greedy': 'skrom.workflow.residual_greedy: solve the full model where the residual error estimate is worst, until the target is met.',
-        'All runs': 'Write every stored full-model run as ParaView files (results/).', 'Apply split': 'Assign the stored runs to training, validation and test with the chosen strategy.' },
+        'All runs': 'Write every stored full-model run as ParaView files (results/).' },
       basis: { 'Compute SVD': 'POD: the SVD of the training snapshots gives the reduced basis.',
         'Learning curve': 'skrom.workflow.learning_curve: validation projection error as the training set grows. Needs validation runs.',
         Modes: 'Show the POD modes on the mesh.', Mesh: 'Show the mesh.' },
@@ -382,10 +382,11 @@ class Component extends DCLogic {
       (wrap ? '; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.25' : '; white-space: nowrap');
     const setUseList = (on) => { if (!SD) return;
       window.STUDIO.edit(PB.study, () => { SD.sampling = SD.sampling || {}; SD.sampling.use_points = on;
-        if (on) SD.sampling.design = 'split';                    // the listed points are cut by the shares of step 1
-        if (on && !(SD.sampling.points || []).length) {         // start from the planned points (or the box centre), then edit
-          const P0 = PLAN && !PLAN.error && PLAN.params ? PLAN.params : [queryColumns.map((q) => +lerp(0.5, q.min, q.max).toPrecision(12))];
-          SD.sampling.points = P0.map((r) => r.map((v) => +Number(v).toPrecision(12))); } }); };
+        if (on && !(SD.sampling.points || []).length) {         // start from the planned points and their sets (or the box centre), then edit
+          const ok = PLAN && !PLAN.error && PLAN.params;
+          const P0 = ok ? PLAN.params : [queryColumns.map((q) => +lerp(0.5, q.min, q.max).toPrecision(12))];
+          SD.sampling.points = P0.map((r) => r.map((v) => +Number(v).toPrecision(12)));
+          SD.sampling.point_sets = P0.map((_, i) => (ok && PLAN.test && PLAN.test[i] ? 'test' : 'train')); } }); };
     const samplers = ['Sobol', 'Latin hyp.', 'Gaussian', 'Python'].map((name) => ({ name: name === 'Python' ? 'Python (my_sampler)' : name === 'Latin hyp.' ? 'Latin hypercube' : name, style: seg(st.sampler === name && !useList),
       go: () => { if (useList) setUseList(false); setSampler(name); } }))
       .concat(greedy ? [] : [{ name: 'Listed points (table / CSV)', style: seg(useList), go: () => setUseList(true) }]);
@@ -397,28 +398,14 @@ class Component extends DCLogic {
 
     const FOM = STG.fom;
     const N = FOM ? FOM.n_samples : planned, SEED = 0;
-    const SPLITS = [
-      { id: 'random', label: 'Random', adj: true, desc: 'Shuffle the sampled parameter points and cut them into three sets.' },
-      { id: 'strat', label: 'Stratified over parameters', adj: true, desc: 'Each set covers the same range of every parameter, so no set sits in a corner by accident.' },
-      { id: 'extrap', label: 'Extrapolation (hold out a corner)', adj: true, desc: 'Test points are taken from one corner of the parameter box. This measures how far the ROM can be pushed outside its training region.' }
-    ];
-    const curSplit = SPLITS.find((s) => s.id === st.split) || SPLITS[0];
-    const isKF = false;
-    const nTest0 = isKF ? Math.round(N * 0.2) : 0;
-    let nVal = isKF ? Math.round((N - nTest0) / 5) : Math.round(N * st.valPct / 100);
-    let nTrain = isKF ? N - nTest0 - nVal : Math.round(N * st.trainPct / 100);
-    if (nTrain + nVal > N - 4) nTrain = N - 4 - nVal;
-    let nTest = N - nTrain - nVal;
-    const SPL = STG.split;
+    // planned counts: the training share of N (params.py rounds the same way) or the listed points' marks
+    const plannedCnt = useList ? [listTrain, 0, planned - listTrain] : [nTrainOf(planned), 0, planned - nTrainOf(planned)];
+    let [nTrain, nVal, nTest] = plannedCnt;
+    const SPL = STG.split;               // only a split stored by an older design (with validation); a full-model run removes it
     const SMP = (SD && SD.sampling) || {};
-    if (!FOM && !isKF) {                 // before the runs: the shares chosen in step 1, of the planned total
-      if (isSplitD) [nTrain, nVal, nTest] = splitCounts(planned, SPLS.val, SPLS.test);
-      else { const pct = SMP.design === 'pool' ? Number(SMP.train_percentage || 0.5) : 0.5;
-        nTrain = SMP.design === 'pool' ? Math.round(planned * pct) : perSet; nVal = 0; nTest = planned - nTrain; } }
-    // shares or total changed after the runs: the stored split is the old one until Run full model re-applies it (stored runs load)
     const greedyRuns = !!(FOM && FOM.greedy);           // runs written by the greedy loop: its own training / test sets
-    const splitPending = isSplitD && FOM && !greedyRuns && !greedy && (FOM.n_samples !== planned || !SPL || !SPL.shares
-      || Math.abs(SPL.shares.val_fraction - SPLS.val) > 1e-6 || Math.abs(SPL.shares.test_fraction - SPLS.test) > 1e-6 || SPL.shares.method !== SPLS.method);
+    // a changed share or N changes the planned points: lineage flags the stored runs, so nothing is pending here
+    const splitPending = false;
     // planned points: params.py (sampler + split) run on the server for the study as edited, nothing solved; redone when they change
     const planKey = SD ? JSON.stringify([SD.parameters, SD.sampling, planned]) : '';
     window.STUDIO.plans = window.STUDIO.plans || {};
@@ -435,7 +422,7 @@ class Component extends DCLogic {
     // the exact counts of the planned split (train_val_test_split rounds), once the preview has them
     const planCnt = PLAN && PLAN.key === planKey && !PLAN.error ? [PLAN.train, PLAN.val, PLAN.test].map((m) => m.filter(Boolean).length) : null;
     if (!FOM && planCnt) [nTrain, nVal, nTest] = planCnt;
-    const tgtCnt = planCnt || splitCounts(planned, st.valPct / 100, Math.max(0, 100 - st.trainPct - st.valPct) / 100);   // the shares' run counts
+    const tgtCnt = planCnt || plannedCnt;   // the share's run counts
     if (FOM) { const tm_ = (SPL || FOM).train_mask, te_ = (SPL || FOM).test_mask;
       nTrain = tm_.filter(Boolean).length; nVal = SPL ? SPL.val_mask.filter(Boolean).length : 0; nTest = te_.filter(Boolean).length; }
     const GIND = [
@@ -451,10 +438,7 @@ class Component extends DCLogic {
     const setOf = [], rank = [];
     (() => {
       const idx = []; for (let i = 0; i < N; i++) idx.push(i);
-      let order;
-      if (st.split === 'extrap') order = idx.slice().sort((a, b) => (key(a) * 0.25 + a / N) - (key(b) * 0.25 + b / N));
-      else if (st.split === 'strat') order = idx.slice().sort((a, b) => (a % 3) - (b % 3) || key(a) - key(b));
-      else order = idx.slice().sort((a, b) => key(a) - key(b));
+      const order = idx.slice().sort((a, b) => key(a) - key(b));
       order.forEach((v, r) => { rank[v] = r; setOf[v] = r < nTrain ? 0 : r < nTrain + nVal ? 1 : r < nTrain + nVal + nTest ? 2 : 3; });
     })();
     if (FOM) { const S_ = SPL || FOM; S_.train_mask.forEach((t, i) => { setOf[i] = t ? 0 : SPL && SPL.val_mask[i] ? 1 : S_.test_mask[i] ? 2 : 3; }); }
@@ -703,7 +687,9 @@ class Component extends DCLogic {
           });
         }
         // one parameter: one row per set (greedy has no validation row)
-        const rowY = greedyRuns ? { 0: 0.72, 2: 0.3, 3: 0.5 } : { 0: 0.82, 1: 0.5, 2: 0.18, 3: 0.5 };
+        // two sets (training, test) unless an older stored split still has validation runs
+        const twoSets = greedyRuns || !(PLN ? PLN.val.some(Boolean) : nVal > 0), setRows = twoSets ? [0, 2] : [0, 1, 2];
+        const rowY = twoSets ? { 0: 0.72, 2: 0.3, 3: 0.5 } : { 0: 0.82, 1: 0.5, 2: 0.18, 3: 0.5 };
         for (let i = 1; !pairsView && i <= nPts; i++) { const s = setAt(i), sel = !PLN && id === 'snap' && i === st.snap; let hx = PP ? nrm(ax, PP[i - 1][ax]) : halton(i, 2); if (!PP && st.sampler === 'Python') hx = hx * hx;
           const oneP = pr[1].none || (PP && PP[i - 1].length < 2);       // one parameter: one row per set, not a fake second axis
           const hy = oneP ? rowY[s] : PP ? nrm(ay, PP[i - 1][ay]) : halton(i, 3);
@@ -719,12 +705,12 @@ class Component extends DCLogic {
             hlines.push({ x1: 60, y1: 178 - q * 128, x2: 740, y2: 178 - q * 128, c: '#eef1f4', dash: '' });
           });
         }
-        if (nPts && pr[1].none) { yLabel = ''; (greedyRuns ? [0, 2] : [0, 1, 2]).forEach((k) => { const ry = 180 - rowY[k] * 155;   // one row per set: a faint guide, its name just above it, inside the axes
+        if (nPts && pr[1].none) { yLabel = ''; setRows.forEach((k) => { const ry = 180 - rowY[k] * 155;   // one row per set: a faint guide, its name just above it, inside the axes
           hlines.push({ x1: 60, y1: ry, x2: 740, y2: ry, c: '#e3e7eb', dash: '' });
           labels.push({ x: 66, y: ry - 9, t: (greedyRuns ? ['Greedy solves', 'Validation', 'Test runs'][k] : SETN[k]) + ' ' + cntRow[k], c: SETC[k], a: 'start' }); }); }
         const leg = [0, 1, 2], cnt = PLN ? [0, 1, 2].map((k) => [PLN.train, PLN.val, PLN.test][k].filter(Boolean).length) : [nTrain, nVal, nTest, nPool];
         const legName = (i) => greedyRuns ? ['Greedy solves', 'Validation', 'Test runs'][i] : SETN[i];
-        if (nPts && !pr[1].none) (greedyRuns ? [0, 2] : leg).forEach((i, j, L) => labels.push({ x: 736 - (L.length - 1 - j) * 130, y: 30, t: legName(i) + ' ' + cnt[i], c: SETC[i], a: 'end' }));
+        if (nPts && !pr[1].none) setRows.forEach((i, j, L) => labels.push({ x: 736 - (L.length - 1 - j) * 130, y: 30, t: legName(i) + ' ' + cnt[i], c: SETC[i], a: 'end' }));
       }
     } else if (id === 'basis') {
       if (st.bplot === 'sv' && PB.svd && PB.svd.singular_values && PB.svd.singular_values.length) {
@@ -776,7 +762,7 @@ class Component extends DCLogic {
         ys.forEach((v, i) => dots.push({ x: X(i + 1), y: Y(v), r: 3, fill: SETC[0], stroke: SETC[0] }));
         const ty = Y(-st.tol); hlines.push({ x1: 60, y1: ty, x2: 740, y2: ty, c: '#c4661f', dash: '6 5' });
         const bx = X(Math.min(modes, n1)); hlines.push({ x1: bx, y1: 14, x2: bx, y2: 190, c: '#b42318', dash: '4 4' });
-        labels = [{ x: 736, y: 30, t: 'training snapshots; select modes by validation for a validation curve', c: '#5f6872', a: 'end' },
+        labels = [{ x: 736, y: 30, t: 'training snapshots', c: '#5f6872', a: 'end' },
           { x: bx + 6, y: 170, t: modes + ' modes', c: '#b42318', a: 'start' }, { x: 64, y: ty - 6, t: 'tolerance 1e-' + st.tol, c: '#c4661f', a: 'start' }];
         for (let e = Math.ceil(lo); e <= Math.floor(hi); e += Math.max(1, Math.round((hi - lo) / 6))) labels.push({ x: 56, y: Y(e) + 4, t: '1e' + e, c: '#5f6872', a: 'end' });
         for (let k = 0; k <= 5; k++) { const m = Math.round(1 + k / 5 * (n1 - 1)); labels.push({ x: X(m), y: 206, t: String(m), c: '#5f6872', a: 'middle' }); }
@@ -1160,7 +1146,7 @@ class Component extends DCLogic {
         : [['—', 'full-model solves (Run greedy)'], ['—', 'worst indicator'], ['1e-' + gTgt, 'target'],
           // greedy chooses its training points and holds out its own test runs: the fixed-sample split does not apply
           ['≤ ' + gRuns + ' / ' + (SG.n_test !== undefined ? Math.max(0, parseInt(SG.n_test, 10) || 0) : 4), 'greedy runs / test runs (planned)']])
-        : [[String(N), FOM ? 'full-model runs' : 'full-model runs (planned)'], [ph.perRun, 'snapshots per run'], [nTrain + ' / ' + nVal + ' / ' + nTest, 'train / val / test'], [curSplit.label.split(' ')[0], 'split strategy']],
+        : [[String(N), FOM ? 'full-model runs' : 'full-model runs (planned)'], [ph.perRun, 'snapshots per run'], [nTrain + ' / ' + nTest, 'train / test'], [useList ? 'per row' : st.trainPct + '%', useList ? 'train / test set' : 'training share']],
       basis: RE ? [[String(STG.basis ? STG.basis.n_sel : modes), STG.basis ? 'modes in the stored basis' : 'modes kept'], [String(nTrain), 'training runs used'],
         [((1 - Math.pow(RE[Math.max(0, nStats - 1)] || 0, 2)) * 100).toFixed(4) + '%', 'variance captured (training)'], [(RE[Math.max(0, nStats - 1)] || 0).toExponential(1), 'reconstruction error (training)']]
         : [['—', 'modes (Compute SVD)'], [String(nTrain), FOM ? 'training runs' : 'training runs (planned)'], ['—', 'variance captured'], ['—', 'reconstruction error']],
@@ -1255,11 +1241,16 @@ class Component extends DCLogic {
         'print(split.summary())'])
     })[st.rtab];
 
-    const sampCall = useList ? 'np.asarray(LISTED_POINTS, dtype=float)   # ' + perSet + ' points from the Snapshots table / CSV' : st.sampler === 'Python' ? 'my_sampler(param_ranges, ' + N + ')' : st.sampler === 'Latin hyp.' ? 'generate_lhs(' + PB.n_params + ', ' + N + ', param_ranges)' : st.sampler === 'Gaussian' ? 'generate_gaussian_samples(...)   # arguments as written in params.py' : 'generate_sobol(' + PB.n_params + ', ' + N + ', param_ranges, seed=' + (Number(SMP.train_seed) || 0) + ')';
+    const seedOf = (k) => Number(SMP[k]) || (k === 'test_seed' ? 1 : 0);
+    const sampCall = (n, k) => st.sampler === 'Python' ? 'my_sampler(param_ranges, ' + n + ', seed=' + seedOf(k) + ')'
+      : (st.sampler === 'Latin hyp.' ? 'generate_lhs' : st.sampler === 'Gaussian' ? 'generate_gaussian_samples' : 'generate_sobol') + '(' + PB.n_params + ', ' + n + ', param_ranges, seed=' + seedOf(k) + ')';
     const snapCode = L([
       '# params.py  (Problem.parameters)',
-      'params = ' + sampCall,
-      'train_mask, test_mask = train_test_split(' + N + ', train_percentage=' + ((N - nTest) / N).toFixed(2) + ')',
+      ...(useList ? ['params = np.asarray(LISTED_POINTS, dtype=float)   # ' + planned + ' points from the Snapshots table / CSV',
+        'train_mask = np.array([s != "test" for s in LISTED_SETS])   # the Train / Test column', 'test_mask = ~train_mask']
+        : ['n_train = ' + nTrain + '                                # ' + st.trainPct + ' % of ' + N + ' runs; the rest are test runs',
+          'params_train = ' + sampCall(nTrain, 'train_seed'), 'params_test = ' + sampCall(N - nTrain, 'test_seed') + '   # drawn on its own',
+          'params = np.vstack([params_train, params_test])', 'train_mask = np.arange(len(params)) < n_train', 'test_mask = ~train_mask']),
       '',
       '# notebook',
       ...(RUN.parallel && Number(RUN.workers) > 1 ? ['from skrom.studio import parallel',
@@ -1273,12 +1264,7 @@ class Component extends DCLogic {
       'S = np.asarray(rom_data.fos_solutions)',
       'param_list = rom_data.param_list',
       'train_mask, test_mask = rom_data.train_mask, rom_data.test_mask',
-      'plot_parameter_samples(param_list[train_mask], param_list[test_mask])',
-      '',
-      WFI,
-      'split = train_val_test_split(param_list, ' + (nVal / N).toFixed(2) + ', ' + (nTest / N).toFixed(2) + ',',
-      '    method=' + ({ random: "'random'", strat: "'stratified'", extrap: "'extrapolation'" })[curSplit.id] + ', seed=' + (Number(SMP.train_seed) || 0) + ', param_range=rom_data.param_range)   # ' + nTrain + ' / ' + nVal + ' / ' + nTest,
-      'plot_parameter_samples(param_list[split.train], param_list[split.test], validation_params=param_list[split.val])'
+      'plot_parameter_samples(param_list[train_mask], param_list[test_mask])'
     ]);
     const greedyCode = L([WFI,
       'pool = ' + (SG.fresh_pool !== false ? 'lambda it: ' : '') + (SMPd.sampler || 'generate_sobol') + '(...)   # ' + Math.max(4, parseInt(st.gPool, 10) || 2 * N) + ' candidate points' + (SG.fresh_pool !== false ? ', a new pool each iteration' : '') + '; only the picked ones are solved',
@@ -1470,7 +1456,7 @@ class Component extends DCLogic {
     const EQ = (SD && SD.equation) || {}, SMS = (SD && SD.sampling) || {};
     const ADVR = {
       problem: [['Solver settings', 'problem_def.py', J(EQ.solver)]].concat(SD && SD.time ? [['Time integration', 'theta_method / newmark_with_damping / wbz_alpha', J(SD.time)]] : []),
-      snap: [['Sampler', useList ? 'params.py LISTED_POINTS' : 'skrom.rom.rom_utils', useList ? perSet + ' listed points (table / CSV)' : (SMS.sampler || 'generate_sobol') + ', seeds ' + (SMS.train_seed || 0) + ' / ' + (SMS.test_seed === undefined ? 1 : SMS.test_seed)],
+      snap: [['Sampler', useList ? 'params.py LISTED_POINTS' : 'skrom.rom.rom_utils', useList ? planned + ' listed points (table / CSV), train / test per row' : (SMS.sampler || 'generate_sobol') + ', seeds ' + (SMS.train_seed || 0) + ' / ' + (SMS.test_seed === undefined ? 1 : SMS.test_seed)],
         ['Design', 'params.py', SMS.design === 'pool' ? 'one pool split by ' + (SMS.splitter || 'train_test_split') : 'separate training and test draws'],
         ['Workers', 'skrom.studio.parallel.prefill(workers, mode)', RUN.parallel && Number(RUN.workers) > 1 ? RUN.workers + ' (' + (RUN.mode || 'auto') + ': threads, or processes for nonlinear)' : '1 (serial fom_simulation)'],
         ['Centering', 'train_ref', ROMC.reference || 'mean']],
@@ -1725,25 +1711,30 @@ class Component extends DCLogic {
       comparisonGrid,
       noData: noData || (isRes && st.rtab === 'cmp' && !rows.length ? 'Evaluate a method to compare results on the current basis and test set.'
         : isRes && st.rtab === 'exp' && !exps.length ? 'ROM evaluations will appear here.' : ''), isCmp: isRes && st.rtab === 'cmp' && rows.length > 0, isExp: isRes && st.rtab === 'exp' && exps.length > 0, exps, sweep: () => set({ rtab: 'exp' }), paths, rects, trun: trun, trunTxt: FOM && nTest ? 'p' + trun + ' of ' + nTest : 'no test runs yet', trunMax: Math.max(1, FOM ? nTest : 1), setTrun: (e) => set({ trun: Number(e.target.value) }),
-      tgtTrain: tgtCnt[0], tgtVal: tgtCnt[1], testPct: 100 - st.trainPct - st.valPct, tgtTest: tgtCnt[2],
-      valHint: st.valPct === 0 ? 'No validation runs: choose modes by variance tolerance or a fixed number.' : 'Validation runs are used only to choose the number of modes by validation error (Basis) and for the learning curve. Set 0 if you choose modes by variance or a fixed number.',
+      tgtTrain: tgtCnt[0], testPct: 100 - st.trainPct, tgtTest: tgtCnt[2], shareOn: !useList,
+      listSplitTxt: useList ? tgtCnt[0] + ' training and ' + tgtCnt[2] + ' test runs, as marked in the Set column of the table.' : '',
       splitPending, splitPendingTxt: splitPending ? 'The number of runs or the shares changed since the runs were split. Press ' + (FOM.n_samples === planned ? 'Load the ' + planned + ' stored runs' : 'Run full model') + ' below to apply them' + (FOM.n_samples === planned ? ' (nothing is solved again).' : '.') : '',
-      tgtNote: 'Current split above: ' + nTrain + ' / ' + nVal + ' / ' + nTest + '. Apply split would give ' + Math.round(N * st.trainPct / 100) + ' / ' + Math.round(N * st.valPct / 100) + ' / ' + (N - Math.round(N * st.trainPct / 100) - Math.round(N * st.valPct / 100)) + (FOM ? ' of the ' + N + ' stored runs.' : ' once the runs exist.'),
       nRuns: planned, nStored: FOM ? FOM.n_samples : 0, nSnapMax: Math.max(1, N), nTrain, nVal, nTest, seed: String(SD && SD.sampling && SD.sampling.train_seed !== undefined ? SD.sampling.train_seed : SEED),
       setSeed: (e) => { const n = parseInt(e.target.value, 10); if (!SD || !(n >= 0)) return set({ _t: Date.now() });
         window.STUDIO.edit(PB.study, () => { SD.sampling = SD.sampling || {}; SD.sampling.train_seed = n; SD.sampling.test_seed = n + 1; }); },
-      runsNote: (FOM && FOM.n_samples !== planned ? FOM.n_samples + ' runs are stored; Run full model will use ' + planned + ' (stored ones are loaded). ' : '') + (useList ? 'params.py solves the ' + perSet + ' listed points and splits them with skrom.workflow.train_val_test_split, as set below.' : isSplitD ? 'params.py draws ' + planned + ' points and splits them with skrom.workflow.train_val_test_split, as set below.' : SMP.design === 'pool' ? 'params.py draws one pool of ' + planned + ' samples and splits it (' + Math.round(100 * Number(SMP.train_percentage || 0.5)) + '% training).' : 'params.py draws ' + perSet + ' training + ' + perSet + ' test samples.'),
+      runsNote: (FOM && FOM.n_samples !== planned ? FOM.n_samples + ' runs are stored; Run full model will use ' + planned + ' (stored ones are loaded). ' : '') + (useList ? 'params.py solves the ' + planned + ' listed points; the Set column says which train and which test.' : 'params.py draws the ' + tgtCnt[0] + ' training and the ' + tgtCnt[2] + ' test points on their own, with the sampler above (training seed, test seed).'),
       staleOn: !!PB.stale, staleTxt: PB.stale || '',     // results the record set aside (lineage: physics, sampling, split, mesh changed)
       listOn: useList, runsEditable: !useList,
       trainHeaders: queryColumns.map((q) => q.l),
-      trainGrid: 'min-width: ' + (90 + 64 * queryColumns.length) + 'px; grid-template-columns: 30px ' + (queryColumns.length ? 'repeat(' + queryColumns.length + ', minmax(58px, 1fr)) ' : '') + '26px',
-      trainRows: trainDraft.rows.map((row, i) => ({ index: i + 1, only: trainDraft.rows.length === 1,
-        remove: () => commitTrain(trainDraft.rows.filter((_, j) => j !== i), '', prevByRow(trainDraft).filter((_, j) => j !== i)),
-        cells: row.map((value, j) => ({ value, label: queryColumns[j].l + ', training row ' + (i + 1),
-          edit: (e) => commitTrain(trainDraft.rows.map((r, k) => k === i ? r.map((v, c) => c === j ? e.target.value : v) : r)) })) })),
-      addTrainRow: () => set({ trainDraft: Object.assign({}, trainDraft, { rows: [...trainDraft.rows, queryColumns.map(() => '')], kept: [...(trainDraft.kept || []), false], notice: 'Fill in the new row; it is added to the runs once every cell has a number.' }) }),
-      trainNotice: trainDraft.notice || (useList ? trainDraft.rows.length + ' listed point' + (trainDraft.rows.length === 1 ? '' : 's') + ', split into training / validation / test below.' : ''),
-      downloadTrainTemplate: () => window.STUDIO_UI.save(new Blob([queryColumns.map((q) => q.l).join(',') + '\r\n' + (trainDraft.rows.filter(validPoint).length ? trainDraft.rows.filter(validPoint) : [defaultPoint]).map((r) => r.join(',')).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), (PB.study || 'study') + '_training_points.csv'),
+      trainGrid: 'min-width: ' + (160 + 64 * queryColumns.length) + 'px; grid-template-columns: 30px ' + (queryColumns.length ? 'repeat(' + queryColumns.length + ', minmax(58px, 1fr)) ' : '') + '64px 26px',
+      trainRows: trainDraft.rows.map((row, i) => { const test = setOfRow(trainDraft.sets || [], i) === 'test';
+        return { index: i + 1, only: trainDraft.rows.length === 1,
+          remove: () => commitTrain(trainDraft.rows.filter((_, j) => j !== i), '', prevByRow(trainDraft).filter((_, j) => j !== i), (trainDraft.sets || []).filter((_, j) => j !== i)),
+          setName: test ? 'Test' : 'Train', setLabel: 'Row ' + (i + 1) + ' is a ' + (test ? 'test' : 'training') + ' run; click to make it a ' + (test ? 'training' : 'test') + ' run',
+          setStyle: 'width: 100%; padding: 3px 4px; border-radius: 5px; font-size: 12px; cursor: pointer; border: 1px solid ' + SETC[test ? 2 : 0] + '; background: ' + (test ? '#fff' : SETC[0]) + '; color: ' + (test ? SETC[2] : '#fff'),
+          toggleSet: () => commitTrain(trainDraft.rows, '', prevByRow(trainDraft), trainDraft.rows.map((_, k) => k === i ? (test ? 'train' : 'test') : setOfRow(trainDraft.sets || [], k))),
+          cells: row.map((value, j) => ({ value, label: queryColumns[j].l + ', row ' + (i + 1),
+            edit: (e) => commitTrain(trainDraft.rows.map((r, k) => k === i ? r.map((v, c) => c === j ? e.target.value : v) : r)) })) }; }),
+      addTrainRow: () => set({ trainDraft: Object.assign({}, trainDraft, { rows: [...trainDraft.rows, queryColumns.map(() => '')], kept: [...(trainDraft.kept || []), false], sets: [...(trainDraft.sets || []), 'train'], notice: 'Fill in the new row; it is added to the runs once every cell has a number.' }) }),
+      trainNotice: trainDraft.notice || (useList ? trainDraft.rows.length + ' listed point' + (trainDraft.rows.length === 1 ? '' : 's') + '. Click Train / Test in a row to change its set.' : ''),
+      downloadTrainTemplate: () => { const ok = trainDraft.rows.map((r, i) => [r, i]).filter(([r]) => validPoint(r));
+        const body = (ok.length ? ok.map(([r, i]) => r.concat(setOfRow(trainDraft.sets || [], i))) : [defaultPoint.concat('train')]).map((r) => r.join(',')).join('\r\n');
+        window.STUDIO_UI.save(new Blob([queryColumns.map((q) => q.l).concat('set').join(',') + '\r\n' + body + '\r\n'], { type: 'text/csv;charset=utf-8' }), (PB.study || 'study') + '_parameter_points.csv'); },
       uploadTrainCsv: async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -1752,16 +1743,21 @@ class Component extends DCLogic {
           const lines = (await file.text()).replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).filter((line) => line.trim());
           const cells = (line) => line.split(',').map((v) => v.trim().replace(/^"([^"]*)"$/, '$1'));
           const header = cells(lines.shift() || '');
-          if (header.length !== queryColumns.length || header.some((v, i) => v !== queryColumns[i].l)) throw new Error('Use the CSV template and keep the column headers in order.');
-          const rows = lines.map(cells), bad = rows.findIndex((r) => !validPoint(r));
+          // one column per parameter, in order, and optionally a last column "set" (train / test)
+          const withSet = header.length === queryColumns.length + 1 && header[queryColumns.length].toLowerCase() === 'set';
+          if ((header.length !== queryColumns.length && !withSet) || queryColumns.some((q, i) => header[i] !== q.l)) throw new Error('Use the CSV template and keep the column headers in order (' + queryColumns.map((q) => q.l).concat('set').join(', ') + ').');
+          const all = lines.map(cells), rows = all.map((r) => r.slice(0, queryColumns.length)), bad = rows.findIndex((r) => !validPoint(r));
           if (!rows.length) throw new Error('Add at least one parameter row to the CSV.');
           if (bad >= 0) throw new Error('CSV data row ' + (bad + 1) + ' must contain one finite number per parameter.');
-          commitTrain(rows, 'Loaded ' + rows.length + ' row(s) from ' + file.name + '.', rows.map(() => null));
+          const marks = all.map((r) => withSet ? String(r[queryColumns.length] || '').trim().toLowerCase() : 'train');
+          const badSet = marks.findIndex((m) => m !== 'train' && m !== 'test');
+          if (badSet >= 0) throw new Error('CSV data row ' + (badSet + 1) + ': the set column must say train or test.');
+          commitTrain(rows, 'Loaded ' + rows.length + ' row(s) from ' + file.name + '.' + (withSet ? '' : ' The CSV has no set column, so every row is a training run: mark the test rows in the table.'), rows.map(() => null), marks);
         } catch (error) { set({ trainDraft: Object.assign({}, trainDraft, { notice: error.message }) }); }
       },
       setRuns: (e) => { const n = parseInt(e.target.value, 10);
-        if (!SD || !(n >= (isSplitD ? 3 : 2))) { set({ _t: Date.now() }); return; }
-        if (isSplitD) return window.STUDIO.edit(PB.study, () => { SD.run = SD.run || {}; SD.run.n_runs = n; });
+        if (!SD || !(n >= 2)) { set({ _t: Date.now() }); return; }
+        if (!greedy) return window.STUDIO.edit(PB.study, () => { SD.run = SD.run || {}; SD.run.n_runs = n; });
         window.STUDIO.edit(PB.study, () => { SD.run = SD.run || {}; SD.run.n_snapshots = Math.ceil(n / 2); });
         if (n % 2) window.STUDIO.push('Full-model runs: ' + n + ' rounded up to ' + 2 * Math.ceil(n / 2) + ' (equal training and test sets)', 'color: #9a6700'); },
       workers: RUN.parallel ? String(RUN.workers || 'auto') : '1', parallelOn: !!RUN.parallel && (RUN.workers || 0) > 1,
@@ -1780,7 +1776,7 @@ class Component extends DCLogic {
       ipVal: ROMC.inner_product || 'euclidean',
       setIP: (e) => { if (SD) window.STUDIO.edit(PB.study, () => { SD.rom = SD.rom || {}; SD.rom.inner_product = e.target.value; }); },
       ipNote: STG.basis && (STG.basis.inner_product || 'euclidean') !== (ROMC.inner_product || 'euclidean') ? 'The stored basis used ' + (STG.basis.inner_product || 'euclidean') + '; press Compute SVD to apply this choice.' : STG.basis ? 'The stored basis used this inner product.' : '',
-      greedy, runsLabel: greedy ? 'Test runs (Results)' : 'Full-model runs', trainAdj: curSplit.adj && !greedy,
+      greedy, runsLabel: greedy ? 'Test runs (Results)' : 'Full-model runs', trainAdj: !greedy,
       queryMethod, queryMethods: M.filter((m) => !m.na).map((m) => ({ id: m.id, label: m.id === 'none' ? 'Galerkin ROM' : m.id.toUpperCase() + (trainedFor(m.id) ? ' ROM' : ' ROM (train first)'), disabled: m.id !== 'none' && !trainedFor(m.id) })),
       setQueryMethod: (e) => set({ onlineMethod: e.target.value, savedPlot: '', savedGfx: '', oplot: st.oplot === 'eff' ? 'est' : st.oplot }),
       queryIsGalerkin: queryMethod === 'none',
@@ -1832,11 +1828,10 @@ class Component extends DCLogic {
       gHist: (GR ? GR.history.slice(-6) : []).map((h) => ({ k: String(h.n_modes), e: h.max_indicator.toExponential(1), mu: h.picked ? '(' + [].concat(h.picked).map(fmtv).join(', ') + ')' : h.monitor_max_pct !== undefined && h.monitor_max_pct !== null ? h.monitor_max_pct.toExponential(1) + ' %' : '',
         style: 'display: grid; grid-template-columns: 44px 1fr 1fr; padding: 4px 8px; border-top: 1px solid #eef1f4; background: #fff' })), hasGHist: !!(GR && GR.history.length),
       splots: [['space', 'Parameter space'], ['greedy', 'Greedy convergence']].map((o) => ({ name: o[1], style: seg(st.splot === o[0]), go: () => set({ splot: o[0] }) })).filter((o, i) => greedy || i === 0),
-      split: curSplit.id, setSplit: (e) => { if (isSplitD) editSplit({ method: splitMethod[e.target.value] || 'random' }); set({ split: e.target.value }); }, splitOpts: SPLITS.map((s) => ({ id: s.id, label: s.label })), splitDesc: curSplit.desc, splitAdj: curSplit.adj,
-      splitBar: [0, 1, 2].map((i) => { const n = [nTrain, nVal, nTest][i];
+      splitBar: [0, 1, 2].filter((i) => i !== 1 || nVal > 0).map((i) => { const n = [nTrain, nVal, nTest][i];
         return { n: n > 0 ? String(n) : '', name: SETN[i], pct: Math.round(n / N * 100) + '%', style: 'flex: ' + Math.max(0.0001, n) + ' 0 0; background: ' + SETC[i] + '; display: grid; place-items: center',
           sw: 'width: 9px; height: 9px; border-radius: 2px; background: ' + SETC[i] }; }),
-      splitNote: isSplitD ? 'Training builds the basis. Validation helps choose the number of modes. Test is read once, in Results.' : (!FOM && !isKF ? 'Run all uses the split in params.py: ' + nTrain + ' training, ' + nTest + ' test, no validation. Once they exist, Apply split re-divides them with the settings here. ' : SPL ? '' : FOM ? 'Current split: the params.py masks (' + nTrain + ' training, ' + nTest + ' test). ' : '') + (isKF ? nTest + ' runs are held out, the other ' + (N - nTest) + ' rotate through 5 folds of ' + nVal + '. Validation error is the mean over the folds.' : 'Training builds the basis. Validation picks the tolerance, mode count and hyper-reduction settings. Test is read once, in Results.'),
+      splitNote: 'Training runs build the basis. Test runs are read once, in Results, to measure the ROM. There are no validation runs.',
       snapSet: SETN[setOf[st.snap - 1]] || 'Training',
       msel: st.msel, setMsel: (e) => { const v = e.target.value; if (SD) window.STUDIO.edit(PB.study, () => { SD.rom = SD.rom || {}; SD.rom.selection = v; if (v === 'n' && !SD.rom.n_modes) SD.rom.n_modes = (BS && BS.n_sel) || 4; });
         set(v === 'ec' ? { msel: 'ec', bplot: 'ec' } : { msel: v, bplot: st.bplot === 'ec' && !(BS && BS.energy_curve) ? 'sv' : st.bplot }); },
@@ -1850,17 +1845,16 @@ class Component extends DCLogic {
       setAlgo: (e) => { if (SD) window.STUDIO.edit(PB.study, () => { SD.rom = SD.rom || {}; SD.rom.algorithm = e.target.value; }); },
       fromGreedy: !!(BS && BS.algorithm === 'greedy'),
       greedyBasisNote: BS && BS.algorithm === 'greedy' ? 'This basis was built by the greedy loop (' + BS.n_sel + ' modes from ' + BS.n_train_rows + ' full-model solves). You can go straight to Online or Results. Compute SVD would replace it with a POD of the fixed sample runs.' : '',
-      mselOpts: [['tol', 'Variance tolerance'], ['n', 'Fixed number of modes'], ['val', 'Lowest validation error'], ['elbow', 'Validation elbow (1-SE)']].concat(ecOK ? [['ec', 'Energy closure (experimental)']] : []).map((o) => ({ id: o[0], label: o[1] })),
+      mselOpts: [['tol', 'Variance tolerance'], ['n', 'Fixed number of modes'], ['val', 'Lowest validation error (needs validation runs)', true], ['elbow', 'Validation elbow, 1-SE (needs validation runs)', true]].concat(ecOK ? [['ec', 'Energy closure (experimental)']] : []).map((o) => ({ id: o[0], label: o[1], off: !!o[2] })),
       isEC: st.msel === 'ec', ecTolTxt: EC_TOL.toExponential(0).replace('e-', 'e-'), setEcTol: (e) => { const v = Number(e.target.value); if (v > 0 && v < 1) set({ ecTol: v }); else set({ _t: Date.now() }); },
       valPick: st.msel === 'ec' ? (selApplied && BS.energy ? 'Energy closure keeps ' + BS.n_sel + ' modes: the smallest subspace on which ' + (BS.energy.forced === false ? 'the energy dissipated has' : 'the energy dissipated and the work input have both') + ' converged to within ' + BS.energy.tol.toExponential(0) + ' of their values at P = ' + BS.energy.p_max + '. The variance criterion at ' + (BS.tolerance || 0).toExponential(0) + ' gives ' + BS.n_from_tolerance + ' modes. Validated for the steady-state vibration of structures; experimental for transient responses such as this study.'
         : (BS ? 'The stored basis has ' + BS.n_sel + ' modes. ' : '') + 'Press Compute SVD: the ' + (/dynamic/.test(SD.equation.type) ? 'velocity' : 'solution') + ' histories are projected on the POD modes and the smallest dimension with converged dissipated energy and work input is kept (Bhattacharyya and Cusumano, 2025). Validated for the steady-state vibration of structures; experimental for transient responses such as this study.')
-        : st.msel === 'n' ? '' : !BS ? (isSplitD ? 'No basis yet. The training / validation / test split is set in Snapshots > 1 and applied when the full model runs; press Compute SVD.' : 'No basis yet. Apply split (for a validation set), then press Compute SVD.') : selApplied ? (st.msel === 'val' ? 'Validation error is lowest at ' + BS.n_sel + ' modes (select_modes, rule "min").' : 'The elbow rule keeps ' + BS.n_sel + ' modes: the smallest basis within one standard error of the best validation score (select_modes, rule "1se").')
+        : st.msel === 'n' ? '' : !BS ? 'No basis yet. Press Compute SVD.' : selApplied ? (st.msel === 'val' ? 'Validation error is lowest at ' + BS.n_sel + ' modes (select_modes, rule "min").' : 'The elbow rule keeps ' + BS.n_sel + ' modes: the smallest basis within one standard error of the best validation score (select_modes, rule "1se").')
         : 'The stored basis has ' + BS.n_sel + ' modes, chosen by ' + ({ tol: 'the variance tolerance', val: 'the lowest validation error', '1se': 'the validation elbow', energy: 'energy closure' }[BS.selection || 'tol'] || BS.selection) + '. Press Compute SVD to apply this rule.',
-      trainPct: st.trainPct, valPct: st.valPct,
-      setTrainPct: (e) => { const v = Number(e.target.value); if (isSplitD) editSplit({ train: v / 100 }); set({ trainPct: v, valPct: Math.min(st.valPct, 95 - v) }); },
-      setValPct: (e) => { const v = Number(e.target.value); if (isSplitD) editSplit({ val: v / 100 }); set({ valPct: v, trainPct: Math.min(st.trainPct, 95 - v) }); },
-      bplots: [['sv', 'Singular values'], ['conv', 'Convergence'], ['learn', 'Learning curve']].concat(st.msel === 'ec' || (BS && BS.energy_curve) ? [['ec', 'Energy closure']] : []).map((o) => ({ name: o[1], style: seg(st.bplot === o[0]), go: () => set({ bplot: o[0] }) })),
-      testNote: 'The test set is scored once, after tuning. Use the validation set while you are still changing settings.',
+      trainPct: st.trainPct,
+      setTrainPct: (e) => { const v = Number(e.target.value); setShare(v); set({ trainPct: v }); },
+      bplots: [['sv', 'Singular values'], ['conv', 'Convergence'], ['learn', 'Learning curve']].concat(st.msel === 'ec' || (BS && BS.energy_curve) ? [['ec', 'Energy closure']] : []).map((o) => o[0] === 'learn' ? { name: o[1], title: NOVAL, style: seg(false) + '; opacity: .45; cursor: default', go: () => {} } : { name: o[1], style: seg(st.bplot === o[0]), go: () => set({ bplot: o[0] }) }),
+      testNote: 'The test set is scored once, after tuning.',
       verdict: !RES || !rel.length ? 'No test results yet' : nUndefined ? 'Relative error unavailable for ' + nUndefined + ' of ' + nEval + ' test runs'
         : nOver === 0 ? 'All ' + nEval + ' test runs meet the ' + tgtTxt + ' target' : nOver + ' of ' + nEval + ' test runs exceed the ' + tgtTxt + ' target',
       verdictStyle: 'margin-left: auto; font-size: 13px; padding: 4px 10px; border-radius: 6px; ' + (!RES || !rel.length ? 'background: #f7f9fb; color: #5f6872' : nOver === 0 && !nUndefined ? 'background: #e8f5ec; color: #1a7f37' : 'background: #fff8e1; color: #9a6700'),
@@ -1907,7 +1901,6 @@ class Component extends DCLogic {
       pAxOpts: pr.filter((q) => !q.none).map((q, k) => ({ v: String(k), l: q.l })),
       pxVal: String(st.pX || 0), pyVal: String(st.pY === undefined ? 1 : st.pY),
       setPx: (e) => set({ pX: Number(e.target.value), splot: 'space' }), setPy: (e) => set({ pY: Number(e.target.value), splot: 'space' }),
-      legacySplit: !isSplitD && !!FOM, applySplit: act('Apply split'), applySplitTip: FOM ? 'Re-divide the stored runs into training, validation and test sets with the settings above' : 'Needs the full-model runs first (Run full model)',
       compute: () => { if (id === 'hooks') return checkHooks();
         if (isRes) return evaluate(cur);
         if (id === 'online') return runOnline('Solve');
@@ -1935,7 +1928,7 @@ class Component extends DCLogic {
       })(),
       hSvd: () => { if (!PB.study || !hCub) return; window.STUDIO.run(PB.study, 'hyper', Object.assign(stageOpts('hyper', 'Train'), { svd_only: true })); set({ tab: 'msg' }); },
       hyperData: st.method === 'gnat' ? 'residual snapshots of the training runs' : st.method === 'deim' ? 'nonlinear-term snapshots of the training runs' : 'element contributions of the training snapshots',
-      testSetTxt: FOM ? nTest + ' held-out test runs' + (isSplitD ? ' (split set before the runs, Snapshots > 1)' : STG.split ? ' (Apply split)' : ' (params.py masks)') : 'no snapshots yet (' + nTest + ' test runs planned)', tgtTxt, setTgt,
+      testSetTxt: FOM ? nTest + ' held-out test runs' + (useList ? ' (marked Test in Snapshots > 1)' : ' (drawn on their own, Snapshots > 1)') : 'no snapshots yet (' + nTest + ' test runs planned)', tgtTxt, setTgt,
       hasHR: !noHR, romLabel: resultModelName,
       tris, ghost, edges, arrows, showBar, cbar, cticks,
       stats: S, plotTitle, xLabel, yLabel, bars, dots, hlines, labels, line, showLine, chartPts, bands, tl,

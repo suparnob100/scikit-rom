@@ -55,7 +55,7 @@
  },
  "_stage_opts": {
   "fom": {
-   "n_snapshots": 16
+   "n_snapshots": 32
   },
   "basis": {
    "tolerance": 1e-14,

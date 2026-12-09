@@ -39,6 +39,7 @@
     "newton": {"rtol": 1e-9, "maxit": 25}
   },
   "rom": {"reference": "zero", "tolerance": 1e-6},
+  "sampling": {"train_share": 0.8},
   "_slow": false,
   "_stage_opts": {
     "fom": {"n_snapshots": 10},
@@ -47,11 +48,11 @@
     "hyper:ecm": {"method": "ecm", "train": {"tol": 1e-06, "plot": false, "verbose": false}}
   },
   "_expected": {
-    "modes": 18,
-    "rom.relative_L2_error": 4.845e-05,
-    "hyper:ecsw.relative_L2_error": 4.845e-05,
-    "hyper:ecm.relative_L2_error": 4.845e-05,
+    "modes": 17,
+    "rom.relative_L2_error": 8.5247e-05,
+    "hyper:ecsw.relative_L2_error": 8.5247e-05,
+    "hyper:ecm.relative_L2_error": 8.8877e-05,
     "rtol": 0.05,
-    "source": "studio (this study); the period is one linear period at small amplitude and 0.60 at a0 / h = 3"
+    "source": "studio (this study: 10 runs, 8 training and 2 test drawn on their own); the period is one linear period at small amplitude and 0.60 at a0 / h = 3"
   }
 }

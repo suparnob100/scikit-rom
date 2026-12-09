@@ -198,9 +198,9 @@ def _write_planned_split(params, param_range):
     except ImportError:
         return
     if not hasattr(pmod, "split_masks"):
-        previous = lineage.load("split")
-        if previous and previous.get("inputs", {}).get("fom") != lineage.load("fom")["data_id"]:
-            (OUT / "split.json").unlink(missing_ok=True)
+        # the studio's params.py: training and test drawn on their own, no validation runs; its masks are the split,
+        # so a split stored by an older design (with validation runs) must not be read in their place
+        (OUT / "split.json").unlink(missing_ok=True)
         return
     tr, va, te = (np.asarray(m, bool) for m in pmod.split_masks(np.asarray(params, float), np.asarray(param_range, float)))
     old = OUT / "split.json"

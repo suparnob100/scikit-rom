@@ -239,6 +239,7 @@ def validate_study(study, folder=None):
     sm = s.get("sampling") or {}
     if sm.get("use_points") and sm.get("strategy") != "greedy":
         pts, n_p = sm.get("points") or [], len(s.get("parameters", []))
+        marks = list(sm.get("point_sets") or [])           # "train" / "test" per row (a missing mark is train)
         if not pts:
             err("sampling.points", "Listed parameter points are on but the table is empty: add rows or upload a CSV.")
         bad = []
@@ -251,8 +252,9 @@ def validate_study(study, folder=None):
                 bad.append(i + 1)
         if bad:
             err("sampling.points", f"Listed parameter points: row(s) {', '.join(map(str, bad[:8]))} need one finite number per parameter ({n_p}).")
-        elif pts and len(pts) < 3:
-            err("sampling.points", "List at least 3 parameter points: the runs are split into training, validation and test sets.")
+        elif pts and not {"train", "test"} <= {"test" if i < len(marks) and marks[i] == "test" else "train" for i in range(len(pts))}:
+            err("sampling.points", "Mark at least one listed point Train and one Test (the Set column of the table): "
+                                   "training runs build the basis, test runs measure the ROM.")
         elif pts:
             outside = [i + 1 for i, row in enumerate(pts) for v, p in zip(row, s.get("parameters", []))
                        if _num(p.get("low")) is not None and _num(p.get("high")) is not None
@@ -260,6 +262,13 @@ def validate_study(study, folder=None):
             if outside:
                 warn("sampling.points", f"Listed parameter points outside the parameter ranges (row(s) {', '.join(map(str, sorted(set(outside))[:8]))}): "
                                         "they are solved as listed, but the ROM's parameter box comes from the ranges.")
+    elif sm.get("strategy") != "greedy":
+        try:
+            n = int((s.get("run") or {}).get("n_runs") or 0)
+        except (TypeError, ValueError):
+            n = 0
+        if n and n < 2:
+            err("run.n_runs", "Use at least 2 full-model runs: one to train and one to test.")
     known |= seen
     # Dirichlet / initial values run in problem_def.py with the parameters, x (dof locations), np, Definitions
     # (and lf, the load factor, for nonlinear studies) in scope: anything else fails at run time

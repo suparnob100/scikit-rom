@@ -183,19 +183,18 @@ The video does this at 1:27.
 This section runs the full model at the training parameters.
 
 1. Click stage **2 Snapshots**.
-2. Set **Full-model runs** to `16`. Keep the split **Strategy** `Random` and the 60/20/20 split. (The
-   runs themselves are Sobol points; **Strategy** only decides which run goes to which set.) That gives
-   10 training, 3 validation and 3 test runs.
+2. Set **Full-model runs** to `16`. Keep **Training** at 80 %. That gives 13 training and 3 test runs.
+   Studio draws the training points and the test points separately, both with the Sobol sampler.
 3. Reload the page once, so Studio uses the new run count. (Without the reload, Studio can still
    use the old count.)
 4. Click **Run full model**.
 
-![16 full-order runs, split 10 / 3 / 3.](../assets/images/studio/mwe_08_snapshots.png){fig-alt="Studio Snapshots stage with the full-order solutions"}
+![The Snapshots stage after the full-order runs.](../assets/images/studio/mwe_08_snapshots.png){fig-alt="Studio Snapshots stage with the full-order solutions"}
 
 Each run is one full-order solve. Its solution is a [snapshot](../appendix/glossary.qmd#snapshot).
-Studio splits the runs into training, validation and test sets
-([split](../appendix/glossary.qmd#split)). The ROM is built from the training runs and scored on the
-test runs.
+The ROM is built from the training runs and scored on the test runs
+([split](../appendix/glossary.qmd#split)). With your own points (**Listed points**), mark each row
+**Train** or **Test** in the table instead.
 
 In Python:
 

@@ -139,11 +139,12 @@
 <div style="display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px"><sc-for list="{{samplers}}" as="o" hint-placeholder-count="4"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
 <sc-if value="{{fixedOn}}" hint-placeholder-val="{{true}}">
 <sc-if value="{{listOn}}" hint-placeholder-val="{{false}}">
-<div role="table" aria-label="Listed training parameter points" class="query-table">
-<div role="row" style="{{trainGrid}}" class="query-table-row"><strong role="columnheader">Run</strong><sc-for list="{{trainHeaders}}" as="name"><strong role="columnheader">{{name}}</strong></sc-for><span></span></div>
+<div role="table" aria-label="Listed parameter points and their sets" class="query-table">
+<div role="row" style="{{trainGrid}}" class="query-table-row"><strong role="columnheader">Run</strong><sc-for list="{{trainHeaders}}" as="name"><strong role="columnheader">{{name}}</strong></sc-for><strong role="columnheader">Set</strong><span></span></div>
 <sc-for list="{{trainRows}}" as="row"><div role="row" style="{{trainGrid}}" class="query-table-row">
 <span role="cell">{{row.index}}</span>
 <sc-for list="{{row.cells}}" as="cell"><span role="cell"><input type="text" inputmode="decimal" aria-label="{{cell.label}}" value="{{cell.value}}" onChange="{{cell.edit}}"></span></sc-for>
+<span role="cell"><button aria-label="{{row.setLabel}}" title="{{row.setLabel}}" style="{{row.setStyle}}" onClick="{{row.toggleSet}}">{{row.setName}}</button></span>
 <span role="cell"><button aria-label="Remove parameter point" disabled="{{row.only}}" onClick="{{row.remove}}">×</button></span>
 </div></sc-for>
 </div>
@@ -154,16 +155,13 @@
 <div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="ns">{{runsLabel}}</label><input id="ns" type="text" inputmode="numeric" value="{{nRuns}}" onChange="{{setRuns}}"></div>
 </sc-if>
 <div style="color: #5f6872; font-size: 12px; margin: -2px 0 6px">{{runsNote}}</div>
-<div style="margin: 12px 0 2px; font-size: 13px; font-weight: 600">Split of the runs</div>
-<div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="spl">Strategy</label>
-<select id="spl" value="{{split}}" onChange="{{setSplit}}"><sc-for list="{{splitOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}">{{o.label}}</option></sc-for></select></div>
-<p style="color: #5f6872; font-size: 12px; margin: 2px 0 8px; line-height: 1.45">{{splitDesc}}</p>
+<div style="margin: 12px 0 2px; font-size: 13px; font-weight: 600">Training and test runs</div>
+<sc-if value="{{shareOn}}" hint-placeholder-val="{{true}}">
 <label for="trp" style="display: flex; justify-content: space-between; margin: 8px 0 4px"><span>Training</span><span style="font-family: Consolas, monospace">{{trainPct}}% · {{tgtTrain}} runs</span></label>
-<input id="trp" type="range" min="20" max="90" step="5" value="{{trainPct}}" onChange="{{setTrainPct}}">
-<label for="vap" style="display: flex; justify-content: space-between; margin: 10px 0 4px"><span>Validation</span><span style="font-family: Consolas, monospace">{{valPct}}% · {{tgtVal}} runs</span></label>
-<input id="vap" type="range" min="0" max="40" step="5" value="{{valPct}}" onChange="{{setValPct}}">
+<input id="trp" type="range" min="10" max="95" step="5" value="{{trainPct}}" onChange="{{setTrainPct}}">
 <div style="display: flex; justify-content: space-between; margin: 10px 0 4px"><span>Test (the rest)</span><span style="font-family: Consolas, monospace">{{testPct}}% · {{tgtTest}} runs</span></div>
-<p style="color: #5f6872; font-size: 12px; margin: 2px 0 8px; line-height: 1.45">{{valHint}}</p>
+</sc-if>
+<sc-if value="{{listOn}}" hint-placeholder-val="{{false}}"><p style="color: #5f6872; font-size: 12px; margin: 6px 0 8px; line-height: 1.45">{{listSplitTxt}}</p></sc-if>
 <div style="display: flex; height: 22px; border-radius: 5px; overflow: hidden; border: 1px solid #c4cbd3; font-size: 11.5px; font-weight: 600; color: #fff">
 <sc-for list="{{splitBar}}" as="s" hint-placeholder-count="3"><div style="{{s.style}}">{{s.n}}</div></sc-for>
 </div>
@@ -171,9 +169,7 @@
 <sc-for list="{{splitBar}}" as="s" hint-placeholder-count="3"><span style="display: flex; align-items: center; gap: 4px"><span style="{{s.sw}}"></span>{{s.name}} {{s.pct}}</span></sc-for>
 </div>
 <sc-if value="{{splitPending}}" hint-placeholder-val="{{false}}"><div style="border-radius: 6px; padding: 8px 10px; margin: 6px 0; font-size: 12.5px; background: #fff8e1; color: #9a6700; border: 1px solid #f0d58c; line-height: 1.45">{{splitPendingTxt}}</div></sc-if>
-<div style="border-radius: 6px; padding: 8px 10px; margin: 4px 0 8px; font-size: 12.5px; background: #eef1f4; line-height: 1.45">{{splitNote}}</div>
-<sc-if value="{{legacySplit}}" hint-placeholder-val="{{false}}"><button onClick="{{applySplit}}" title="{{applySplitTip}}" style="width: 100%; margin: 0 0 8px; border: 1px solid #1f5f8b; background: #fff; color: #1f5f8b; font-weight: 600; padding: 6px 12px; border-radius: 6px">Apply split</button></sc-if>
-</sc-if>
+<div style="border-radius: 6px; padding: 8px 10px; margin: 4px 0 8px; font-size: 12.5px; background: #eef1f4; line-height: 1.45">{{splitNote}}</div></sc-if>
 <sc-if value="{{greedy}}" hint-placeholder-val="{{false}}">
 <div style="margin: 12px 0 4px; font-size: 13px; font-weight: 600">How greedy works (skrom.workflow.residual_greedy)</div>
 <ol style="color: #5f6872; font-size: 12px; margin: 0 0 8px; padding-left: 18px; line-height: 1.45">
@@ -240,7 +236,7 @@
 <sc-if value="{{fromGreedy}}" hint-placeholder-val="{{false}}"><div style="border-radius: 6px; padding: 8px 10px; margin: 4px 0 8px; font-size: 12.5px; background: #e8f5ec; color: #1a7f37; border: 1px solid #b4dfc0; line-height: 1.45">{{greedyBasisNote}}</div></sc-if>
 <h3 style="font-size: 14px; margin: 12px 0 6px">POD</h3>
 <div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="msel">Modes chosen by</label>
-<select id="msel" value="{{msel}}" onChange="{{setMsel}}"><sc-for list="{{mselOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}">{{o.label}}</option></sc-for></select></div>
+<select id="msel" value="{{msel}}" onChange="{{setMsel}}"><sc-for list="{{mselOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}" disabled="{{o.off}}">{{o.label}}</option></sc-for></select></div>
 <sc-if value="{{isNSel}}" hint-placeholder-val="{{false}}">
 <div style="display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin: 7px 0"><label for="nmd">Number of modes</label><input id="nmd" type="text" inputmode="numeric" value="{{nModes}}" onChange="{{setNModes}}" title="svd_mode_selector, then V = U[:, :n]"></div>
 <p style="color: #5f6872; font-size: 12px; margin: 2px 0 8px; line-height: 1.45">{{nNote}}</p>
@@ -259,7 +255,7 @@
 <div style="display: grid; grid-template-columns: 1fr 170px; gap: 8px; align-items: center; margin: 7px 0"><label for="alg">Algorithm</label><select id="alg" value="{{algoVal}}" onChange="{{setAlgo}}" disabled="{{algoOff}}" title="{{algoTip}}"><sc-for list="{{algoOpts}}" as="o" hint-placeholder-count="5"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></div>
 <sc-if value="{{basisNote}}" hint-placeholder-val="{{false}}"><div style="color: #9a6700; font-size: 12px; margin: -2px 0 6px">{{basisNote}}</div></sc-if>
 <div style="margin: 12px 0 4px">Plot</div>
-<div style="display: flex; flex-wrap: wrap; gap: 4px"><sc-for list="{{bplots}}" as="o" hint-placeholder-count="3"><button onClick="{{o.go}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px"><sc-for list="{{bplots}}" as="o" hint-placeholder-count="3"><button onClick="{{o.go}}" title="{{o.title}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
 <div style="display: grid; grid-template-columns: 1fr 150px; gap: 8px; align-items: center; margin: 10px 0 7px"><label for="ip">Inner product</label><select id="ip" value="{{ipVal}}" onChange="{{setIP}}"><sc-for list="{{ipOpts}}" as="o" hint-placeholder-count="4"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></div>
 <sc-if value="{{ipNote}}" hint-placeholder-val="{{false}}"><div style="color: #5f6872; font-size: 12px; margin: -2px 0 6px">{{ipNote}}</div></sc-if>
 <sc-if value="{{isVector}}" hint-placeholder-val="{{false}}">

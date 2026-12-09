@@ -86,12 +86,14 @@ This section covers the full-order runs ([snapshots](../appendix/glossary.qmd#sn
 | Run full model | `fom_simulation(num_snapshots).run_simulation()` |
 | Workers | `skrom.studio.parallel.prefill(...)` with threads or processes; `run_simulation()` then loads the stored runs |
 | Resume, cache | one `ckpt/*.npz` per run, keyed by parameter and fingerprint; `ROM_data/` |
-| Train / validation / test split | `skrom.workflow.train_val_test_split(params, method=...)`: random, stratified or extrapolation |
-| Learning curve | `skrom.workflow.learning_curve(train, val)` |
+| Training share | `params.py`: training and test points drawn separately with the sampler (training seed, test seed) |
+| Listed points, Set column | `params.py` `LISTED_SETS`: each listed point is a training or a test run |
+| Learning curve | `skrom.workflow.learning_curve(train, val)`; greyed out, Studio studies have no validation runs |
 | Sampler: Greedy | `skrom.workflow.residual_greedy(...)`; see below |
 
-Runs already stored for the same parameters and fingerprint are loaded, not solved again. The
-[validation](../appendix/glossary.qmd#split) share is needed for mode selection by validation and for the learning curve.
+Runs already stored for the same parameters and fingerprint are loaded, not solved again. Studio
+uses training and test runs only. Mode selection by [validation](../appendix/glossary.qmd#split) and
+the learning curve need validation runs, so they are greyed out.
 
 ### Greedy sampling
 

@@ -108,31 +108,49 @@ def normalize(study):
     run = s.setdefault("run", {})
     run.setdefault("n_snapshots", 32)
     run.setdefault("parallel", False)
-    if "design" not in sm:
-        # one total and three shares, chosen together before the runs (was: N training + N test, re-split later).
-        # A study that names its design ("separate": N + N, "pool") keeps it, so its stored results stay valid.
-        sm["design"] = "split"
-    if uses_listed_points(s):
-        # listed points (Snapshots table or CSV) are one pool cut by the study's shares: the older designs would
-        # train on all of them and draw extra test runs, out of step with the shares the Snapshots panel shows
-        sm["design"] = "split"
-    if sm.get("design") == "split":
-        sm["split"] = split_settings(s)
-        run.setdefault("n_runs", 2 * int(run["n_snapshots"]))
+    if sm.get("design") != DESIGN:
+        # one design: N runs in all, a training share, the rest test, each set drawn on its own with the sampler.
+        # Older studies are carried over: N training + N test ("separate") is this design at a 50 % share; the
+        # pooled designs ("pool", "split") keep their training share and total, validation runs become training.
+        old, sp = sm.get("design"), sm.get("split") or {}
+        if old == "split":
+            share = 1.0 - float(sp.get("test", 0.2))
+        elif old == "pool":
+            share = float(sm.get("train_percentage", 0.5))
+        elif old == "separate":
+            share = 0.5
+        else:
+            share = TRAIN_SHARE_DEFAULT
+        sm.setdefault("train_share", share)
+        if old in ("separate", "pool") or "n_runs" not in run:
+            run["n_runs"] = 2 * int(run["n_snapshots"])
+        sm["design"] = DESIGN
+    for k in ("split", "splitter", "train_percentage"):
+        sm.pop(k, None)
+    sm["train_share"] = train_share(s)
+    run.setdefault("n_runs", 2 * int(run["n_snapshots"]))
+    if sm.get("points") is not None:            # listed points: one "train" / "test" mark per row (missing: train)
+        sets = list(sm.get("point_sets") or [])
+        sm["point_sets"] = [("test" if i < len(sets) and sets[i] == "test" else "train") for i in range(len(sm["points"]))]
     return s
 
 
-SPLIT_DEFAULT = {"train": 0.6, "val": 0.2, "test": 0.2, "method": "random"}
-SPLIT_METHODS = ("random", "stratified", "extrapolation", "ordered")     # skrom.workflow.splits.SPLIT_METHODS
+DESIGN = "independent"
+TRAIN_SHARE_DEFAULT = 0.8
 
 
-def split_settings(study):
-    """The study's training / validation / test shares (fractions of all runs, summing to 1) and split method."""
-    sp = dict(SPLIT_DEFAULT, **((study.get("sampling") or {}).get("split") or {}))
-    tr = min(max(float(sp["train"]), 0.05), 0.95)
-    va = min(max(float(sp["val"]), 0.0), 0.95 - tr)
-    method = sp["method"] if sp["method"] in SPLIT_METHODS else "random"
-    return {"train": round(tr, 4), "val": round(va, 4), "test": round(1.0 - tr - va, 4), "method": method}
+def train_share(study):
+    """The share of the full-model runs that train (0.05 to 0.95); the rest are test runs."""
+    try:
+        v = float((study.get("sampling") or {}).get("train_share", TRAIN_SHARE_DEFAULT))
+    except (TypeError, ValueError):
+        v = TRAIN_SHARE_DEFAULT
+    return round(min(max(v, 0.05), 0.95), 4)
+
+
+def n_train(n, share):
+    """Training runs of ``n``: ``share`` of them, rounded, with at least one training and one test run."""
+    return min(n - 1, max(1, int(round(n * share)))) if n >= 2 else n
 
 
 def uses_listed_points(study):
@@ -149,8 +167,7 @@ def listed_points(study):
 
 
 # sampling settings that do not decide which parameter points the full model is run at: the greedy loop picks its own
-# points, and the split shares are applied to the stored runs by their own step (Snapshots > 1 split, Apply split)
-SAMPLING_NOT_POINTS = {"strategy", "greedy", "split"}
+SAMPLING_NOT_POINTS = {"strategy", "greedy"}
 
 
 def sampling_key(study):
@@ -161,20 +178,21 @@ def sampling_key(study):
     if not uses_listed_points(study):
         sm.pop("points", None)
         sm.pop("use_points", None)
+        sm.pop("point_sets", None)
+    else:
+        sm.pop("train_share", None)                # listed points: the Train / Test column decides, not the share
     ps = [[p.get("name"), _pyval(p.get("low")), _pyval(p.get("high"))] for p in study.get("parameters") or []]
     blob = json.dumps({"parameters": ps, "sampling": sm, "n": n_runs(study)}, sort_keys=True, default=str)
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:12]
 
 
 def n_runs(study):
-    """How many runs parameters() is asked for: the total for a split study, N per set for the older designs.
+    """How many full-model runs parameters() is asked for: training and test together.
     With listed points (uses_listed_points) it is the number of listed points."""
     run, sm = study.get("run") or {}, study.get("sampling") or {}
     if uses_listed_points(study):
         return len(sm["points"])
-    if sm.get("design") == "split":
-        return max(3, int(run.get("n_runs") or 2 * int(run.get("n_snapshots") or 16)))
-    return int(run.get("n_snapshots") or 16)
+    return max(2, int(run.get("n_runs") or 2 * int(run.get("n_snapshots") or 16)))
 
 
 # ----------------------------------------------------------------- helpers
@@ -385,87 +403,62 @@ def render_domain(study):
 
 # ----------------------------------------------------------------- params.py
 def render_params(study):
-    """params.py with scikit-rom samplers; designs: separate train/test draws or one pool split by a skrom splitter."""
+    """params.py: N full-model runs, a training share of them and the rest test runs, each set drawn on its own with
+    the study's sampler (training seed, test seed). Listed points are run as listed, marked train or test per row."""
     ps, sm = study["parameters"], study["sampling"]
     rng = ", ".join(f"({_pyval(p['low'])}, {_pyval(p['high'])})" for p in ps)
     names = [p["name"] for p in ps]
     smp = sm.get("sampler", "generate_sobol")
     custom = smp == "python"
     listed = uses_listed_points(study)       # points typed in the Snapshots table or uploaded as CSV
-    design = "split" if listed else sm.get("design", "separate")   # listed points: one pool cut by the shares (normalize)
     imports = [] if custom or listed else [smp]
-    if design == "pool":
-        imports.append(sm.get("splitter", "train_test_split"))
 
     def draw(n, seed):
-        if listed:
-            return f"np.asarray(LISTED_POINTS, dtype=float)[:{n}]"
         if custom:
             return f"my_sampler(param_ranges, {n}, seed={seed})"
-        if smp == "generate_sobol":
-            return f"generate_sobol(len(param_ranges), {n}, param_ranges, seed={seed})"
-        if smp in ("generate_lhs", "generate_gaussian_samples"):   # seeded: the same study draws the same mu
+        if smp in ("generate_sobol", "generate_lhs", "generate_gaussian_samples"):   # seeded: the same study draws the same mu
             return f"{smp}(len(param_ranges), {n}, param_ranges, seed={seed})"
         return f"{smp}(len(param_ranges), {n}, param_ranges)"
 
     head = _header(study, "Parameter samples") + "import numpy as np\n"
     if imports:
         head += f"from skrom.rom.rom_utils import {', '.join(sorted(set(imports)))}\n"
-    if listed:
-        pts = listed_points(study)
-        head += ("\n# the parameter points listed in Snapshots > 1 (table or uploaded CSV), one row per run\n"
-                 "LISTED_POINTS = [\n" + "".join("    [" + ", ".join(repr(v) for v in row) + "],\n" for row in pts) + "]\n")
     if custom:
         default = ("def my_sampler(param_ranges, n, seed=0):\n"
                    "    rng = np.random.default_rng(seed)\n"
                    "    lo, hi = np.asarray(param_ranges, float).T\n"
                    "    return lo + (hi - lo) * rng.random((n, len(param_ranges)))")
         head += "\n\n" + textwrap.dedent(sm.get("python") or default).strip() + "\n"
-    if design == "split":                    # one pool of runs, cut into training / validation / test by the study's shares
-        s = split_settings(study)
-        head += "from skrom.workflow import train_val_test_split\n"
-        body = f"""    params = np.asarray({draw("N_runs", int(sm.get("train_seed", 0)))}, dtype=float)
-    train_mask, val_mask, test_mask = split_masks(params, param_ranges)
-    # validation runs (val_mask) are in neither mask: the studio reads them with split_masks"""
-        return f'''{head}
-PARAMETER_NAMES = {names!r}
-SAMPLING_KEY = {sampling_key(study)!r}   # which points are run (the studio flags stored runs made with another)
-# training {s["train"]:g}, validation {s["val"]:g}, test {s["test"]:g} of the runs ({s["method"]} split)
-SPLIT = {{"val_fraction": {s["val"]!r}, "test_fraction": {s["test"]!r}, "method": {s["method"]!r}, "seed": {int(sm.get("train_seed", 0))}}}
-
-
-def split_masks(params, param_ranges):
-    """Training, validation and test masks of the runs (skrom.workflow.train_val_test_split)."""
-    sp = train_val_test_split(np.asarray(params, float).reshape(len(params), -1), **SPLIT,
-                              param_range=np.asarray(param_ranges, float))
-    return sp.as_tuple()
-
-
-def parameters(N_runs={n_runs(study)}):
-    """Parameter samples (N_runs runs in all) and the training / test masks."""
-    param_ranges = [{rng}]
-{body}
-    return params, param_ranges, train_mask, test_mask
-'''
-    if design == "pool":
-        sp = sm.get("splitter", "train_test_split")
-        pct = float(sm.get("train_percentage", 0.5))
-        body = f"""    params = {draw("2 * N_snap", int(sm.get("train_seed", 0)))}
-    train_mask, test_mask = {sp}(len(params), train_percentage={pct!r})"""
+    if listed:
+        pts, sets = listed_points(study), list(sm.get("point_sets") or [])
+        sets = [("test" if i < len(sets) and sets[i] == "test" else "train") for i in range(len(pts))]
+        head += ("\n# the parameter points listed in Snapshots > 1 (table or uploaded CSV), one row per run,\n"
+                 "# and the set each one belongs to (the Train / Test column)\n"
+                 "LISTED_POINTS = [\n" + "".join("    [" + ", ".join(repr(v) for v in row) + "],\n" for row in pts) + "]\n"
+                 f"LISTED_SETS = {sets!r}\n")
+        body = """    params = np.asarray(LISTED_POINTS, dtype=float)[:N_runs]
+    train_mask = np.array([s != "test" for s in LISTED_SETS], dtype=bool)[:N_runs]
+    test_mask = ~train_mask"""
+        share_line = ""
     else:
-        body = f"""    params_train = {draw("N_snap", int(sm.get("train_seed", 0)))}
-    params_test = {draw("N_snap", int(sm.get("test_seed", 1)))}
+        body = f"""    # the rest are test runs (a single run, asked for the ranges, is a training run)
+    n_train = N_runs if N_runs < 2 else min(N_runs - 1, max(1, round(N_runs * TRAIN_SHARE)))
+    n_test = N_runs - n_train
+    params_train = np.asarray({draw("n_train", int(sm.get("train_seed", 0)))}, dtype=float).reshape(n_train, -1)
+    params_test = (np.asarray({draw("n_test", int(sm.get("test_seed", 1)))}, dtype=float).reshape(n_test, -1)
+                   if n_test else np.empty((0, params_train.shape[1])))
     params = np.vstack([params_train, params_test])
     train_mask = np.zeros(len(params), dtype=bool)
-    train_mask[:N_snap] = True
+    train_mask[:n_train] = True
     test_mask = ~train_mask"""
+        share_line = f"TRAIN_SHARE = {train_share(study)!r}   # share of the runs that train; the rest are test runs\n"
     return f'''{head}
 PARAMETER_NAMES = {names!r}
 SAMPLING_KEY = {sampling_key(study)!r}   # which points are run (the studio flags stored runs made with another)
+{share_line}
 
-
-def parameters(N_snap={int(study["run"]["n_snapshots"])}):
-    """Parameter samples and train / test masks ({"one pool split by " + sm.get("splitter", "train_test_split") if design == "pool" else "training samples first, then test samples"})."""
+def parameters(N_runs={n_runs(study)}):
+    """Parameter samples (N_runs runs: training first, then test) and the training / test masks."""
     param_ranges = [{rng}]
 {body}
     return np.asarray(params, dtype=float), param_ranges, train_mask, test_mask
