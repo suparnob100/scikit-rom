@@ -414,6 +414,27 @@ window.STUDIO = {
       + (upd.method === 'zip' ? '\nUpdating replaces the scikit-rom files in its folder; your studies are kept.' : ''),
       'Update', doUpdate, 'Later', () => later(upd.latest));
   };
+  // the Updates button: ask GitHub now (not the cached answer) and always say what was found
+  const closeBar = () => { shown = ''; bar(''); };
+  const checkNow = async () => {
+    if (shown === 'restarting' || shown === 'updating') return;
+    shown = '';
+    bar('checking', 'Checking GitHub for a newer scikit-rom...');
+    let j = null, err = '';
+    try { const r = await fetch('/api/update?refresh=1'); j = await r.json(); if (!r.ok) err = j.error || String(r.status); }
+    catch (e) { err = e.message; }
+    if (!err && j && j.error) err = j.error;
+    upd = err ? null : j; updAt = Date.now();
+    shown = '';
+    if (err) return bar('update-check', 'Could not check for updates: ' + err, 'Try again', checkNow, 'Close', closeBar);
+    if (j.available && j.can_apply) {
+      try { localStorage.removeItem('skrom-update-later'); } catch (e) { /* private mode */ }
+      return updateBar();
+    }
+    if (j.available) return bar('update-check', 'A newer scikit-rom is available, but it cannot be installed from here. ' + (j.note || ''), 'Close', closeBar);
+    bar('update-check', j.note || ('scikit-rom is up to date' + (j.current ? ' (' + j.current.slice(0, 7) + ').' : '.')), 'Close', closeBar);
+  };
+  window.STUDIO_UPDATE = { check: checkNow };
   const restart = async () => {
     bar('restarting', 'Restarting the studio server...');
     try {
@@ -437,7 +458,7 @@ window.STUDIO = {
     if (pageAt === null) pageAt = v.page;
     if (v.changed && v.changed.length) return bar('restart', 'The studio code changed after this server started (' + v.changed.slice(0, 4).join(', ') + (v.changed.length > 4 ? ', ...' : '') + '). Restart it so every button uses the new code.', 'Restart studio', restart);
     if (v.page > pageAt + 0.5) return bar('reload', 'The studio page was updated. Reload to use it (your study is saved).', 'Reload', () => location.reload());
-    if (shown === 'update-failed') return;
+    if (shown === 'update-failed' || shown === 'update-check' || shown === 'checking') return;
     updateBar();
   };
   setTimeout(check, 1500);

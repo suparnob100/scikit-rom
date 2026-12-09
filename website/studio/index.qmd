@@ -81,8 +81,13 @@ If the port is taken, Studio uses the next free port and prints the address it o
 
 This section gets the latest scikit-rom from GitHub.
 
-When a newer version exists, Studio shows a banner with **Update**. Click it, then click
-**Restart studio**. Your studies are kept: they live in the workspace, not in the scikit-rom folder.
+1. Click **Updates**, at the right of the ribbon tabs, next to **Search & Help**.
+2. If a newer version exists, click **Update** in the banner. Otherwise Studio says it is up to date.
+3. Click **Restart studio**.
+
+Your studies are kept: they live in the workspace, not in the scikit-rom folder. Studio also checks
+on its own every few hours and shows the banner when a newer version appears. **Later** hides it
+until the next version.
 
 From a terminal, run:
 

@@ -95,7 +95,8 @@ pip install -e ".[examples,test,dev]"   # development and tests
 
 ### Updating
 
-Studio shows a banner when a newer version is on GitHub; click **Update**, then **Restart studio**.
+In Studio, click **Updates** (next to **Search & Help**), then **Update** and **Restart studio**.
+Studio also shows a banner on its own when a newer version is on GitHub.
 From a terminal, run `run_studio.bat update` (Windows) or `python -m skrom.studio.update`. A git
 clone is fast-forwarded; a folder downloaded as a ZIP gets the latest ZIP. Studies are kept.
 

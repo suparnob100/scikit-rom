@@ -1872,7 +1872,7 @@ class Component extends DCLogic {
       })),
       physOpts, physId: physKey, setPhys, fields: ph.fields, studies: ph.studies, bcs, params: pr.map((p) => ({ l: p.l, min: p.min, max: p.max, unit: p.unit })), plots: ph.plots, derived, isVector: ph.vector, perRun: ph.perRun,
       energyIP: ph.vector ? 'Energy (stiffness K)' : 'Energy (K)', unit, schemaCode: '# ' + PB.rel + '/problem_def.py   (read by get_problem / register_problem)\n' + ph.schema,
-      steps, phaseTabs, openHelp: () => window.STUDIO_HELP && window.STUDIO_HELP.open(), ribbon: R[id], tree, samplers, methodBtns, rows, fnRows, slots, hasSlots: slots.length > 0, phaseName: PH[curPhase],
+      steps, phaseTabs, openHelp: () => window.STUDIO_HELP && window.STUDIO_HELP.open(), checkUpdates: () => window.STUDIO_UPDATE && window.STUDIO_UPDATE.check(), ribbon: R[id], tree, samplers, methodBtns, rows, fnRows, slots, hasSlots: slots.length > 0, phaseName: PH[curPhase],
       probDoc: PB.problem_class + ' · ' + PB.mesh_class + ', ' + PB.element + ', ' + PB.n_dofs + ' dofs', pTabs, pRows, pfLabel,
       gfxKey: GK ? JSON.stringify(GK) : '', gfxRealStyle: GK ? 'position: relative; height: 480px; background: #fbfcfd; border: 1px solid #e3e7eb; border-radius: 6px; overflow: hidden' : 'display: none',
       svgDisplay: 'display: none;',
