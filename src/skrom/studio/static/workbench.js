@@ -249,7 +249,7 @@ class Component extends DCLogic {
         inner_product: ROMC.inner_product || 'euclidean', selection: { tol: 'tol', n: 'n', val: 'val', elbow: '1se', ec: 'energy' }[st.msel] || 'tol', energy_tol: EC_TOL,
         n_modes: st.msel === 'n' ? Math.max(1, parseInt(ROMC.n_modes, 10) || 1) : null }
       : stage === 'learn' ? { tolerance: Math.pow(10, -st.tol) }
-      : stage === 'export' ? (name === 'HTML report' ? { kind: 'report', sweep: !!(STG.sweep && st.rpSweep), fields: st.rpFields !== false } : { kind: { VTU: 'vtk', 'All runs': 'paraview', ParaView: 'query', NPZ: 'query_npz', Notebook: 'notebook', HDF5: 'hdf5' }[name] })
+      : stage === 'export' ? (name === 'HTML report' ? { kind: 'report', sweep: !!(STG.sweep && st.rpSweep), fields: st.rpFields !== false, deform: st.deform !== false } : { kind: { VTU: 'vtk', 'All runs': 'paraview', ParaView: 'query', NPZ: 'query_npz', Notebook: 'notebook', HDF5: 'hdf5' }[name] })
       : stage === 'hyper' ? Object.assign({ method: st.method }, (((SD && SD.hyper) || CFG.hyper || {})[st.method]) || {})
       : stage === 'greedy' ? { workers: SG.workers ?? (RUN.parallel ? RUN.workers : null), sampler: SMPd.sampler || 'generate_sobol', seed: Number(SMPd.train_seed) || 0, fresh_pool: SG.fresh_pool !== false,
         n_test: SG.n_test !== undefined ? Math.max(0, parseInt(SG.n_test, 10) || 0) : 4,
@@ -1695,6 +1695,8 @@ class Component extends DCLogic {
       exportReportHtml: () => { window.STUDIO.run(PB.study, 'export', stageOpts('export', 'HTML report')); set({ tab: 'msg' }); },
       rpSweep: !!(STG.sweep && st.rpSweep), rpSweepUnavailable: !STG.sweep, setRpSweep: (e) => set({ rpSweep: !!e.target.checked }),
       rpFields: st.rpFields !== false, setRpFields: (e) => set({ rpFields: !!e.target.checked }),
+      // one Shape choice for Graphics and the report; offered only where the unknown is a displacement
+      rpDeformAvail: !!ph.vector && !((PB.fields || []).length > 1), rpDeform: st.deform !== false, rpDeformOff: st.rpFields === false, setRpDeform: (e) => set({ deform: !!e.target.checked }),
       rpSweepTip: STG.sweep ? 'Include the stored sweep (' + STG.sweep.rows.length + ' points)' : 'Run a sweep in Online query to include it in the report.',
       exportMetrics: () => { if (!RES) return set({ savedPlot: 'error:No evaluated ROM to export yet.' });
         const f = (PB.study || 'study') + '_metrics.json'; window.STUDIO_UI.save(new Blob([JSON.stringify({ method: noHR ? 'galerkin' : st.method, metrics: RES.metrics, rom_error_percent: RES.rom_error_percent, speed_up: RES.speed_up, speed_up_baseline: 'stored full-model time', sampling_timing: samplingTiming }, null, 2)], { type: 'application/json' }), f);

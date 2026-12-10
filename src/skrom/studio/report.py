@@ -7,7 +7,7 @@ TL;DR
 matplotlib and the FOM | ROM | error fields with PyVista (``render.plot_side``), and writes
 
 * ``results/report.html``: one file, figures embedded, prints cleanly to PDF;
-* ``results/report.pdf``: a cover page with the tables, then one figure per page;
+* ``results/report.pdf``: A4, a cover with the summary and contents, then the sections in the page's order;
 * ``results/report_figures/*.png``: every figure on its own, for papers and slides.
 """
 
@@ -118,6 +118,50 @@ def _times(v):
     """A speed-up as people read it: 1,797x, 38.9x, 0.42x."""
     v = float(v)
     return f"{v:,.0f}×" if v >= 100 else f"{v:.3g}×"
+
+
+def _skrom_version():
+    """scikit-rom's version and commit: from the source tree when it is a checkout (an editable install's
+    metadata keeps the version it was installed with), else from the installed metadata."""
+    import subprocess
+    import skrom
+    root = Path(skrom.__file__).resolve().parents[2]
+    try:
+        import tomllib
+        project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        if project.get("name") != "skrom":
+            raise ValueError("not the scikit-rom source tree")
+        out = project["version"]
+    except Exception:                                     # an installed package: its metadata, and no commit
+        try:
+            from importlib import metadata
+            return metadata.version("skrom")
+        except Exception:
+            return None
+    try:
+        commit = subprocess.run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5)
+        if commit.returncode == 0 and commit.stdout.strip():
+            out += f" (commit {commit.stdout.strip()})"
+    except Exception:
+        pass
+    return out
+
+
+def _dur(s):
+    """Wall time as the report shows it: ms, s, min or h."""
+    if s is None or not np.isfinite(float(s)):
+        return ""
+    s = float(s)
+    return f"{s * 1000:.3g} ms" if s < 1 else f"{s:.3g} s" if s < 120 else f"{s / 60:.3g} min" if s < 7200 else f"{s / 3600:.3g} h"
+
+
+def _plural(n, word):
+    """'1 mode', '2 modes'."""
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        return f"{n} {word}s"
+    return f"{n:,} {word}" + ("" if n == 1 else "s")
 
 
 def _parity(ax, f, r, label):
@@ -321,109 +365,323 @@ h2{{break-after:avoid}}.top{{border:0}}.card{{box-shadow:none}}}}
         return out
 
     def write_pdf(self, cards, meta):
-        """A4 pages: a cover with the summary cards and every table, then one figure per page."""
+        """A4 pages in the order of the HTML page: a cover with the summary cards and the contents, then each
+        section with its heading, lead, tables, notes and figures. Tables size their columns to the content and
+        continue on the next page with the header repeated; a figure stays with its caption."""
         import matplotlib.pyplot as plt
         from matplotlib.backends.backend_pdf import PdfPages
-        from matplotlib.patches import FancyBboxPatch
+        from matplotlib.font_manager import FontProperties
+        from matplotlib.patches import FancyBboxPatch, Rectangle
+        from matplotlib.textpath import TextToPath
         out = RES / "report.pdf"
-        W, H = 8.27, 11.69
-        tables = [(s["title"], x) for s in self.sections for kind, x in s["items"] if kind == "table"]
+        W, H, ML = 8.27, 11.69, 0.75                       # inches; content runs from ML to W - ML
+        CW, TOP, BOT = W - 2 * ML, H - 0.7, 0.8
+        family = "sans-serif"                              # resolved through rcParams like the figures
+        t2p = TextToPath()
+        widths = {}
+
+        def width(s, fs, weight="normal"):
+            """Width of s in inches at font size fs."""
+            if not s:
+                return 0.0
+            key = (str(s), fs, weight)
+            if key not in widths:
+                w, _, _ = t2p.get_text_width_height_descent(str(s), FontProperties(family=family, size=fs, weight=weight), ismath=False)
+                widths[key] = w / 72.0
+            return widths[key]
+
+        def wrap(s, avail, fs, weight="normal", first=0.0):
+            """Greedy word wrap of s into lines no wider than avail (the first line starts `first` inches in)."""
+            lines, cur, room = [], "", avail - first
+            for word in str(s).split():
+                trial = (cur + " " + word).strip()
+                if cur and width(trial, fs, weight) > room:
+                    lines.append(cur)
+                    cur, room = word, avail
+                else:
+                    cur = trial
+            return lines + ([cur] if cur else [])
+
+        def is_num(c):
+            return isinstance(c, (int, float, np.number)) and not isinstance(c, bool)
+
+        # ------------------------------------------------------------------ page state
+        # the layout runs twice: once to find the page of each section (for the contents), once to draw
+        st = {"page": 0, "fig": None, "y": TOP, "pages": [], "draw": False, "pdf": None, "sec": None}
+
+        def txt(x, y, s, fs, color=INK, weight="normal", ha="left", va="baseline"):
+            if st["draw"]:
+                st["fig"].text(x / W, y / H, s, fontsize=fs, color=color, weight=weight, ha=ha, va=va)
+
+        def rect(x, y, w, h, fc, ec="none", lw=0.6, rounded=0.0):
+            if not st["draw"]:
+                return
+            f = st["fig"]
+            if rounded:
+                f.add_artist(FancyBboxPatch((x / W, y / H), w / W, h / H, boxstyle=f"round,pad=0,rounding_size={rounded / W}",
+                                            transform=f.transFigure, fc=fc, ec=ec, lw=lw))
+            else:
+                f.add_artist(Rectangle((x / W, y / H), w / W, h / H, transform=f.transFigure, fc=fc, ec=ec, lw=lw))
+
+        def hline(x0, x1, y, color, lw=0.6, ls="-"):
+            if st["draw"]:
+                st["fig"].add_artist(plt.Line2D([x0 / W, x1 / W], [y / H, y / H], color=color, lw=lw, ls=ls, transform=st["fig"].transFigure))
+
+        def close_page():
+            if st["fig"] is None:
+                return
+            if st["draw"]:
+                f = st["fig"]
+                hline(ML, W - ML, 0.6, "#e1e6eb", 0.5)
+                f.text(ML / W, 0.42 / H, self.title, fontsize=7.5, color=FAINT)
+                f.text((W - ML) / W, 0.42 / H, str(st["page"]), fontsize=7.5, color=FAINT, ha="right")
+                st["pdf"].savefig(f)
+                plt.close(f)
+            st["fig"] = None
 
         def new_page():
-            f = plt.figure(figsize=(W, H))
-            f.patch.set_facecolor("white")
-            return f
+            close_page()
+            st["page"] += 1
+            st["y"] = TOP
+            if st["draw"]:
+                st["fig"] = plt.figure(figsize=(W, H))
+                st["fig"].patch.set_facecolor("white")
+            else:
+                st["fig"] = True
+            if st["sec"]:                                     # a section running on: its name at the top of the page
+                txt(ML, H - 0.45, f"{st['sec']} (continued)", 7.5, FAINT)
 
-        def footer(f, page):
-            f.text(0.08, 0.03, self.title, fontsize=7.5, color=FAINT)
-            f.text(0.92, 0.03, str(page), fontsize=7.5, color=FAINT, ha="right")
+        def need(h):
+            """Start a new page unless h inches still fit."""
+            if st["y"] - h < BOT:
+                new_page()
 
-        with PdfPages(out) as pdf:
-            page = 1
-            fig = new_page()
-            fig.add_artist(plt.Line2D([0.08, 0.92], [0.885, 0.885], color=C_TRAIN, lw=2, transform=fig.transFigure))
-            fig.text(0.08, 0.94, "SCIKIT-ROM STUDIO · ROM REPORT", fontsize=8.5, color=C_TRAIN, weight="semibold")
-            fig.text(0.08, 0.912, self.title, fontsize=17, weight="bold", color=INK)
-            fig.text(0.08, 0.893, "   ·   ".join(meta), fontsize=8, color=MUTED)
-            n = len(cards)
-            cw, gap = (0.84 - 0.02 * (n - 1)) / max(n, 1), 0.02
-            for j, (k, v, sub, cls) in enumerate(cards):
-                x0 = 0.08 + j * (cw + gap)
-                fig.add_artist(FancyBboxPatch((x0, 0.80), cw, 0.065, boxstyle="round,pad=0,rounding_size=0.008", transform=fig.transFigure,
-                                              fc="#f6f8fa", ec="#e1e6eb", lw=0.8))
-                fig.add_artist(plt.Line2D([x0 + 0.004, x0 + cw - 0.004], [0.865, 0.865], transform=fig.transFigure, lw=2.2,
-                                          color={"ok": C_ACC, "bad": C_TEST, "plain": FAINT}.get(cls, C_TRAIN)))
-                fig.text(x0 + 0.012, 0.847, k.upper(), fontsize=6.5, color=MUTED)
-                fig.text(x0 + 0.012, 0.817, v, fontsize=12.5, weight="bold", color=INK)
-            y = 0.76
-            for title, (h, rows, cap) in tables:
-                rows = [[_fmt(c) for c in r] for r in rows]
-                kv = list(h) == ["", ""] or (len(h) == 2 and h[0] == "")
-                body = rows if kv else [list(map(str, h))] + rows
-                need = 0.03 + 0.0185 * len(body)
-                if y - need < 0.07:
-                    footer(fig, page)
-                    pdf.savefig(fig)
-                    plt.close(fig)
-                    page += 1
-                    fig, y = new_page(), 0.93
-                fig.text(0.08, y, title + (f"  ·  {cap}" if cap else ""), fontsize=9.5, weight="semibold", color=INK)
-                y -= 0.012
-                ax = fig.add_axes([0.08, y - 0.0185 * len(body), 0.84, 0.0185 * len(body)])
-                ax.axis("off")
-                t = ax.table(cellText=body, loc="upper left", cellLoc="left", colLoc="left", bbox=[0, 0, 1, 1])
-                t.auto_set_font_size(False)
-                t.set_fontsize(7.8)
-                for (ri, ci), cell in t.get_celld().items():
-                    cell.set_edgecolor("#e1e6eb")
-                    cell.set_linewidth(0.6)
-                    head = (not kv and ri == 0)
-                    cell.set_facecolor("#f6f8fa" if head or (kv and ci == 0) else ("#fbfcfd" if ri % 2 == 0 else "white"))
-                    cell.get_text().set_color(MUTED if head or (kv and ci == 0) else INK)
-                    if head:
-                        cell.get_text().set_weight("semibold")
-                    try:
-                        float(cell.get_text().get_text().replace(",", ""))
-                        if not head and not kv:
-                            cell.get_text().set_horizontalalignment("right")
-                            cell._loc = "right"
-                    except ValueError:
-                        pass
-                y -= 0.0185 * len(body) + 0.03
-            footer(fig, page)
-            pdf.savefig(fig)
-            plt.close(fig)
-            pg, top = None, 0.0                           # figures stacked down the page while they fit
-            for f, n, cap in self.figs:
-                if hasattr(f, "savefig"):
+        # ------------------------------------------------------------------ text
+        def para(s, fs=9.0, color=MUTED, gap=0.08):
+            lh = fs * 1.5 / 72
+            for line in wrap(s, CW, fs):
+                need(lh)
+                txt(ML, st["y"] - fs / 72, line, fs, color)
+                st["y"] -= lh
+            st["y"] -= gap
+
+        def para_h(s, fs=9.0):
+            return len(wrap(s, CW, fs)) * fs * 1.5 / 72 + 0.08 if s else 0.0
+
+        # ------------------------------------------------------------------ tables
+        TFS, RH, PAD = 7.8, 0.235, 0.18                  # font size, row height, cell padding (inches, both sides)
+
+        def table_plan(h, rows):
+            """Column widths, font size, wrapped header lines and row heights of a table that fits CW."""
+            kv = list(h) == ["", ""] or (len(h) == 2 and h[0] == "")
+            cells = [[_fmt(c) for c in r] for r in rows]
+            ncol = max([len(h)] + [len(r) for r in cells])
+            hd = [str(h[j]) if j < len(h) and not kv else "" for j in range(ncol)]
+            fs = TFS
+            while True:
+                body = [max([width(r[j], fs) for r in cells if j < len(r)] + [0.0]) + PAD for j in range(ncol)]
+                full = [max(b, width(hd[j], fs, "semibold") + PAD) for j, b in enumerate(body)]
+                word = [max([b] + [width(w, fs, "semibold") + PAD for w in hd[j].split()]) for j, b in enumerate(body)]
+                nat = full if sum(full) <= CW else word       # long headers wrap before the font shrinks
+                if sum(nat) <= CW or fs <= 6.2:
+                    break
+                fs -= 0.4
+            extra = max(0.0, CW - sum(nat))
+            if kv and ncol == 2:                              # facts: the value column takes the rest
+                cw = [nat[0], CW - nat[0]]
+            else:                                             # spread the spare width like a browser does
+                cw = [w + extra * w / sum(nat) for w in nat]
+            cw = [w * min(1.0, CW / sum(cw)) for w in cw]
+            head = [] if kv else [wrap(hd[j], cw[j] - PAD, fs, "semibold") or [""] for j in range(ncol)]
+            lines = max([len(x) for x in head] + [1])
+            rh = RH * fs / TFS
+            return dict(kv=kv, cells=cells, cw=cw, fs=fs, head=head, rh=rh,
+                        hh=(rh + (lines - 1) * fs * 1.25 / 72) if head else 0.0,
+                        num=[bool(rows) and all(is_num(r[j]) for r in rows if j < len(r)) for j in range(ncol)])
+
+        def draw_table(h, rows, cap):
+            p = table_plan(h, rows)
+            cw, fs, rh = p["cw"], p["fs"], p["rh"]
+
+            def header(y):
+                hline(ML, W - ML, y, "#d5dbe1", 0.7)
+                if not p["head"]:
+                    return y
+                rect(ML, y - p["hh"], CW, p["hh"], "#f6f8fa")
+                x = ML
+                for j, lines in enumerate(p["head"]):
+                    for li, line in enumerate(lines):
+                        yy = y - rh / 2 - fs * 0.33 / 72 - li * fs * 1.25 / 72
+                        if p["num"][j]:
+                            txt(x + cw[j] - PAD / 2, yy, line, fs, MUTED, "semibold", ha="right")
+                        else:
+                            txt(x + PAD / 2, yy, line, fs, MUTED, "semibold")
+                    x += cw[j]
+                hline(ML, W - ML, y - p["hh"], "#d5dbe1", 0.7)
+                return y - p["hh"]
+
+            def caption(s, color=MUTED):
+                txt(ML, st["y"] - 0.13, s.upper(), 7.2, color, "semibold")
+                st["y"] -= 0.24
+
+            need((0.24 if cap else 0.0) + p["hh"] + min(len(p["cells"]), 3) * rh + 0.05)
+            if cap:
+                caption(cap)
+            y = header(st["y"])
+            for ri, r in enumerate(p["cells"]):
+                if y - rh < BOT:                              # continue on the next page under the same header
+                    new_page()
+                    caption(((cap + " ") if cap else "") + "(continued)", FAINT)
+                    y = header(st["y"])
+                if p["kv"]:
+                    rect(ML, y - rh, cw[0], rh, "#f6f8fa")
+                elif ri % 2:
+                    rect(ML, y - rh, CW, rh, "#fbfcfd")
+                x = ML
+                for j, s in enumerate(r[:len(cw)]):
+                    while len(s) > 3 and width(s, fs) > cw[j] - PAD * 0.6:     # never spill into the next column
+                        s = s[:-2] + "…"
+                    yy = y - rh / 2 - fs * 0.33 / 72
+                    color = MUTED if p["kv"] and j == 0 else INK
+                    if p["num"][j] and not p["kv"]:
+                        txt(x + cw[j] - PAD / 2, yy, s, fs, color, ha="right")
+                    else:
+                        txt(x + PAD / 2, yy, s, fs, color)
+                    x += cw[j]
+                y -= rh
+                hline(ML, W - ML, y, "#e6eaee", 0.5)
+            st["y"] = y - 0.22
+
+        # ------------------------------------------------------------------ figures
+        images = {}
+
+        def fig_plan(n, cap):
+            """(image, width, height, caption lines, total height) of figure n."""
+            if n not in images:
+                f = next(f for f, m, _ in self.figs if m == n)
+                if hasattr(f, "savefig"):                     # matplotlib: one scale for all, a 10.8 in figure fills the width
                     buf = io.BytesIO()
                     f.savefig(buf, format="png", dpi=200, bbox_inches="tight", facecolor="white")
                     buf.seek(0)
                     img = plt.imread(buf)
-                else:
+                    images[n] = (img, min(CW, img.shape[1] / 200 * CW / 10.8))
+                else:                                         # a picture (PyVista views): the full width
                     img = plt.imread(f)
-                h_w = img.shape[0] / img.shape[1]
-                w = min(0.84, img.shape[1] / 200 / 10.8 * 0.84)   # one scale for all: a 10.8 in wide figure fills the width
-                h = min(w * h_w * W / H, 0.70)
-                w = h / h_w * H / W
-                need = h + 0.075
-                if pg is None or top - need < 0.06:
-                    if pg is not None:
-                        footer(pg, page)
-                        pdf.savefig(pg)
-                        plt.close(pg)
-                    page += 1
-                    pg, top = new_page(), 0.94
-                pg.text(0.08, top - 0.012, f"Figure {n}", fontsize=9.5, weight="semibold", color=INK)
-                ax = pg.add_axes([0.5 - w / 2, top - 0.02 - h, w, h])
-                ax.imshow(img)
+                    images[n] = (img, CW)
+            img, w = images[n]
+            h = w * img.shape[0] / img.shape[1]
+            hmax = 0.62 * (TOP - BOT)
+            if h > hmax:
+                w, h = w * hmax / h, hmax
+            lines = wrap(cap, CW, 8.5, first=width(f"Figure {n}.", 8.5, "semibold") + 0.06)
+            return img, w, h, lines, 0.04 + h + 0.12 + len(lines) * 0.18 + 0.2
+
+        def draw_figure(n, cap):
+            img, w, h, lines, tot = fig_plan(n, cap)
+            need(tot)
+            y = st["y"] - 0.04
+            if st["draw"]:
+                ax = st["fig"].add_axes([(ML + (CW - w) / 2) / W, (y - h) / H, w / W, h / H])
+                ax.imshow(img, interpolation="antialiased")
                 ax.axis("off")
-                pg.text(0.08, top - 0.042 - h, cap, fontsize=8, color=MUTED, wrap=True)
-                top -= need + 0.02
-            if pg is not None:
-                footer(pg, page)
-                pdf.savefig(pg)
-                plt.close(pg)
+            y -= h + 0.12
+            pre = f"Figure {n}."
+            pw = width(pre, 8.5, "semibold") + 0.06
+            for li, line in enumerate(lines):
+                if li == 0:
+                    txt(ML, y - 0.12, pre, 8.5, INK, "semibold")
+                txt(ML + (pw if li == 0 else 0.0), y - 0.12, line, 8.5, MUTED)
+                y -= 0.18
+            st["y"] = y - 0.2
+
+        # ------------------------------------------------------------------ sections
+        def first_item_h(s):
+            """Height the section heading must keep with it: the first table rows, note or figure."""
+            if not s["items"]:
+                return 0.0
+            kind, x = s["items"][0]
+            if kind == "text":
+                return para_h(x, 8.8)
+            if kind == "table":
+                p = table_plan(x[0], x[1])
+                return (0.24 if x[2] else 0.0) + p["hh"] + min(3, len(p["cells"])) * p["rh"]
+            return fig_plan(x[1], x[2])[4]
+
+        def section(i, s):
+            head_h = 0.42 + para_h(s["lead"], 9.0)
+            st["sec"] = None
+            need(head_h + first_item_h(s))                    # a heading never sits alone at the foot of a page
+            st["sec"] = f"{i + 1}  {s['title']}"
+            st["pages"].append(st["page"])
+            y = st["y"]
+            rect(ML, y - 0.27, 0.27, 0.27, "#e3ebf2", rounded=0.04)
+            txt(ML + 0.135, y - 0.135, str(i + 1), 9, C_TRAIN, "semibold", ha="center", va="center_baseline")
+            txt(ML + 0.4, y - 0.135, s["title"], 13, INK, "semibold", va="center_baseline")
+            st["y"] = y - 0.42
+            if s["lead"]:
+                para(s["lead"], 9.0, MUTED)
+            st["y"] -= 0.04
+            for kind, x in s["items"]:
+                if kind == "table":
+                    draw_table(*x)
+                elif kind == "text":
+                    para(x, 8.8, MUTED, gap=0.14)
+                else:
+                    draw_figure(x[1], x[2])
+            st["y"] -= 0.2
+
+        def cover(pages):
+            new_page()
+            y = st["y"]
+            txt(ML, y - 0.12, "SCIKIT-ROM STUDIO · ROM REPORT", 8.5, C_TRAIN, "semibold")
+            y -= 0.22
+            for line in wrap(self.title, CW, 17, "bold"):
+                txt(ML, y - 0.24, line, 17, INK, "bold")
+                y -= 0.32
+            for line in wrap("   ·   ".join(meta), CW, 8.2):
+                txt(ML, y - 0.1, line, 8.2, MUTED)
+                y -= 0.16
+            y -= 0.1
+            hline(ML, W - ML, y, C_TRAIN, 1.8)
+            y -= 0.24
+            per, gap = min(max(len(cards), 1), 5), 0.14
+            cwid = (CW - gap * (per - 1)) / per
+            for j, (k, v, sub, cls) in enumerate(cards):
+                if j and j % per == 0:
+                    y -= 0.97
+                x0 = ML + (j % per) * (cwid + gap)
+                rect(x0, y - 0.82, cwid, 0.82, "#f6f8fa", "#e1e6eb", 0.8, rounded=0.06)
+                hline(x0 + 0.05, x0 + cwid - 0.05, y, {"ok": C_ACC, "bad": C_TEST, "plain": FAINT}.get(cls, C_TRAIN), 2.4)
+                txt(x0 + 0.12, y - 0.22, k.upper(), 6.6, MUTED)
+                txt(x0 + 0.12, y - 0.52, v, 13, INK, "bold")
+                if sub:
+                    while len(sub) > 3 and width(sub, 6.4) > cwid - 0.2:      # one line inside the card
+                        sub = sub[:-2] + "…"
+                    txt(x0 + 0.12, y - 0.7, sub, 6.4, MUTED)
+            y -= 1.1 if cards else 0.0
+            txt(ML, y - 0.14, "CONTENTS", 7.5, MUTED, "semibold")
+            y -= 0.32
+            for i, s in enumerate(self.sections):
+                pg = str(pages[i]) if pages and i < len(pages) else ""
+                txt(ML, y - 0.13, str(i + 1), 9, C_TRAIN, "semibold")
+                txt(ML + 0.3, y - 0.13, s["title"], 9.5, INK)
+                txt(W - ML, y - 0.13, pg, 9.5, MUTED, ha="right")
+                hline(ML + 0.38 + width(s["title"], 9.5), W - ML - 0.08 - width(pg, 9.5), y - 0.15, "#c3cad1", 0.7, ":")
+                y -= 0.23
+            st["y"] = y - 0.35
+
+        def run(pages):
+            st.update(page=0, fig=None, y=TOP, pages=[], sec=None)
+            cover(pages)
+            for i, s in enumerate(self.sections):
+                section(i, s)
+            close_page()
+            return list(st["pages"])
+
+        pages = run(None)
+        with PdfPages(out, metadata={"Title": self.title, "Creator": "scikit-rom studio"}) as pdf:
+            st.update(draw=True, pdf=pdf)
+            run(pages)
         return out
 
 
@@ -474,8 +732,11 @@ def _metric_rows(metrics, transient):
     return {(_METRIC_LABELS.get(k, (k,))[0]): w for k, w in und.items() if transient or k != "time_avg_rel_L2_error"}, rows
 
 
-def build_report(fields=True, n_fields=2, sweep=False):
-    """Write results/report.html, report.pdf and report_figures/*.png; return the list of files."""
+def build_report(fields=True, n_fields=2, sweep=False, deform=True):
+    """Write results/report.html, report.pdf and report_figures/*.png; return the list of files.
+
+    ``deform`` draws displacement fields on the deformed body (each error on the solution it is measured
+    against); other unknowns are never deformed."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -582,7 +843,7 @@ def build_report(fields=True, n_fields=2, sweep=False):
         s = s_all[:max(4 * n_sel, 40)]                    # the part that matters; the tail is round-off
         R.section("Reduced basis", f"POD ({basis.get('algorithm', 'svd')}, {basis.get('centering', '')} centering, "
                   f"{basis.get('inner_product', 'euclidean')} inner product) of {basis.get('n_train_rows')} training snapshots; "
-                  f"{n_sel} modes kept (selection: {basis.get('selection', 'tol')}, tolerance {_fmt(basis.get('tolerance'))}).")
+                  f"{_plural(n_sel, 'mode')} kept (selection: {basis.get('selection', 'tol')}, tolerance {_fmt(basis.get('tolerance'))}).")
         fig, axs = plt.subplots(1, 2, figsize=(10.5, 3.5))
         k = np.arange(1, s.size + 1)
         sv = np.maximum(s / s[0], 1e-17)
@@ -636,7 +897,7 @@ def build_report(fields=True, n_fields=2, sweep=False):
                 "captured": "the new full-model solution was already in the basis (the ROM is exact; the estimate is round-off)",
                 "limit": "the iteration limit was reached"}.get(g.get("stop_reason"), str(g.get("stop_reason", "")))
         R.section("Residual greedy", f"{g.get('n_fom_solves')} full-model solves picked where the residual-based error indicator "
-                  f"({g.get('estimate_norm') or g.get('inner', 'h1')} norm) was worst over {g.get('n_candidates')} candidates; {g.get('n_modes')} modes. "
+                  f"({g.get('estimate_norm') or g.get('inner', 'h1')} norm) was worst over {g.get('n_candidates')} candidates; {_plural(g.get('n_modes'), 'mode')}. "
                   f"Stopped because {stop}.")
         R.table(["", ""], [r for r in [["Target", g.get("tol")], ["Converged", "yes" if g.get("converged") else "no"],
                                        ["Stop reason", g.get("stop_reason")], ["Residual floor of the full model", g.get("floor")],
@@ -672,7 +933,7 @@ def build_report(fields=True, n_fields=2, sweep=False):
         R.section("Accuracy on the test runs", "The Galerkin ROM was not evaluated on the test runs (Results > Evaluate ROM); "
                   "the hyper-reduced ROM results are below.")
     else:
-        R.section("Accuracy on the test runs", f"Galerkin ROM with {rom.get('n_sel')} modes against the full model on {err.size} held-out runs. "
+        R.section("Accuracy on the test runs", f"Galerkin ROM with {_plural(rom.get('n_sel'), 'mode')} against the full model on {_plural(err.size, 'held-out run')}. "
                   "Relative error: relative L2 error of each test run (%); speed-up: t_full / t_ROM of each test run.")
     if err.size:
         if not valid_err.all():
@@ -807,7 +1068,7 @@ def build_report(fields=True, n_fields=2, sweep=False):
             picks = [largest] + ([indices[f_err[f_valid].argmin()]] if indices.size > 1 and n_fields > 1 else [])
             panels = None if galerkin else ["fom", "hyper", "herr"]
             for i in dict.fromkeys(picks):
-                view = {"sample": int(i), "hyper": bool(hyper)}
+                view = {"sample": int(i), "hyper": bool(hyper), "deform": bool(deform)}
                 if panels:
                     view["panels"] = panels
                 when = ""
@@ -974,6 +1235,85 @@ def build_report(fields=True, n_fields=2, sweep=False):
                   "The residual bound estimate uses a numerical stability constant.")
         R.table(["", "value"], [["mu", ", ".join(_fmt(float(x)) for x in np.atleast_1d(query.get("mu", [])))]] +
                 [[q_labels.get(k, k), v] for k, v in query.items() if isinstance(v, (int, float)) and not isinstance(v, bool)])
+
+    # ---------------------------------------------------------------- workflow and cost
+    # what each stage did and how long it took, what the ROM costs offline and saves online, and the software it ran on
+    mesh_rec = _load("mesh") or {}
+    pipe, cost = [], []
+    if mesh_rec or rec:
+        m = mesh_rec or rec
+        pipe.append(["Mesh", f"{m.get('mesh_class', '')}, {_fmt(m.get('n_elements'))} elements, {_fmt(m.get('n_dofs'))} dofs",
+                     _dur(mesh_rec.get("seconds")), mesh_rec.get("finished", "")])
+    ft = np.asarray((fom or {}).get("fos_time") or [], float)
+    if fom:
+        how = f" ({split.get('method')} split)" if split and split.get("method") and not greedy else ""
+        pipe.append(["Full-model runs", f"{_plural(int(fom.get('n_samples', ft.size)), 'run')}: {int(tr.sum())} "
+                     + ("picked by the greedy loop" if greedy else "training") + (f", {int(va.sum())} validation" if va.any() else "")
+                     + f", {int(te.sum())} test{how}",
+                     _dur(ft.sum()) if ft.size else "", fom.get("finished", "")])
+    g_score = None
+    if greedy_data:
+        g = greedy_data
+        hist = g.get("history") or []
+        g_score = float(sum(h.get("scoring_seconds") or 0.0 for h in hist)) if hist else None
+        pipe.append(["Residual greedy", f"{g.get('indicator', 'residual')} indicator over {_fmt(g.get('n_candidates'))} candidates "
+                     f"({g.get('sampler', '')}), target {_fmt(g.get('tol'))}, stopped: {g.get('stop_reason', '')}",
+                     _dur(g_score), g.get("finished", "")])
+    by_greedy = (basis or {}).get("algorithm") == "greedy"          # the greedy loop built the basis as it went
+    if basis:
+        pipe.append(["Reduced basis", f"{_plural(basis.get('n_sel'), 'mode')}, "
+                     + ("built by the greedy loop" if by_greedy else f"{basis.get('algorithm_used') or basis.get('algorithm', '')}, "
+                        f"tolerance {_fmt(basis.get('tolerance'))}"),
+                     "" if by_greedy else _dur(basis.get("seconds")), basis.get("finished", "")])
+    if hyper:
+        pipe.append(["Hyper-reduction", f"{str(hyper.get('method', '')).upper()}, {_fmt(hyper.get('n_active_elements'))} of "
+                     f"{_fmt(hyper.get('n_elements'))} elements", _dur(hyper.get("train_seconds")), hyper.get("finished", "")])
+    for label, r in (("Galerkin ROM evaluation", rom), ("Hyper-ROM evaluation", hyper)):
+        if r and r.get("evaluation_seconds") is not None:
+            pipe.append([label, f"{_plural(len(r.get('rom_error_percent') or []), 'test run')}", _dur(r.get("evaluation_seconds")), r.get("finished", "")])
+
+    # offline: what building the ROM cost (training solves, greedy scoring, basis, hyper training); test runs only assess it
+    if ft.size and tr.size == ft.size:
+        parts = [("Full-model solves for training", float(ft[tr].sum()) if tr.any() else 0.0, _plural(int(tr.sum()), "solve")),
+                 ("Greedy error-indicator scoring", g_score, ""), ("Reduced basis", None if by_greedy else (basis or {}).get("seconds"), ""),
+                 ("Hyper-reduction training", (hyper or {}).get("train_seconds"), "")]
+        parts = [p for p in parts if p[1] is not None]
+        offline = float(sum(p[1] for p in parts))
+        cost += [[k + (f" ({n})" if n else ""), _dur(v)] for k, v, n in parts]
+        cost.append(["Offline total", _dur(offline)])
+        t_full = ft[te] if te.size == ft.size else np.zeros(0)
+        if t_full.size:
+            cost.append(["Full-model solve, median over test runs", _dur(float(np.median(t_full)))])
+        for label, r in (("ROM", rom), ("hyper-ROM", hyper)):
+            s = np.asarray((r or {}).get("speed_up") or [], float)
+            if t_full.size and s.size == t_full.size and np.isfinite(s).all() and (s > 0).all():
+                t_rom = t_full / s
+                tf, trm = float(np.median(t_full)), float(np.median(t_rom))
+                cost.append([f"{label[0].upper() + label[1:]} solve, median over test runs", _dur(trm)])
+                if tf > trm:
+                    n_be = int(np.ceil(offline / (tf - trm)))
+                    cost.append([f"Break-even ({label})", f"{_plural(n_be, 'solve')}: from then on the {label} is cheaper than the full model"])
+                else:
+                    cost.append([f"Break-even ({label})", f"none: a {label} solve takes longer than a full-model solve"])
+    if pipe or cost:
+        R.section("Workflow and cost", "The stages that built this ROM, their settings and wall times, and what the ROM costs "
+                  "offline against what it saves per solve. Test runs only assess the ROM, so they are not in the offline cost.")
+        if pipe:
+            R.table(["Stage", "settings", "wall time", "finished"], pipe, "Pipeline")
+        if cost:
+            R.table(["", ""], cost, "Offline and online cost")
+        import platform
+        from importlib import metadata
+
+        def ver(pkg):
+            try:
+                return metadata.version(pkg)
+            except Exception:
+                return None
+        sw = [["scikit-rom", _skrom_version()], ["scikit-fem", ver("scikit-fem")], ["NumPy", np.__version__], ["SciPy", ver("scipy")],
+              ["Python", platform.python_version()], ["Platform", platform.platform(terse=True)],
+              ["Study data version", (fom or rom or {}).get("version", "")]]
+        R.table(["", ""], [r for r in sw if r[1]], "Software")
 
     # summary cards: (label, value, subtitle, colour class); the same definitions as the tables above
     cards = [("Modes", str((rom or {}).get("n_sel") or (basis or {}).get("n_sel") or ""), "reduced basis", "")]

@@ -1719,7 +1719,7 @@ def stage_export(opts):
         want_sweep = bool(opts.get("sweep", False))
         if want_sweep and (not lineage.load("sweep") or "sweep" in lineage.check(_version())):
             print("[studio] No current parameter sweep to include in the report.", flush=True)
-        out += build_report(fields=bool(opts.get("fields", True)), sweep=want_sweep)
+        out += build_report(fields=bool(opts.get("fields", True)), sweep=want_sweep, deform=bool(opts.get("deform", True)))
         saved = {stage: lineage.load(stage) for stage in lineage.INPUTS}
         stale = lineage.check(_version(), saved)
         rom_current = bool(saved["rom"]) and "rom" not in stale

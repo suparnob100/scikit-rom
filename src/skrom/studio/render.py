@@ -294,8 +294,6 @@ def plot_side(view, window=(1500, 520)):
         if ref is not None:
             g.point_data["_displacement"] = np.c_[ref.T, np.zeros((ref.shape[1], 3 - dim))]
             g = g.warp_by_vector("_displacement", factor=scale)
-            if k == "fom":
-                pl.add_text(f"deformed x{scale:.3g}", position="upper_right", font_size=8, color="#5f6872")
         a = scal(vals)
         err = k in ("err", "herr", "hdiff")
         if err:
@@ -306,8 +304,9 @@ def plot_side(view, window=(1500, 520)):
         pl.add_mesh(g, scalars=name, cmap="magma_r" if err else "turbo", clim=clim, show_edges=edges, edge_color="#2b3846",
                     line_width=0.3, smooth_shading=dim == 3,
                     scalar_bar_args=dict(title=name, vertical=False, position_x=0.12, position_y=0.04, width=0.76, height=0.08,
-                                         fmt="%.1e" if err else "%.3g", title_font_size=13, label_font_size=11, color="#1f2328", n_labels=3))
-        pl.add_text(name, position="upper_left", font_size=10, color="#1f2328")
+                                         fmt="%.1e" if err else "%.3g", title_font_size=13, label_font_size=11, color="#1f2328", n_labels=2))
+        label = name + (f"  (deformed x{scale:.3g})" if ref is not None and k == "fom" else "")
+        pl.add_text(label, position="upper_left", font_size=10, color="#1f2328")
         if dim == 2:
             pl.view_xy()
         else:
