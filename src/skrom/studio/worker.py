@@ -758,6 +758,14 @@ def stage_hyper(opts):
     method = opts.get("method", "ecsw")
     if method not in lineage.HYPER_METHODS:
         raise ValueError(f"unknown hyper-reduction method {method!r}")
+    # the methods this study implements, as the Hyper-reduction node offers them (studio/record.json, else problem_def.py)
+    from .record import _hyper_methods
+    rec_file = OUT / "record.json"
+    implemented = (json.loads(rec_file.read_text(encoding="utf-8")).get("hyper_implemented") if rec_file.exists() else None)         or _hyper_methods(Path("problem_def.py").read_text(encoding="utf-8"))
+    if not implemented.get(method, False):
+        offered = ", ".join(m.upper() for m, ok in implemented.items() if ok) or "none"
+        raise ValueError(f"{method.upper()} is not available for this study (available: {offered}). "
+                         "Choose another method in Hyper-reduction, or use the Galerkin ROM.")
     train_kw = dict(opts.get("train", {}))
     V = np.load(OUT / "V_sel.npy")
     ref = np.load(OUT / "train_ref.npy")

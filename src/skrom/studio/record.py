@@ -70,9 +70,15 @@ def _probes(basis, pts, chunk=64):
 
 def _hyper_methods(source, *, supports_gnat=True, has_boundary_forms=False, boundary_cubature=False):
     methods = {}
+    # ECSW / ECM on the volume step residual come from the problem's base class (StepResidualHyperROM), not from
+    # problem_def.py itself: a study that declares them inherits both unless it overrides them
+    volume = "supports_volume_hyper = True" in source
     for method in ("deim", "ecsw", "ecm", "gnat"):
         _, declared, body = source.partition(f"def hyper_rom_solver_{method}(")
-        methods[method] = bool(declared) and "NotImplementedError" not in body.split("def ", 1)[0]
+        if declared:
+            methods[method] = "NotImplementedError" not in body.split("def ", 1)[0]
+        else:
+            methods[method] = volume and method in ("ecsw", "ecm")
     methods["gnat"] = methods["gnat"] and supports_gnat
     if has_boundary_forms:      # ECSW / ECM: boundary cubature, or the volume step residual with boundary terms in full
         volume = "supports_volume_hyper = True" in source
