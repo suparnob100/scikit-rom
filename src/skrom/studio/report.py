@@ -1168,10 +1168,31 @@ def build_report(fields=True, n_fields=2, sweep=False, deform=True):
             try:
                 import tempfile
                 from skrom.studio import render
-                with tempfile.TemporaryDirectory() as tmp:
-                    out = Path(tmp) / "active.html"
-                    render.render({"kind": "active", "method": m, "png_only": True, "edge_limit": 6000}, out)
-                    png = out.with_suffix(".png").read_bytes()
+                mesh = render._domain()["mesh"]
+                if mesh.p.shape[0] == 1:                  # a line: the sampled elements as red segments along x
+                    x = mesh.p[0]
+                    act = np.asarray(hr.get("active_elements") or [], int)
+                    fig, ax = plt.subplots(figsize=(9.5, 1.6))
+                    ax.plot([x.min(), x.max()], [0, 0], color=LINE, lw=6, solid_capstyle="butt")
+                    for c in act:
+                        a_, b_ = x[mesh.t[:, c]].min(), x[mesh.t[:, c]].max()
+                        ax.plot([a_, b_], [0, 0], color=C_TEST, lw=6, solid_capstyle="butt")
+                        ax.plot([(a_ + b_) / 2] * 2, [0.012, 0.03], color=C_TEST, lw=1)
+                    ax.set_ylim(-0.05, 0.05)
+                    ax.set_yticks([])
+                    ax.spines["left"].set_visible(False)
+                    ax.grid(False)
+                    ax.set_xlabel("x")
+                    ax.set_title(f"{m.upper()}: {_fmt(act.size)} of {_fmt(hr.get('n_elements'))} elements")
+                    buf = io.BytesIO()
+                    fig.savefig(buf, format="png", dpi=200, bbox_inches="tight", facecolor="white")
+                    plt.close(fig)
+                    png = buf.getvalue()
+                else:
+                    with tempfile.TemporaryDirectory() as tmp:
+                        out = Path(tmp) / "active.html"
+                        render.render({"kind": "active", "method": m, "png_only": True, "edge_limit": 6000}, out)
+                        png = out.with_suffix(".png").read_bytes()
                 what = ("cells touching the sampled boundary facets" if "sampled_facets" in mdm
                         else "elements with a nonzero cubature weight" if m in ("ecsw", "ecm") else "elements needed at the sampled dofs")
                 R.image(png, f"hyper_mesh_{m}", f"{m.upper()} sampled mesh: the {_fmt(hr.get('n_active_elements'))} {what} (red) of "
