@@ -1612,7 +1612,9 @@ class Component extends DCLogic {
       if (ph.vector && fieldKind && st.comp !== 'mag' && Number(st.comp) < (NF.length > 1 ? NF.length : PB.dim)) GK.comp = Number(st.comp);
       if (PB.dim === 3 && st.clipAx) GK.clip = { axis: st.clipAx, pos: st.clipPos / 100 };
       if (PB.dim === 3 && st.cam) GK.cam = st.cam;
-      GK.rv = 5;                                   // renderer revision: part of the view cache key
+      // displacement results: drawn on the deformed body (an error on the solution it is measured against)
+      if (mode === 'res' && ph.vector && NF.length <= 1 && ['fom', 'rom', 'err', 'hyper', 'herr', 'hdiff', 'side'].includes(GK.kind)) GK.deform = st.deform !== false;
+      GK.rv = 6;                                   // renderer revision: part of the view cache key
       GK.study = PB.study; GK.dim = PB.dim; GK.meshStamp = (STG.mesh || STG.fom || {}).finished || ''; GK.title = (GK.caption || '').trim();
       if (GK.kind === 'mesh' && st.hlBoundary) GK.boundary = st.hlBoundary;
       GK.stamp = [STG.fom, STG.basis, STG.rom, STG.query, mode === 'hyper' ? HYM : HYR].map((x) => (x ? x.data_id || x.finished : '')).join('|') + '|' + (PB.query_fom_points || []).map((p) => p.join(',')).join(';');
@@ -1623,6 +1625,7 @@ class Component extends DCLogic {
       ? [['mag', PB.field_display != null ? PB.field_group : PB.field_group ? '|' + PB.field_group + '|' : PB.fields[0]]].concat(PB.fields.map((f, i) => [i, f])).filter((c, i) => i === 0 || !(c[0] === (PB.field_display != null ? PB.field_display : 0) && (PB.field_display != null || !PB.field_group)))
       : [['mag', '|u|'], [0, 'ux'], [1, 'uy'], [2, 'uz']].slice(0, PB.dim + 1);
     if (GK && ph.vector && GK.kind !== 'mesh' && GK.kind !== 'active') gfxOpts.push({ label: (PB.fields || []).length > 1 ? 'Field' : 'Component', items: compItems.map((c) => ob(c[1], String(st.comp) === String(c[0]), () => set({ comp: c[0] }))) });
+    if (GK && GK.deform !== undefined) gfxOpts.push({ label: 'Shape', items: [[false, 'Undeformed'], [true, 'Deformed']].map((c) => ob(c[1], GK.deform === c[0], () => set({ deform: c[0] }))) });
     if (GK && PB.dim === 3) gfxOpts.push({ label: 'Clip plane', items: [['', 'Off'], ['x', 'x'], ['y', 'y'], ['z', 'z']].map((c) => ob(c[1], st.clipAx === c[0], () => set({ clipAx: c[0] }))) });
     const clipOn = !!(GK && PB.dim === 3 && st.clipAx);
     const gfxBtns = GK ? [{ name: 'Reset view', go: () => window.GFX.reset(), style: gb('', '-').style }]

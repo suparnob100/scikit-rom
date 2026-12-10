@@ -150,6 +150,29 @@ def _vector(view):
     return u
 
 
+ERR_KINDS = ("err", "herr", "hdiff")
+
+
+def _shape_view(view):
+    """The solution an error view is drawn on when deformed: the full model for |FOM - ROM| and
+    |FOM - hyper-ROM|, the Galerkin ROM for |ROM - hyper-ROM|."""
+    if view["kind"] == "hdiff":
+        return dict(view, kind="rom")
+    return dict(view, kind="fom", sample=int(_test_ids()[int(view.get("sample", 0))]))
+
+
+def _warp_scale(mesh, mag, kind, view):
+    """Displacement factor: true scale when the displacement is large, exaggerated when small; a POD mode
+    has no physical amplitude (unit norm), so its largest displacement is drawn at a quarter of the body's
+    smallest side (a slender body would fold through itself if scaled by its length)."""
+    ext = mesh.p.max(axis=1) - mesh.p.min(axis=1)
+    L = float(np.linalg.norm(ext))
+    fit = 0.25 * float(ext[ext > 0].min()) / mag.max()
+    if kind == "mode":
+        return fit
+    return float(view.get("scale") or (1.0 if mag.max() >= 0.05 * L else 1.2 * fit))
+
+
 SIDE_NAMES = {"fom": "Full model", "rom": "Galerkin ROM", "err": "|FOM - ROM|", "hyper": "Hyper-ROM",
               "herr": "|FOM - hyper-ROM|", "hdiff": "|ROM - hyper-ROM|"}
 
@@ -243,6 +266,17 @@ def plot_side(view, window=(1500, 520)):
             return vals[int(comp)]
         return np.linalg.norm(vals, axis=0) if vals.shape[0] > 1 else vals[0]
 
+    # deformed panels: a solution on its own displacement, an error on the solution it is measured against
+    # (|FOM - ROM| on the full model, |ROM - hyper-ROM| on the ROM), all with one factor
+    own = {k: v for k, _, v in fields if k in ("fom", "rom", "hyper")}
+    vector = not named and bool(fields) and fields[0][2].shape[0] == dim > 1
+    shape_of = {"fom": "fom", "rom": "rom", "hyper": "hyper", "err": "fom", "herr": "fom", "hdiff": "rom"}
+    scale = None
+    if view.get("deform") and vector and own:
+        mag = np.linalg.norm(own.get("fom", next(iter(own.values()))), axis=0)
+        if mag.max() > 0:
+            scale = _warp_scale(mesh, mag, "fom", view)
+
     sol = [scal(v) for k, _, v in fields if k in ("fom", "rom", "hyper")]
     lo, hi = (float(min(a.min() for a in sol)), float(max(a.max() for a in sol))) if sol else (0.0, 1.0)
     # every |error| panel shares one colour range and one x1e-k scale, so the panels compare at a glance
@@ -256,6 +290,12 @@ def plot_side(view, window=(1500, 520)):
         g = pv.from_meshio(to_meshio(mesh))
         if dim == 2:
             g.points[:, 2] = 0.0
+        ref = own.get(shape_of.get(k)) if scale else None
+        if ref is not None:
+            g.point_data["_displacement"] = np.c_[ref.T, np.zeros((ref.shape[1], 3 - dim))]
+            g = g.warp_by_vector("_displacement", factor=scale)
+            if k == "fom":
+                pl.add_text(f"deformed x{scale:.3g}", position="upper_right", font_size=8, color="#5f6872")
         a = scal(vals)
         err = k in ("err", "herr", "hdiff")
         if err:
@@ -414,24 +454,19 @@ def render(view, out):
                     except Exception:      # arrows are decoration: never fail the view for them
                         pass
         elif ncomp > 1:
-            disp = comps.T
-            mag = np.linalg.norm(disp, axis=1)
+            mag = np.linalg.norm(comps.T, axis=1)
             grid.point_data[name] = mag
+            err = kind in ERR_KINDS
+            # an error is drawn on the solution it is measured against; undeformed unless asked
+            deform = view.get("deform", not err) and not clip
+            disp = (P @ _vector(_shape_view(view))).reshape(ncomp, nv).T if deform and err else comps.T
+            dmag = np.linalg.norm(disp, axis=1)
             if dim == 2:
                 disp = np.c_[disp, np.zeros(nv)]
             grid.point_data["displacement"] = disp
             show = grid
-            if view.get("deform", True) and not clip and kind not in ("err", "herr", "hdiff") and mag.max() > 0:
-                L = float(np.linalg.norm(mesh.p.max(axis=1) - mesh.p.min(axis=1)))
-                # displacements: true scale when large, exaggerated when small; a POD mode has no physical
-                # amplitude (unit norm), so it is always drawn with its largest displacement at a quarter of the
-                # body's smallest side (a slender body would fold through itself if scaled by its length)
-                ext = mesh.p.max(axis=1) - mesh.p.min(axis=1)
-                fit = 0.25 * float(ext[ext > 0].min()) / mag.max()
-                if kind == "mode":
-                    scale = fit
-                else:
-                    scale = float(view.get("scale") or (1.0 if mag.max() >= 0.05 * L else 1.2 * fit))
+            if deform and dmag.max() > 0:
+                scale = _warp_scale(mesh, dmag, kind, view)
                 show = grid.warp_by_vector("displacement", factor=scale)
                 ref = grid.extract_surface() if dim == 3 else grid
                 pl.add_mesh(ref.extract_feature_edges(boundary_edges=True, feature_edges=dim == 3, manifold_edges=False, feature_angle=30),
