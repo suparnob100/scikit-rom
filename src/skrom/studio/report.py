@@ -1149,6 +1149,35 @@ def build_report(fields=True, n_fields=2, sweep=False, deform=True):
         sc += [[lab, float(hyper[k])] for k, lab in (("train_seconds", "training time (s)"), ("evaluation_seconds", "evaluation time (s)"))
                if isinstance(hyper.get(k), (int, float))]
         R.table(["", "value"], [r for r in sc if r[1] is not None])
+        # every evaluated method built on this basis (ECSW, ECM, DEIM, GNAT): its sampled mesh, from its stored results
+        cur_basis = (hyper.get("inputs") or {}).get("basis")
+        evaluated = []
+        for m in lineage.HYPER_METHODS:
+            hr = hyper if m == hm else _load(f"hyper_{m}")
+            if hr and hr.get("n_active_elements") is not None and hr.get("version") == hyper.get("version")                     and (hr.get("inputs") or {}).get("basis") == cur_basis:
+                evaluated.append((m, hr))
+        if len(evaluated) > 1:
+            rows = []
+            for m, hr in evaluated:
+                e_, s_ = np.asarray(hr.get("rom_error_percent") or [], float), np.asarray(hr.get("speed_up") or [], float)
+                rows.append([m.upper(), f"{_fmt(hr.get('n_active_elements'))} of {_fmt(hr.get('n_elements'))}",
+                             float(np.nanmean(e_)) if e_.size else "—", _times(np.nanmedian(s_)) if s_.size else "—"])
+            R.table(["Method", "sampled elements", "mean error (%)", "median speed-up"], rows, "Sampled mesh by method")
+        for m, hr in evaluated if fields else []:      # where each reduced model assembles: its sampled mesh
+            mdm = hr.get("metadata") or {}
+            try:
+                import tempfile
+                from skrom.studio import render
+                with tempfile.TemporaryDirectory() as tmp:
+                    out = Path(tmp) / "active.html"
+                    render.render({"kind": "active", "method": m, "png_only": True, "edge_limit": 6000}, out)
+                    png = out.with_suffix(".png").read_bytes()
+                what = ("cells touching the sampled boundary facets" if "sampled_facets" in mdm
+                        else "elements with a nonzero cubature weight" if m in ("ecsw", "ecm") else "elements needed at the sampled dofs")
+                R.image(png, f"hyper_mesh_{m}", f"{m.upper()} sampled mesh: the {_fmt(hr.get('n_active_elements'))} {what} (red) of "
+                        f"{_fmt(hr.get('n_elements'))} elements. The hyper-reduced ROM assembles its operators on these elements only.")
+            except Exception as exc:                      # PyVista missing or no display: the table above still stands
+                R.text(f"{m.upper()} sampled-mesh picture skipped: {type(exc).__name__}: {exc}")
         if he.size and not galerkin:
             fig, ax = plt.subplots(figsize=(6.5, 3.3))
             _lollipop(ax, he, C_VAL)

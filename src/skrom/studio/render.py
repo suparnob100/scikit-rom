@@ -513,6 +513,11 @@ def render(view, out):
         pl.add_axes(line_width=2, color="#1f2328")
     pl.reset_camera()
     pl.camera.zoom(1.15 if dim == 2 else 1.0)
+    if view.get("png_only"):                      # a picture for the report: no interactive scene
+        pl.window_size = tuple(view.get("window") or (1400, 760))
+        pl.screenshot(str(Path(out).with_suffix(".png")))
+        pl.close()
+        return
     if grid.n_cells > INTERACTIVE_LIMIT:          # very large meshes: a static high-resolution image
         import base64
         png = Path(out).with_suffix(".png")
