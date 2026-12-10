@@ -2,17 +2,20 @@
 rem scikit-rom studio launcher.
 rem   run_studio.bat          find (or set up) Python, then replace this workspace's Studio sessions
 rem   run_studio.bat setup    only find / set up, do not start
-rem   run_studio.bat update   update this scikit-rom folder from GitHub (git pull, or the latest ZIP)
+rem   run_studio.bat update   update this scikit-rom folder from GitHub (git pull, or the latest ZIP);
+rem                           any Python 3 runs it, no environment is set up
 rem
 rem Which Python runs the studio, first match wins:
 rem   1. SCIKIT_ROM_PYTHON, if set (full path to a python.exe)
-rem   2. the conda environment that is active now
+rem   2. the conda environment or the virtual environment that is active now
 rem   3. the conda environment called scikitrom, then other conda environments named *skrom* / *scikit*
 rem   4. a .venv in this folder, or the launcher's own environment from an earlier run
 rem An environment that has scikit-rom's packages but not the studio's 3D view packages
-rem (pyvista, trame) gets just those added. Only when nothing is found is a new environment
-rem made: a conda environment called scikitrom if conda is installed, otherwise a virtual
-rem environment (installing Python 3.12 for this user first if no Python 3.11 / 3.12 exists).
+rem (pyvista, trame) gets just those added. An active virtual environment with Python 3.11 / 3.12
+rem that lacks them gets scikit-rom's packages installed. Only when nothing is found is a new
+rem environment made: a conda environment called scikitrom (from conda-forge) if conda is installed,
+rem otherwise a virtual environment (installing Python 3.12 for this user first if no Python
+rem 3.11 / 3.12 exists).
 rem scikit-rom itself is always run from this folder's src (PYTHONPATH), so edits here apply.
 
 setlocal EnableExtensions
@@ -30,9 +33,26 @@ set "NEEDGB=3"
 set "PY="
 set "COREPY="
 
+rem ---- update: needs only Python's standard library, so it never sets up an environment ----
+if /i "%~1"=="update" call :any_python
+rem The whole update runs inside this one block: it may replace this file, and cmd reads a
+rem batch file line by line while running it.
+if /i "%~1"=="update" (
+    if not defined ANYPY (
+        echo No Python was found to run the update. Install Python 3.12 from https://www.python.org/downloads/
+        echo and run this file again, or download the latest scikit-rom ZIP from GitHub.
+    ) else (
+        "%ANYPY%" "%REPO%\src\skrom\studio\update.py" %2
+    )
+    pause
+    endlocal
+    exit /b 0
+)
+
 rem ---- 1-4. look for an environment that already works --------------------------------
 if defined SCIKIT_ROM_PYTHON call :try "%SCIKIT_ROM_PYTHON%"
 if not defined PY if defined CONDA_PREFIX call :try "%CONDA_PREFIX%\python.exe"
+if not defined PY if defined VIRTUAL_ENV call :try "%VIRTUAL_ENV%\Scripts\python.exe"
 if not defined PY if exist "%ENVLIST%" (
     for /f "usebackq delims=" %%E in ("%ENVLIST%") do if /i "%%~nxE"=="scikitrom" if not defined PY call :try "%%E\python.exe"
 )
@@ -54,6 +74,17 @@ if defined COREPY (
     goto fail
 )
 
+rem ---- an active virtual environment without them: install scikit-rom into it ----------
+if defined VIRTUAL_ENV if exist "%VIRTUAL_ENV%\Scripts\python.exe" (
+    "%VIRTUAL_ENV%\Scripts\python.exe" -c "import sys; sys.exit(sys.version_info[:2] not in ((3, 11), (3, 12)))" >nul 2>&1
+    if not errorlevel 1 (
+        echo Using the active virtual environment "%VIRTUAL_ENV%".
+        set "NEWPY=%VIRTUAL_ENV%\Scripts\python.exe"
+        goto install_all
+    )
+    echo The active virtual environment "%VIRTUAL_ENV%" is not Python 3.11 or 3.12, so it is not used.
+)
+
 rem ---- nothing usable: make a new environment ----------------------------------------
 call :find_conda
 if defined CONDA goto make_conda
@@ -63,8 +94,13 @@ goto make_venv
 call :free_gb "%CONDA%"
 if %FREEGB% LSS %NEEDGB% goto low_space
 echo No scikit-rom environment was found. Creating the conda environment scikitrom (Python 3.12)...
-call "%CONDA%" create -y -n scikitrom python=3.12
-if errorlevel 1 goto fail
+rem conda-forge only: Anaconda's own channels ask for their Terms of Service to be accepted first
+call "%CONDA%" create -y -n scikitrom --override-channels -c conda-forge python=3.12
+if errorlevel 1 (
+    echo.
+    echo The conda environment could not be created. Making a Python virtual environment instead...
+    goto make_venv
+)
 for /f "usebackq delims=" %%E in ("%ENVLIST%") do if /i "%%~nxE"=="scikitrom" set "NEWPY=%%E\python.exe"
 if not exist "%NEWPY%" (
     echo The conda environment was created, but its python.exe was not found.
@@ -113,11 +149,6 @@ if /i "%~1"=="setup" (
     echo Ready: "%PY%"
     goto end
 )
-if /i "%~1"=="update" (
-    "%PY%" -m skrom.studio.update
-    pause
-    goto end
-)
 powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%REPO%\stop_studio_sessions.ps1" -Workspace "%STUDIO_WORKSPACE%" -Port "%PORT%" -Launcher "%~f0"
 if errorlevel 1 goto fail
 echo Starting scikit-rom studio with "%PY%" (port %PORT%, or the next free one; the address is printed below)
@@ -157,6 +188,24 @@ rem conda environments whose name mentions skrom or scikit (the scikitrom one wa
 if /i "%~nx1"=="scikitrom" exit /b 0
 echo %~nx1| findstr /i "skrom scikit" >nul || exit /b 0
 call :try "%~1\python.exe"
+exit /b 0
+
+:any_python
+rem ANYPY = any Python 3.8+ that runs: update.py needs only the standard library
+set "ANYPY="
+for %%P in ("%SCIKIT_ROM_PYTHON%" "%CONDA_PREFIX%\python.exe" "%VIRTUAL_ENV%\Scripts\python.exe" "%REPO%\.venv\Scripts\python.exe" "%VENV%\Scripts\python.exe") do if not defined ANYPY call :try_any "%%~P"
+if not defined ANYPY if exist "%ENVLIST%" (
+    for /f "usebackq delims=" %%E in ("%ENVLIST%") do if not defined ANYPY call :try_any "%%E\python.exe"
+)
+if not defined ANYPY for /f "delims=" %%P in ('py -3 -c "import sys; print(sys.executable)" 2^>nul') do if not defined ANYPY call :try_any "%%P"
+if not defined ANYPY for /f "delims=" %%P in ('where python 2^>nul') do if not defined ANYPY call :try_any "%%P"
+exit /b 0
+
+:try_any
+if "%~1"=="" exit /b 0
+if not exist "%~1" exit /b 0
+"%~1" -c "import sys, urllib.request, zipfile; sys.exit(sys.version_info < (3, 8))" >nul 2>&1
+if not errorlevel 1 set "ANYPY=%~1"
 exit /b 0
 
 :find_conda
