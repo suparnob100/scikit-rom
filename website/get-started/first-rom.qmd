@@ -7,6 +7,10 @@ This page shows you how to build a projection-based [ROM](../appendix/glossary.q
 two scikit-rom helpers, so you can see every step. The larger workflow tools (problem folders, the
 `Problem` class, Studio) automate the same steps.
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/suparnob100/scikit-rom/blob/main/website/get-started/first_rom.ipynb){target="_blank"}
+
+Use the button to run this example in your browser, with nothing to install. You need a Google account.
+
 The full script is [`website/get-started/first_rom.py`](https://github.com/suparnob100/scikit-rom/blob/main/website/get-started/first_rom.py).
 The outputs below come from a run of that script.
 

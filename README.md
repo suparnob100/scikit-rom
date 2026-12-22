@@ -6,6 +6,10 @@
   <b>Reduced-order models for finite-element simulations, built on scikit-fem.</b>
 </p>
 
+<p align="center">
+  <a href="https://colab.research.google.com/github/suparnob100/scikit-rom/blob/main/website/get-started/first_rom.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open the first example in Colab"></a>
+</p>
+
 ---
 
 > [!IMPORTANT]
@@ -132,6 +136,8 @@ module could not be found", a newer MKL has probably replaced it; run the script
 again.
 
 ## A first example
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/suparnob100/scikit-rom/blob/main/website/get-started/first_rom.ipynb)
 
 Here is a complete reduced-order model for a simple problem: a bar on [0, 1],
 fixed at both ends and heated uniformly, whose conductivity changes along its
