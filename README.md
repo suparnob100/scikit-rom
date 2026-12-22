@@ -46,9 +46,9 @@ The library covers the whole workflow:
 <p align="center">
   <img src="docs/images/studio_ecsw.png" alt="scikit-rom Studio showing the elements ECSW selects on a twisted hyperelastic bar" width="900">
   <br>
-  <em>scikit-rom Studio on a 3D hyperelastic bar under a 180° twist. ECSW keeps
-  261 of the 1250 elements; the reduced model matches the full model to about
-  1e-8 and runs roughly 280× faster.</em>
+  <em>scikit-rom Studio on a 3D hyperelastic bar under a 180° twist. Greedy
+  sampling needs 3 full-model solves and ECSW keeps 18 of the 1250 elements; the
+  relative error is below 1e-6 on 3 held-out test runs.</em>
 </p>
 
 ## Citing scikit-rom

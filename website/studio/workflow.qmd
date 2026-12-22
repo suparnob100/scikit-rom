@@ -152,7 +152,7 @@ small, trained subset of the mesh.
 
 ![The MWE is linear and affine, so it uses method None. See [Step 10](first-study.qmd#step-hyper).](../assets/images/studio/mwe_10_hyperreduction_none.png){fig-alt="Studio Hyper-reduction stage with method None"}
 
-![A nonlinear example, not the MWE: ECSW on a 3D neo-Hookean bar under a 180° twist keeps 261 of 1250 elements.](../assets/images/studio_ecsw.png){fig-alt="Studio hyper-reduction stage with the ECSW-selected elements highlighted on a bar"}
+![A nonlinear example, not the MWE: ECSW on a 3D neo-Hookean bar under a 180° twist, trained on 3 greedy full-model solves, keeps 18 of 1250 elements.](../assets/images/studio_ecsw.png){fig-alt="Studio hyper-reduction stage with the ECSW-selected elements highlighted on a bar"}
 
 | Method | scikit-rom |
 |---|---|

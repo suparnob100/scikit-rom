@@ -131,12 +131,12 @@ def derived_quantities(u, domain, mu):
 1. **`after_snapshot`** checks each full-order run. The bar is heated, so $u \ge 0$. A negative value
    means a wrong sign in a form or a wrong boundary condition. The `assert` stops the run and names
    the parameter.
-2. **`after_basis`** prints the number of modes. You see `kept 7 modes` in
+2. **`after_basis`** prints the number of modes. You see `kept 6 modes` in
    **Messages** after **Compute SVD**.
 3. **`derived_quantities`** reports the peak value of $u$. Results shows how well the ROM predicts it:
-   in the recording, mean relative error $5.5\times10^{-7}$ % and max $9.2\times10^{-7}$ % over the 3 test runs.
+   in the run shown here, mean relative error $7.9\times10^{-6}$ % and max $2.0\times10^{-5}$ % over the 3 test runs.
    Results shows the error only; the full and ROM values are in `studio/derived.json` (for example
-   0.0309951214 and 0.0309951213).
+   0.0377059382 and 0.0377059378).
 
 ## More recipes
 

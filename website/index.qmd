@@ -125,7 +125,7 @@ Your browser cannot play this video. [Download it](assets/videos/scikit-rom_stud
 and a reactor-core lattice.*
 
 ::: {layout-ncol=2}
-![Hyper-reduction stage on a 3D neo-Hookean bar under a 180° twist: ECSW keeps 261 of 1250 elements.](assets/images/studio_ecsw.png){fig-alt="Studio hyper-reduction stage with the ECSW-selected elements highlighted on a bar"}
+![Hyper-reduction stage on a 3D neo-Hookean bar under a 180° twist: with greedy sampling (3 full-model solves), ECSW keeps 18 of 1250 elements.](assets/images/studio_ecsw.png){fig-alt="Studio hyper-reduction stage with the ECSW-selected elements highlighted on a bar"}
 
 ![The Results stage compares a reduced model against the full model on held-out test runs.](assets/images/studio_results.png){fig-alt="Studio results stage"}
 :::

@@ -142,7 +142,7 @@ A form body that reads `mu` itself is not affine. See [Affine decomposition](../
 
 This section fixes $u = 0$ at both ends.
 
-1. Stay on **Weak forms**. In **Dirichlet conditions**, set **fixed on** to `boundary: left` and
+1. Under **Files**, click **domain.py**. In **Dirichlet conditions**, set **fixed on** to `boundary: left` and
    **value** to `0.0`.
 2. Click **+ Dirichlet** and add the same for `boundary: right`.
 
@@ -175,7 +175,7 @@ selected. Fix any error before you go on.
 
 ::: {.callout-tip}
 Add any [hooks](hooks.qmd) now, before the full-model runs. Then `after_snapshot` checks every run.
-The video does this at 1:27.
+The video does this at 1:18.
 :::
 
 ## Step 8. Snapshots {#step-snapshots}
@@ -216,8 +216,8 @@ This section compresses the snapshots into a few modes.
 
 ![The singular values and the first POD modes.](../assets/images/studio/mwe_09_basis.png){fig-alt="Studio Basis stage with the singular value decay and the modes"}
 
-Studio takes the [SVD](../appendix/glossary.qmd#svd) of the centred training snapshots. The singular values fall from 0.85 to about $10^{-8}$ within
-7 values, so it keeps 7 [modes](../appendix/glossary.qmd#mode). These form the
+Studio takes the [SVD](../appendix/glossary.qmd#svd) of the centred training snapshots. The singular values fall from 0.77 to about $5\times10^{-7}$ within
+6 values, so it keeps 6 [modes](../appendix/glossary.qmd#mode). These form the
 [reduced basis](../appendix/glossary.qmd#reduced-basis) $V$. The mean snapshot is the
 [reference state](../appendix/glossary.qmd#reference-state) $\bar u$.
 
@@ -259,7 +259,7 @@ This section solves the ROM at a new parameter.
 ![The ROM at mu = 7.5 against the full model.](../assets/images/studio/mwe_11_online.png){fig-alt="Studio Online query stage with the ROM and the full model at mu = 7.5"}
 
 Studio reports the ROM time, the full-model time, the [speed-up](../appendix/glossary.qmd#speed-up)
-and the true error. In the recording the relative error is $6.4\times10^{-7}$ %. The speed-up is
+and the true error. In the run shown here the relative error is $2.3\times10^{-6}$ %. The speed-up is
 0.6x: with only 201 dofs, the full model is already as fast as the ROM. ROMs pay off for large
 models.
 
@@ -285,8 +285,8 @@ This section scores the ROM on the held-out test runs.
 ![Results on the test runs.](../assets/images/studio/mwe_12_results.png){fig-alt="Studio Results stage with error metrics on the test runs"}
 
 The test runs were never used to build the basis. Their error is an honest estimate of the ROM
-error. In the recording, over 3 test runs: mean relative error $5.5\times10^{-7}$ %, max
-$7.8\times10^{-7}$ %, and a median speed-up of 11.4x against the stored full-model time. See [error norms](../appendix/glossary.qmd#error-norms) for how the error
+error. In the run shown here, over 3 test runs: mean relative error $9.6\times10^{-6}$ %, max
+$2.4\times10^{-5}$ %, and a median speed-up of 11.0x against the stored full-model time. See [error norms](../appendix/glossary.qmd#error-norms) for how the error
 is measured.
 
 ## What Studio wrote
