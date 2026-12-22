@@ -12,7 +12,7 @@ readme = "README.md"
 requires-python = ">=3.11,<3.13"
 license = "MIT"
 authors = [
-  { name = "Ali Syed", email = "saabidi1@tamu.edu" },
+  { name = "Ali Syed" },
   { name = "Suparno Bhattacharyya", email = "suparno@iitism.ac.in" }
 ]
 dependencies = ["scikit-rom==2.0.1"]

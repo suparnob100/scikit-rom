@@ -80,14 +80,23 @@ You need **Python 3.11 or 3.12**. We recommend **3.11**, because the optional
 PETSc support works only with that version. Python 3.13 is not supported yet.
 
 ```powershell
-git clone https://github.com/suparnob100/scikit-rom.git
-cd scikit-rom
 conda create -n skrom python=3.11 pip -y
 conda activate skrom
+pip install scikit-rom
+```
+
+To use [scikit-rom Studio](#scikit-rom-studio) as well, install `"scikit-rom[studio]"` instead.
+`pip install skrom` installs the same package.
+
+To run the bundled examples or change the code, install from a clone of the repository:
+
+```powershell
+git clone https://github.com/suparnob100/scikit-rom.git
+cd scikit-rom
 pip install -e .
 ```
 
-Optional extras:
+Optional extras, from the clone:
 
 ```powershell
 pip install -e ".[examples]"            # notebooks and bundled examples
@@ -101,6 +110,7 @@ In Studio, click **Updates** (next to **Search & Help**), then **Update** and **
 Studio also shows a banner on its own when a newer version is on GitHub.
 From a terminal, run `run_studio.bat update` (Windows) or `python -m skrom.studio.update`. A git
 clone is fast-forwarded; a folder downloaded as a ZIP gets the latest ZIP. Studies are kept.
+If you installed with pip, run `pip install -U scikit-rom` instead.
 
 ### PETSc (optional)
 
@@ -287,10 +297,10 @@ basis, to optional hyper-reduction, to online queries and a results report.
 
 **Starting Studio.** On Windows, double-click `run_studio.bat`. It finds (or
 sets up) a Python 3.11/3.12 environment with the Studio packages and opens
-`http://127.0.0.1:8765/`. On other systems:
+`http://127.0.0.1:8765/`. On other systems, or without a copy of the repository:
 
 ```powershell
-pip install -e ".[studio]"
+pip install "scikit-rom[studio]"
 skrom studio
 ```
 

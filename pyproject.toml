@@ -31,7 +31,7 @@ classifiers = [
 ]
 
 authors = [
-  { name = "Ali Syed", email = "saabidi1@tamu.edu" },
+  { name = "Ali Syed" },
   { name = "Suparno Bhattacharyya", email = "suparno@iitism.ac.in" }
 ]
 

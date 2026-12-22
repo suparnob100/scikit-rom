@@ -17,7 +17,7 @@ parameter value costs a small linear or nonlinear solve instead of a full simula
 ::: {.callout-important}
 ## Reproducing the CAEE paper? Use v1.0.0-beta
 
-This site documents scikit-rom **2.0.0**. The paper in *Computer Applications in Engineering
+This site documents scikit-rom **2**. The paper in *Computer Applications in Engineering
 Education* (2026) describes **v1.0.0-beta**. To reproduce its results, use that release:
 
 - Code: [release v1.0.0-beta](https://github.com/suparnob100/scikit-rom/releases/tag/v1.0.0-beta).
@@ -28,7 +28,7 @@ Education* (2026) describes **v1.0.0-beta**. To reproduce its results, use that 
 ## Cite scikit-rom
 
 This section gives you the reference to cite when you use scikit-rom in your work. The paper
-describes v1.0.0-beta; cite it for version 2.0.0 too.
+describes v1.0.0-beta; cite it for version 2 too.
 
 S. Bhattacharyya, A. Syed, J. Tao, J. C. Ragusa. *scikit-rom: An Open-Source Python Platform for
 Teaching and Prototyping Projection-Based Reduced-Order Model.* Computer Applications in

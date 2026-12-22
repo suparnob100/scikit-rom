@@ -11,7 +11,7 @@ with that version. Python 3.13 is not supported yet.
 ::: {.callout-important}
 ## Reproducing the CAEE paper? Use v1.0.0-beta
 
-This site documents scikit-rom **2.0.0**. The paper in *Computer Applications in Engineering
+This site documents scikit-rom **2**. The paper in *Computer Applications in Engineering
 Education* (2026) describes **v1.0.0-beta**. To reproduce its results, use that release:
 
 - Code: [release v1.0.0-beta](https://github.com/suparnob100/scikit-rom/releases/tag/v1.0.0-beta).
@@ -19,9 +19,26 @@ Education* (2026) describes **v1.0.0-beta**. To reproduce its results, use that 
 - Documentation: [scikitrom.github.io/v1](https://scikitrom.github.io/v1/).
 :::
 
+## With pip
+
+This section installs the released version from [PyPI](https://pypi.org/project/scikit-rom/).
+
+```powershell
+conda create -n skrom python=3.11 pip -y
+conda activate skrom
+pip install scikit-rom
+```
+
+A plain `venv` works as well as conda. pip installs the core dependencies (numpy, scipy,
+scikit-fem, meshio, pyamg, h5py, gmsh, …) for you. The import name is `skrom`, and
+`pip install skrom` installs the same package.
+
+To update later, run `pip install -U scikit-rom`.
+
 ## From a source checkout
 
-This section installs scikit-rom from its Git repository.
+This section installs scikit-rom from its Git repository. Use it to run the bundled examples, to
+install PETSc with the bundled script, or to change the code.
 
 1. Clone the repository and enter it.
 2. Create and activate an environment.
@@ -36,14 +53,11 @@ conda activate skrom
 pip install -e .
 ```
 
-A plain `venv` works as well as conda. pip installs the core dependencies (numpy, scipy,
-scikit-fem, meshio, pyamg, h5py, gmsh, …) for you.
-
-scikit-rom is not on PyPI yet. Install it from the source checkout as shown above.
-
 ## Optional extras
 
-This section lists the optional extras declared in `pyproject.toml` and how to install each one.
+This section lists the optional extras declared in `pyproject.toml` and how to install each one from a
+source checkout. With pip alone, write `"scikit-rom[studio]"` in place of `-e ".[studio]"`, and the same
+for the other extras.
 
 | Extra | Adds | Install |
 |---|---|---|

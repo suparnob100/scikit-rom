@@ -35,20 +35,19 @@ This section lists the Studio pages.
 
 This section gets Studio onto your machine.
 
-scikit-rom is not on PyPI. Install it from a source checkout:
+Install scikit-rom with the `studio` extra:
 
-1. Clone the repository and open a terminal in its root folder.
-2. Install scikit-rom with the `studio` extra:
+```bash
+pip install "scikit-rom[studio]"
+```
 
-   ```bash
-   pip install -e ".[studio]"
-   ```
+From a source checkout, run `pip install -e ".[studio]"` in its root folder instead.
 
 The extra adds `pyvista`, `trame`, `trame-vtk`, `trame-vuetify` and `trame-pyvista`. They draw the 3D
 view. The server itself needs only the standard library.
 
-If the 3D packages are missing, Studio shows the command `pip install "scikit-rom[studio]"`. Do not run it.
-Run `pip install -e ".[studio]"` from the checkout instead.
+If the 3D packages are missing, Studio shows the command `pip install "scikit-rom[studio]"`. Run it
+if you installed with pip. In a source checkout, run `pip install -e ".[studio]"` instead.
 
 ## Launch
 
