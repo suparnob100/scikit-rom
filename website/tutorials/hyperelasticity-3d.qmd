@@ -11,17 +11,121 @@ categories: ["Solid mechanics"]
 
 ## The problem
 
-This section states the model, the loading and the parameters.
+This section states the model, the loading and the parameters, then derives the weak form.
 
-A bar $[0,10]\times[0,1]\times[0,1]$ is made of a compressible neo-Hookean material. The weak residual, with the deformation gradient $F = I + \nabla u$ and the volume ratio $J = \det F$, is
+### Problem statement
+
+A soft square bar is clamped at one end. Its other end is pushed in slightly and turned by half a turn. Given the Lamé parameters $\mu$ and $\lambda$ of the material,
+find the displacement $\mathbf u$ of the bar.
+
+The undeformed bar is $\Omega = (0,10) \times (0,1) \times (0,1)$. All integrals and derivatives refer to it.
+
+| Boundary | Face | Condition |
+|---|---|---|
+| $\Gamma_L$ | $x = 0$ | clamped, $\mathbf u = \mathbf 0$ |
+| $\Gamma_R$ | $x = 10$ | given displacement $\mathbf u = \mathbf g_1$, below |
+| the rest | $y = 0, 1$ and $z = 0, 1$ | traction free |
+
+The end displacement at the load factor $t \in [0, 1]$ is a shift by $-0.1\, t$ along $x$ and a rotation by the angle $\pi t$:
 
 $$
-R(u; v) = \int_\Omega \Big(\mu F + (\lambda \ln J - \mu) F^{-\top}\Big) : \nabla v \,dx = 0 .
+\mathbf g_t(y, z) = \begin{pmatrix}
+-0.1\, t \\
+y \cos \pi t - z \sin \pi t - y \\
+y \sin \pi t + z \cos \pi t - z
+\end{pmatrix} .
 $$
 
-- Left face ($x=0$): clamped.
-- Right face ($x=10$): pulled in by $u_x = -0.1$ and rotated by $\pi$ (half a turn) about the bar axis.
-- Parameters: the Lamé parameters $\mu \in [0.5, 1]$ and $\lambda \in [1, 2]$.
+The rotation is about the line $y = z = 0$. This is an edge of the bar, not its centre line. At full load, $t = 1$, the corner $(1, 1)$ of the end face moves to $(-1, -1)$.
+
+### Strong form
+
+Find $\mathbf u : \Omega \to \mathbb R^3$ with
+
+$$
+\begin{aligned}
+-\nabla \cdot \mathbf P(\mathbf u) &= \mathbf 0 && \text{in } \Omega, \\
+\mathbf u &= \mathbf 0 && \text{on } \Gamma_L, \\
+\mathbf u &= \mathbf g_1 && \text{on } \Gamma_R, \\
+\mathbf P(\mathbf u)\, \mathbf n &= \mathbf 0 && \text{on the other faces} .
+\end{aligned}
+$$
+
+The material is compressible neo-Hookean. With the deformation gradient $\mathbf F$ and the volume ratio $J$, its stored energy $\Psi$ and its first Piola–Kirchhoff stress $\mathbf P$ are
+
+$$
+\begin{aligned}
+\mathbf F &= \mathbf I + \nabla \mathbf u, \qquad J = \det \mathbf F > 0, \\
+\Psi &= \frac{\mu}{2} \big( \mathbf F : \mathbf F - 3 \big) - \mu \ln J + \frac{\lambda}{2} (\ln J)^2, \\
+\mathbf P &= \frac{\partial \Psi}{\partial \mathbf F} = \mu\, \mathbf F + (\lambda \ln J - \mu)\, \mathbf F^{-\mathsf T} .
+\end{aligned}
+$$
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $\mu$ | $[0.5, 1]$ | shear modulus |
+| $\lambda$ | $[1, 2]$ | first Lamé parameter |
+
+There is no applied force, so scaling $\mu$ and $\lambda$ by the same number leaves $\mathbf u$ unchanged. Only the ratio $\lambda / \mu$ matters for the displacement.
+
+### Weak form
+
+Multiply the equilibrium equation by a test function $\mathbf v$ that vanishes on both end faces and integrate by parts:
+
+$$
+0 = -\int_\Omega (\nabla \cdot \mathbf P) \cdot \mathbf v \, dx
+= \int_\Omega \mathbf P(\mathbf u) : \nabla \mathbf v \, dx - \int_{\partial\Omega} (\mathbf P \mathbf n) \cdot \mathbf v \, ds .
+$$
+
+The boundary term is zero, because $\mathbf P \mathbf n = \mathbf 0$ on the free faces and $\mathbf v = \mathbf 0$ on the ends.
+Let $\mathcal V$ be the space of such test functions. The [weak form](../appendix/glossary.qmd#weak-form) is: find $\mathbf u$ with the given end values such that
+
+$$
+R(\mathbf u; \mathbf v) = \int_\Omega \Big( \mu\, \mathbf F + (\lambda \ln J - \mu)\, \mathbf F^{-\mathsf T} \Big) : \nabla \mathbf v \, dx = 0 \qquad \forall \mathbf v \in \mathcal V .
+$$
+
+For the tangent, use $D(\ln J) = \operatorname{tr}(\nabla \delta\mathbf u\, \mathbf F^{-1})$ and
+$D(\mathbf F^{-1}) = -\mathbf F^{-1}\, \nabla \delta\mathbf u\, \mathbf F^{-1}$. With $\mathbf A = \nabla \delta \mathbf u\, \mathbf F^{-1}$ and $\mathbf B = \nabla \mathbf v\, \mathbf F^{-1}$,
+
+$$
+\begin{aligned}
+k(\mathbf u; \delta\mathbf u, \mathbf v) = \int_\Omega \Big( & \mu\, \nabla \delta \mathbf u : \nabla \mathbf v - (\lambda \ln J - \mu) \operatorname{tr}(\mathbf A \mathbf B) \\
+& + \lambda \operatorname{tr}(\mathbf A) \operatorname{tr}(\mathbf B) \Big)\, dx .
+\end{aligned}
+$$
+
+$k$ is symmetric, but nothing guarantees that it is positive at every $\mathbf u$, and the solution is not unique. The end values at $t = 1$ are the same for a turn by $+\pi$ and by $-\pi$, and swapping $y$ and $z$
+turns one twisted shape into the other. We checked for one saved solution that the swapped field satisfies the same discrete equations. The load path decides which of the two the solver finds.
+
+The parameters $\mu$ and $\lambda$ only scale whole integrals, but $\mathbf F^{-\mathsf T}$ and $\ln J$ depend on the unknown and stay inside them.
+So the reduced residual is not a short sum of precomputed matrices, and the page uses [ECSW](#ecsw-hyper-reduction) instead.
+
+## The full model
+
+This section turns the weak form into the finite element system and explains the load stepping.
+
+Take continuous, piecewise trilinear (Q1) displacements on the hexahedral mesh, with basis functions $\boldsymbol\varphi_1, \dots, \boldsymbol\varphi_N$, and write
+$\mathbf u_h = \sum_j u_j \boldsymbol\varphi_j$. Below, $u \in \mathbb R^N$ is the vector of nodal values. The residual vector and the tangent matrix are
+
+$$
+R_i(u) = R(\mathbf u_h; \boldsymbol\varphi_i), \qquad K_{ij}(u) = k(\mathbf u_h; \boldsymbol\varphi_j, \boldsymbol\varphi_i) .
+$$
+
+The [full-order model](../appendix/glossary.qmd#fom) (FOM) is $R_f(u) = 0$ on the [free DOFs](../appendix/glossary.qmd#dofs) $f$. The mesh has 1,250 elements and $N = 5{,}508$ DOFs, of which 216 are fixed.
+Each element has eight [quadrature points](../appendix/glossary.qmd#quadrature-point).
+The coded tangent `J_form` is the exact derivative of the coded residual `R`, not a simplified one.
+
+**Load stepping.** The load is applied in 7 steps with the factor $t_m = m/7$. Step $m$ sets the end values $\mathbf g_{t_m}$ on $\Gamma_R$ and starts from the solution of the step before; the first one starts from
+$u = 0$. In each step, [Newton's method](../appendix/glossary.qmd#newton) repeats
+
+$$
+K_{ff}(u^{(s)})\, \delta = -R_f(u^{(s)}), \qquad u_f^{(s+1)} = u_f^{(s)} + \alpha\, \delta .
+$$
+
+- **Line search:** $\alpha = 1, \tfrac12, \tfrac14, \dots$, at most 12 halvings, until $\lVert R_f \rVert_2$ decreases. A trial with a residual that is not finite, for example from $J \le 0$, is rejected.
+- **Stop:** $\lVert \alpha\, \delta \rVert_2 < 10^{-3}$, with at most 50 steps.
 
 ## Problem folder
 
@@ -30,7 +134,7 @@ This section lists what each file in the example folder does.
 - `domain.py`: a $50 \times 5 \times 5$ `MeshHex` (1250 elements) with vector Q1 elements and `intorder=1`. Both end faces are Dirichlet.
 - `params.py`: Sobol samples of $(\mu, \lambda)$, seeds 0 (train) and 1 (test).
 - `properties.py`: `deformation_gradient(w)` returns $F$ and $F^{-1}$. It also slices to `elem_indices` when the hyper-ROM assembles on a subset of elements.
-- `linear_forms.py`: the residual `R`, matching the equation above:
+- `linear_forms.py`: the residual `R` of [the weak form](#weak-form):
 
 ```python
 @LinearForm
@@ -43,7 +147,7 @@ def R(v, w):
     return mu * ddot(F, dF) + (lmbda * lnJ - mu) * ddot(transpose(iF), dF)
 ```
 
-- `bilinear_forms.py`: the consistent tangent `J_form`, the exact derivative of `R` that [Newton's method](../appendix/glossary.qmd#newton) uses.
+- `bilinear_forms.py`: the consistent tangent `J_form`, the exact derivative of `R`.
 - `problem_def.py`: `ProblemNonLinear`. The FOM calls `solve_newton_continuation` with 7 load steps (`FOM_NEWTON_OPTIONS`); `_prepare_load_step` sets the twisted Dirichlet values for each step. The ROM and hyper-ROM call `solve_rom_newton` from a zero reduced state, that is, from the training mean.
 
 ## Full-order snapshots
@@ -91,13 +195,36 @@ n_sel, U, pod_singular_values = svd_mode_selector(
 V_sel = U[:, :n_sel]
 ```
 
-In our run it selected **12 modes**. See [POD and SVD bases](../concepts/pod.qmd).
+The columns of the centred snapshot matrix are the training solutions minus their mean $\bar u$. The basis $V \in \mathbb R^{N \times n}$ is made of
+its first $n$ left singular vectors, and the selector keeps the smallest $n$ with
+
+$$
+S = \big[\, u^1 - \bar u \ \cdots \ u^{16} - \bar u \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-10} .
+$$
+
+In our run it selected **12 modes**. All snapshots have the same values on both end faces, so $\bar u$ has them too and every mode is zero there up to round-off.
+Any $\bar u + V a$ therefore satisfies the full twist. See [POD and SVD bases](../concepts/pod.qmd).
 
 ## Reduced model
 
-This section runs the Newton–Galerkin ROM.
+This section derives the Newton–Galerkin ROM and runs it.
 
-Each Newton step solves $V_f^\top J_{ff}(u)\, V_f\, \delta a = -V_f^\top R_f(u)$ on the [free DOFs](../appendix/glossary.qmd#dofs) $f$, with $u = \bar u + V a$:
+The modes span a small space $\mathcal V_n$. The [Galerkin](../appendix/glossary.qmd#galerkin) ROM is the weak form restricted to it: find $\mathbf u_n \in \bar{\mathbf u} + \mathcal V_n$ such that
+
+$$
+R(\mathbf u_n; \mathbf v_n) = 0 \qquad \forall \mathbf v_n \in \mathcal V_n .
+$$
+
+In matrix form, write $u = \bar u + V a$ with the reduced coordinates $a \in \mathbb R^n$. This gives $n$ equations, $V_f^{\mathsf T} R_f(\bar u + V a) = 0$.
+Each Newton step solves the projected system on the [free DOFs](../appendix/glossary.qmd#dofs) $f$:
+
+$$
+V_f^{\mathsf T} K_{ff}(u)\, V_f\, \delta = -V_f^{\mathsf T} R_f(u), \qquad a \leftarrow a + \alpha\, \delta .
+$$
+
+It starts from $a = 0$, the training mean. The mean is already twisted by half a turn, so the ROM needs no load stepping. The line search is the same as in the FOM, on $\lVert V_f^{\mathsf T} R_f \rVert_2$,
+and the loop stops when $\lVert \alpha\, \delta \rVert_2 < 10^{-3}$.
 
 ```python
 def reduced_operators(self, u_rom, param):
@@ -119,11 +246,46 @@ rom.run_rom_simulation(parallel=True, max_workers=online_parallel_workers, seria
 
 The ROM still assembles over all 1250 elements. See [Galerkin projection](../concepts/galerkin.qmd).
 
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 16 training solves with 7 load steps each, one SVD | yes |
+| Online, each Newton step | assemble $R$ and $K$ on the full mesh, project them, solve a $12 \times 12$ system | yes |
+| Online with [ECSW](#ecsw-hyper-reduction) | assemble on the kept elements only, solve a $12 \times 12$ system | assembly no |
+
 ### ECSW hyper-reduction
 
 This subsection replaces full assembly with a weighted subset of elements (ECSW, energy-conserving sampling and weighting). Read [Farhat et al. 2014](../appendix/references.qmd#farhat2014) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
 
-ECSW finds non-negative element weights $\xi_e$, most of them zero, with $\sum_e \xi_e V^\top r_e \approx \sum_e V^\top r_e$ on training states. See [Hyper-reduction](../concepts/hyperreduction.qmd).
+Let $R_e$ and $K_e$ be the contributions of element $e$ to $R$ and $K$. ECSW gives some elements a weight $\xi_e \ge 0$ and drops the rest:
+
+$$
+V^{\mathsf T} R = \sum_e V^{\mathsf T} R_e \approx \sum_{\xi_e > 0} \xi_e\, V^{\mathsf T} R_e, \qquad
+V^{\mathsf T} K V \approx \sum_{\xi_e > 0} \xi_e\, V^{\mathsf T} K_e V .
+$$
+
+The approximate tangent is the exact derivative of the approximate residual, and it stays symmetric.
+
+The weights are trained on states near the 16 training solutions. Each centred snapshot is scaled by $c \in \{0.8, 0.9, 1, 1.1, 1.2\}$ and projected onto the basis:
+
+$$
+\tilde u^{c,j} = \bar u + c\, V V^{\mathsf T} (u^j - \bar u) .
+$$
+
+At $c = 1$ the states are almost in equilibrium, so the reduced residual that the weights must match is close to zero. At the other scales it is not, and this makes the training data richer.
+The training matrix holds the contribution of every element to every reduced equation, with $v_i$ the mode $i$:
+
+$$
+G_{(c,j,i),\,e} = v_i^{\mathsf T} R_e(\tilde u^{c,j}; \mu^j, \lambda^j), \qquad G = Q\, \Sigma\, Z^{\mathsf T} .
+$$
+
+The weights $\xi = \mathbf 1$ give the full sum, so good weights satisfy $G \xi \approx G \mathbf 1$. With `svd=True` this is imposed on the right singular vectors of $G$, up to its numerical rank $k$.
+With $W = [z_1 \cdots z_k]^{\mathsf T}$, the solver looks for a sparse $\xi$ with
+
+$$
+\max_i \big\lvert (W \xi - W \mathbf 1)_i \big\rvert \le 10^{-8} \max_i \big\lvert (W \mathbf 1)_i \big\rvert , \qquad \xi \ge 0 .
+$$
+
+An active-set solver adds one element at a time and stops when this test holds, or when it has as many elements as $W$ has rows. See [Hyper-reduction](../concepts/hyperreduction.qmd).
 
 1. Build the reduced residual form:
 
@@ -173,11 +335,7 @@ This section reports one run of `problem_1_h.ipynb` (all cells, `generate_data =
 - ECSW training matrix: 960 × 1250, numerical row-space rank 261.
 - NNLS kept **261 of 1250 elements**, with training error 1.62e-11.
 - ECSW halves the online time (ratio 0.514) with no loss of accuracy.
-- A later run of the same notebook on this workstation (saved FOM data, fresh ROM and ECSW runs, 2 online workers) gave these [speed-ups](../appendix/glossary.qmd#speed-up) over the FOM on the 16 test points:
-  - ROM: median 50x, range 36x–103x, mean 52x.
-  - ECSW: median 115x, range 67x–308x, mean 124x.
-  - Median online time 2.415 s (ROM) and 1.094 s (ECSW), ratio 0.453. Errors and the 261 kept elements were the same.
-- Speed-ups vary from run to run. The figure is from the first run.
+- Over the FOM, the ECSW [speed-up](../appendix/glossary.qmd#speed-up) on the 16 test points had a median of about 140x and a range of about 126x–517x. The values are read from the plot below. Speed-ups vary from run to run.
 
 ![Singular values of the ECSW training matrix.](../assets/images/tutorials/hyperelasticity-3d/ecsw-singular-values.png){width=60% fig-alt="Singular values of the ECSW training matrix."}
 

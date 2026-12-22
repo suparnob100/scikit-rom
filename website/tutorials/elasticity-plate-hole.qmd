@@ -11,20 +11,129 @@ categories: ["Solid mechanics"]
 
 ## The problem
 
-This section states the PDE, the domain and the parameters.
+This section states the PDE, the domain and the parameters, then derives the weak form.
 
-You solve plane-stress linear elasticity on a plate $[0,4]\times[0,2]$ with a hole of radius $0.35$ at its centre:
+### Problem statement
+
+A thin plate with a circular hole is clamped on its left edge and pulled on its right edge. Given Young's modulus $E$ and
+Poisson's ratio $\nu$, find the in-plane displacement of the plate.
+
+The domain is $\Omega = (0,4)\times(0,2)$ without the disc of radius $0.35$ centred at $(2, 1)$. The material is the same everywhere.
+
+| Boundary | Edge | Condition |
+|---|---|---|
+| $\Gamma_D$ | $x = 0$ | clamped, $\mathbf u = \mathbf 0$ |
+| $\Gamma_N$ | $x = 4$ | traction $\mathbf t = (1, 0)$ |
+| the rest | $y = 0$, $y = 2$ and the hole | traction free |
+
+### Strong form
+
+Find the displacement $\mathbf u : \Omega \to \mathbb R^2$ with
 
 $$
--\nabla\cdot\sigma(u) = 0, \qquad \sigma = \bar\lambda\,\operatorname{tr}(\varepsilon)\,I + 2\mu\,\varepsilon, \qquad \varepsilon = \tfrac12(\nabla u + \nabla u^\top).
+\begin{aligned}
+-\nabla \cdot \boldsymbol\sigma(\mathbf u) &= \mathbf 0 && \text{in } \Omega, \\
+\mathbf u &= \mathbf 0 && \text{on } \Gamma_D, \\
+\boldsymbol\sigma(\mathbf u)\, \mathbf n &= \mathbf t && \text{on } \Gamma_N, \\
+\boldsymbol\sigma(\mathbf u)\, \mathbf n &= \mathbf 0 && \text{on the other edges and the hole},
+\end{aligned}
 $$
 
-- Left edge ($x=0$): clamped, $u = 0$.
-- Right edge ($x=4$): uniform traction $t = (1, 0)$.
-- Other edges and the hole: traction-free.
-- Parameters $(E, \nu)$, Young's modulus and Poisson's ratio, with $E \in [2, 10]$ and $\nu \in [0.2, 0.45]$.
+where $\mathbf n$ is the outward unit normal. The in-plane strain and stress are
 
-The plane-stress coefficient is $\bar\lambda = 2\mu\lambda/(\lambda + 2\mu)$, computed from the Lamé parameters $\lambda$ and $\mu$.
+$$
+\boldsymbol\varepsilon(\mathbf u) = \tfrac12 \left( \nabla \mathbf u + \nabla \mathbf u^{\mathsf T} \right), \qquad
+\boldsymbol\sigma(\mathbf u) = \bar\lambda\, (\nabla \cdot \mathbf u)\, \mathbf I + 2 \mu\, \boldsymbol\varepsilon(\mathbf u) .
+$$
+
+The coefficient $\bar\lambda$ is not the 3D Lamé parameter $\lambda$. The plate is thin, so the stress across its thickness is zero
+(plane stress), while the strain $\varepsilon_{zz}$ is not. The 3D law gives
+
+$$
+0 = \sigma_{zz} = \lambda\, (\nabla \cdot \mathbf u + \varepsilon_{zz}) + 2\mu\, \varepsilon_{zz}
+\quad \Rightarrow \quad \varepsilon_{zz} = -\frac{\lambda}{\lambda + 2\mu}\, \nabla \cdot \mathbf u .
+$$
+
+Insert this into the in-plane stresses, where $\lambda$ multiplies $\nabla \cdot \mathbf u + \varepsilon_{zz}$. The factor of $\nabla \cdot \mathbf u$ becomes
+
+$$
+\bar\lambda = \lambda \Big( 1 - \frac{\lambda}{\lambda + 2\mu} \Big) = \frac{2 \mu \lambda}{\lambda + 2\mu} .
+$$
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $E$ | $[2, 10]$ | Young's modulus |
+| $\nu$ | $[0.2, 0.45]$ | Poisson's ratio |
+
+They set the two coefficients of the stress:
+
+$$
+\lambda = \frac{E \nu}{(1 + \nu)(1 - 2\nu)}, \qquad \mu = \frac{E}{2(1 + \nu)}, \qquad
+\bar\lambda = \frac{2 \mu \lambda}{\lambda + 2\mu} = \frac{E \nu}{1 - \nu^2} .
+$$
+
+$\bar\lambda$ and $\mu$ are proportional to $E$, so $\mathbf u$ is proportional to $1/E$. Only $\nu$ changes the shape of the solution.
+$\bar\lambda$ stays bounded as $\nu \to 0.5$, unlike $\lambda$.
+
+### Weak form
+
+Multiply the equilibrium equation by a test function $\mathbf v$ that vanishes on $\Gamma_D$ and integrate by parts:
+
+$$
+0 = -\int_\Omega (\nabla \cdot \boldsymbol\sigma) \cdot \mathbf v \, dx
+= \int_\Omega \boldsymbol\sigma(\mathbf u) : \nabla \mathbf v \, dx - \int_{\partial\Omega} (\boldsymbol\sigma \mathbf n) \cdot \mathbf v \, ds .
+$$
+
+The boundary integral is zero on $\Gamma_D$, where $\mathbf v = \mathbf 0$, and on the traction-free edges. Only $\Gamma_N$ is left.
+$\boldsymbol\sigma$ is symmetric, so $\boldsymbol\sigma : \nabla \mathbf v = \boldsymbol\sigma : \boldsymbol\varepsilon(\mathbf v)$.
+With $\mathcal V = \{ \mathbf v \in [H^1(\Omega)]^2 : \mathbf v = \mathbf 0 \text{ on } \Gamma_D \}$, the [weak form](../appendix/glossary.qmd#weak-form) is: find $\mathbf u \in \mathcal V$ such that
+
+$$
+\underbrace{\int_{\Omega} \Big( \bar\lambda\, (\nabla \cdot \mathbf u)(\nabla \cdot \mathbf v)
++ 2 \mu\, \boldsymbol\varepsilon(\mathbf u) : \boldsymbol\varepsilon(\mathbf v) \Big) dx}_{a(\mathbf u, \mathbf v; E, \nu)}
+= \underbrace{\int_{\Gamma_N} \mathbf t \cdot \mathbf v \, ds}_{f(\mathbf v)} \qquad \forall \mathbf v \in \mathcal V .
+$$
+
+The form $a$ is symmetric. It is coercive on $\mathcal V$ by Korn's inequality, because $\bar\lambda > 0$ and $\mu > 0$.
+So the problem has one solution for every $(E, \nu)$ in the box.
+
+### Affine decomposition
+
+The parameters enter only through two factors, each in front of an integral that does not depend on them:
+
+$$
+a(\mathbf u, \mathbf v; E, \nu) = \bar\lambda(E, \nu)\, a_\lambda(\mathbf u, \mathbf v) + \mu(E, \nu)\, a_\mu(\mathbf u, \mathbf v),
+$$
+
+$$
+a_\lambda(\mathbf u, \mathbf v) = \int_{\Omega} (\nabla \cdot \mathbf u)(\nabla \cdot \mathbf v)\, dx, \qquad
+a_\mu(\mathbf u, \mathbf v) = \int_{\Omega} 2\, \boldsymbol\varepsilon(\mathbf u) : \boldsymbol\varepsilon(\mathbf v)\, dx .
+$$
+
+The load $f$ does not depend on the parameters. The two factors are not linear in $(E, \nu)$, but they do not need to be: for each parameter point they are just two numbers.
+
+## The full model
+
+This section turns the weak form into the finite element system that the ROM approximates.
+
+Take the space $\mathcal V_h \subset \mathcal V$ of continuous, piecewise linear (P1) displacements on the triangle mesh, with basis functions
+$\boldsymbol\varphi_1, \dots, \boldsymbol\varphi_N$. Write $\mathbf u_h = \sum_j u_j \boldsymbol\varphi_j$ and test with every $\boldsymbol\varphi_i$.
+The [full-order model](../appendix/glossary.qmd#fom) (FOM) is the linear system
+
+$$
+K(E, \nu)\, u = f, \qquad K(E, \nu) = \bar\lambda(E, \nu)\, K_\lambda + \mu(E, \nu)\, K_\mu,
+$$
+
+$$
+(K_\lambda)_{ij} = a_\lambda(\boldsymbol\varphi_j, \boldsymbol\varphi_i), \qquad
+(K_\mu)_{ij} = a_\mu(\boldsymbol\varphi_j, \boldsymbol\varphi_i), \qquad
+f_i = \int_{\Gamma_N} \mathbf t \cdot \boldsymbol\varphi_i \, ds .
+$$
+
+The mesh has 52,416 triangles and 26,720 nodes, so $N = 53{,}440$ [DOFs](../appendix/glossary.qmd#dofs), of which 194 are fixed by the clamp.
+The two blocks and the load are assembled once. The mesh replaces the circle by a polygon, so the full model solves the plate with that polygonal hole.
 
 ## Problem folder
 
@@ -41,7 +150,7 @@ def lame_params_plane_stress(E, nu, region=None):
     return lam_bar, mu
 ```
 
-- `bilinear_forms.py`: the two parameter-free stiffness terms. The stiffness is [affine](../appendix/glossary.qmd#affine), $K(E, \nu) = \bar\lambda K_\lambda + \mu K_\mu$:
+- `bilinear_forms.py`: the two parameter-free stiffness terms. Assembled once, they give the blocks $K_\lambda$ and $K_\mu$ of the [affine](../appendix/glossary.qmd#affine) stiffness:
 
 ```python
 @BilinearForm
@@ -94,17 +203,52 @@ n_sel, U = svd_mode_selector(LS_train_ms, tolerance=1e-4, modes=True, plot=visua
 V_sel = U[:, :n_sel]
 ```
 
-In our run it selected **4 modes**.
+The columns of the centred snapshot matrix are the training solutions minus their mean $\bar u$. The basis $V \in \mathbb R^{N \times n}$ is made of
+its first $n$ left singular vectors, and the selector keeps the smallest $n$ with
+
+$$
+S = \big[\, u^1 - \bar u \ \cdots \ u^{16} - \bar u \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-4} .
+$$
+
+The sum starts at $\sigma_n$, the last mode that is kept, so the test is slightly stricter than the error left after $n$ modes.
+
+In our run it selected **4 modes**. The first dominates ($\sigma_2 / \sigma_1 = 2.9 \times 10^{-2}$), because $E$ only scales the solution.
+Every snapshot is zero on the clamp, so $\bar u$ and all modes are too, up to round-off, and any $\bar u + V q$ satisfies the clamped condition.
+The traction needs no such care: it is part of the load vector.
 
 ## Reduced model
 
-This section runs the Galerkin ROM.
+This section derives the Galerkin ROM and runs it.
 
-With $u \approx \bar u + V a$, the reduced system is
+The modes span a small space $\mathcal V_n \subset \mathcal V_h$. The [Galerkin](../appendix/glossary.qmd#galerkin) ROM is the weak form restricted to it:
+find $\mathbf u_n \in \bar{\mathbf u} + \mathcal V_n$ such that
 
 $$
-\big(\bar\lambda\, V^\top K_\lambda V + \mu\, V^\top K_\mu V\big)\, a = V^\top f - \big(\bar\lambda\, V^\top K_\lambda \bar u + \mu\, V^\top K_\mu \bar u\big).
+a(\mathbf u_n, \mathbf v_n; E, \nu) = f(\mathbf v_n) \qquad \forall \mathbf v_n \in \mathcal V_n .
 $$
+
+In matrix form, write $u \approx \bar u + V q$ with the reduced coordinates $q \in \mathbb R^n$, and require the residual $f - K(\bar u + V q)$ to be
+orthogonal to every mode:
+
+$$
+V^{\mathsf T} K(E, \nu)\, V\, q = V^{\mathsf T} f - V^{\mathsf T} K(E, \nu)\, \bar u .
+$$
+
+Insert the affine sum for $K$. Every block is then projected once, [offline](../appendix/glossary.qmd#offline-online):
+
+$$
+\big(\bar\lambda\, V^{\mathsf T} K_\lambda V + \mu\, V^{\mathsf T} K_\mu V\big)\, q
+= V^{\mathsf T} f - \big(\bar\lambda\, V^{\mathsf T} K_\lambda \bar u + \mu\, V^{\mathsf T} K_\mu \bar u\big) .
+$$
+
+The matrix on the left is $4 \times 4$, symmetric and positive definite.
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 16 full solves, one SVD, projection of the two blocks and the load | yes |
+| Online, per $(E, \nu)$ | evaluate $\bar\lambda$ and $\mu$, add small matrices and vectors, solve a $4 \times 4$ system | no |
+| Only if the field is needed | $u = \bar u + V q$ | yes, one matrix–vector product |
 
 `reduced_operators` projects each affine block once. `rom_solver` sums them with the parameter coefficients and solves a small dense system:
 
@@ -122,7 +266,7 @@ rom = master.rom_simulation(V_sel=V_sel, train_ref=LS_train_mean)
 rom.run_rom_simulation()
 ```
 
-No [hyper-reduction](../appendix/glossary.qmd#hyper-reduction) is needed: the problem is linear and affine, so the reduced operators are exact. See [affine decomposition](../concepts/affine.qmd).
+No [hyper-reduction](../appendix/glossary.qmd#hyper-reduction) is needed: the problem is linear and affine, so the projected blocks give the reduced system exactly. See [affine decomposition](../concepts/affine.qmd).
 
 ## Results
 
@@ -139,9 +283,9 @@ Accuracy over the 16 test points, from `generate_rom_error_report`:
 
 ![ROM against FOM displacements, all test points.](../assets/images/tutorials/elasticity-plate-hole/fom-vs-rom.png){width=60% fig-alt="ROM against FOM displacements, all test points."}
 
-![log10 of the ROM relative error per test point.](../assets/images/tutorials/elasticity-plate-hole/error-distribution.png){fig-alt="log10 of the ROM relative error per test point."}
+![log10 of the ROM relative L2 error per test point. The plotted error is in percent, so −4 means 1e-4 %, or 1e-06 in the units of the table.](../assets/images/tutorials/elasticity-plate-hole/error-distribution.png){fig-alt="log10 of the ROM relative L2 error per test point. The plotted error is in percent, so −4 means 1e-4 %, or 1e-06 in the units of the table."}
 
-The online [speed-up](../appendix/glossary.qmd#speed-up) over 15 test points had a median of 1,492x, a range of 614x–2,055x and a mean of 1,436x. The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+The online [speed-up](../appendix/glossary.qmd#speed-up) over 15 test points had a median of about 350x and a range of about 230x–940x. The first test point is left out because it includes one-time setup. The values are read from the plot below. Speed-ups vary from run to run.
 
 ![ROM speed-up per test point.](../assets/images/tutorials/elasticity-plate-hole/speedup.png){fig-alt="ROM speed-up per test point."}
 

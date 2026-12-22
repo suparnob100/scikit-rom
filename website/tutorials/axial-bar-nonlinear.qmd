@@ -1,6 +1,6 @@
 ---
 title: "Nonlinear axial bar"
-description: "1D bar with a power-law stress-strain relation under self-weight, parametrized by stiffness and density; Newton POD-Galerkin ROM and ECSW hyper-reduction."
+description: "1D bar with a power-law stress-strain relation under a distributed axial load, parametrized by stiffness and density; Newton POD-Galerkin ROM and ECSW hyper-reduction."
 categories: ["Solid mechanics"]
 ---
 
@@ -11,18 +11,115 @@ categories: ["Solid mechanics"]
 
 ## The problem
 
-This section states the PDE, the boundary conditions and the parameters.
+This section states the PDE, the boundary conditions and the parameters, then derives the weak form.
 
-A bar of length $L = 420$ and area $A = 10$ has a power-law material with exponent $n = 0.26$. The weak residual is
+### Problem statement
+
+A bar is fixed at one end, free at the other, and pulled by a load spread along its length. Its material follows a power law: the stress
+grows like the strain to the power $n = 0.26$. Given a stiffness offset $\mu$ and a density offset $\rho_p$, find the axial displacement $u$.
+
+The domain is $\Omega = (0, L)$ with $L = 420$. The cross-section area is $A = 10$.
+
+| Boundary | Condition |
+|---|---|
+| $x = 0$ | fixed, $u = 0$ |
+| $x = L$ | free, zero axial force |
+
+### Strong form
+
+Find $u : \Omega \to \mathbb R$ with
 
 $$
-R(u; v) = \int_0^L E(\mu)\, A\, |u'|^{\,n-1} u'\, v' \,dx - \int_0^L f(x)\, v \,dx = 0,
-\qquad f(x) = 1000 + \rho\, A\, (L - x).
+\begin{aligned}
+-\frac{dP}{dx} &= f(x; \rho_p) && \text{in } (0, L), \\
+u &= 0 && \text{at } x = 0, \\
+P &= 0 && \text{at } x = L,
+\end{aligned}
 $$
 
-- $u(0) = 0$. The right end is free.
-- $E(\mu) = 77000 + \mu$, with $\mu \in [-1000, 1000]$.
-- $\rho = 0.28907 + \rho_p$, with $\rho_p \in [0, 0.5]$.
+where the axial force $P$ and the load per unit length $f$ are
+
+$$
+P(u') = E(\mu)\, A\, \lvert u' \rvert^{\,n-1} u', \qquad
+f(x; \rho_p) = 1000 + \rho(\rho_p)\, A\, (L - x) .
+$$
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $\mu$ | $[-1000, 1000]$ | stiffness offset, $E(\mu) = 77000 + \mu$ |
+| $\rho_p$ | $[0, 0.5]$ | density offset, $\rho(\rho_p) = 0.28907 + \rho_p$ |
+
+In 1D the equation can be integrated by hand. The force $P(x)$ is the load to the right of $x$, and the law gives the strain:
+
+$$
+P(x) = 1000\,(L - x) + \tfrac12\, \rho A\, (L - x)^2, \qquad
+u'(x) = \left( \frac{P(x)}{E(\mu) A} \right)^{1/n} .
+$$
+
+So the problem has one solution, with $u' > 0$ for $x < L$ and $u' \to 0$ at the free end. This is a useful check on the numerical solution.
+
+### Weak form
+
+Multiply the equation by a test function $v$ with $v(0) = 0$ and integrate by parts:
+
+$$
+0 = -\int_0^L (P' + f)\, v \, dx = \int_0^L \big( P v' - f v \big)\, dx - \big[ P v \big]_0^L .
+$$
+
+The boundary term is zero, because $P(L) = 0$ and $v(0) = 0$. Let $\mathcal V$ be the space of functions $v$ with $v(0) = 0$ and
+$\int_0^L \lvert v' \rvert^{\,n+1} dx < \infty$, for which the integrals make sense. The [weak form](../appendix/glossary.qmd#weak-form) is: find $u \in \mathcal V$ such that
+
+$$
+R(u; v) = \int_0^L E(\mu)\, A\, \lvert u' \rvert^{\,n-1} u'\, v' \,dx - \int_0^L f(x; \rho_p)\, v \,dx = 0 \qquad \forall v \in \mathcal V .
+$$
+
+The derivative of $\lvert s \rvert^{n-1} s$ is $n \lvert s \rvert^{n-1}$, so the derivative of $R$ in a direction $\delta u$ is
+
+$$
+J(u; \delta u, v) = \int_0^L E(\mu)\, A\, n\, \lvert u' \rvert^{\,n-1}\, \delta u'\, v' \,dx .
+$$
+
+$J$ is symmetric. Because $n < 1$, its coefficient grows without bound where $u' \to 0$.
+
+$E$ and $\rho$ only scale whole integrals, but $\lvert u' \rvert^{n-1}$ depends on the unknown and stays inside its integral.
+So the reduced residual is not a short sum of precomputed matrices, and the page uses [ECSW](#ecsw-hyper-reduction) instead.
+
+## The full model
+
+This section turns the weak form into the finite element system that the ROM approximates.
+
+Take continuous, piecewise linear (P1) functions $\varphi_1, \dots, \varphi_N$ on the mesh and write $u_h = \sum_j u_j \varphi_j$.
+Below, $u \in \mathbb R^N$ is the vector of nodal values. The residual vector and the tangent matrix are
+
+$$
+R_i(u) = R(u_h; \varphi_i), \qquad J_{ij}(u) = J(u_h; \varphi_j, \varphi_i) .
+$$
+
+The [full-order model](../appendix/glossary.qmd#fom) (FOM) is $R_{\mathrm F}(u) = 0$, where $\mathrm F$ marks the [free DOFs](../appendix/glossary.qmd#dofs).
+The mesh has 16,384 elements with three [quadrature points](../appendix/glossary.qmd#quadrature-point) each, and $N = 16{,}385$ DOFs, one of them fixed.
+
+The code uses a slightly changed tangent. It replaces $\lvert u' \rvert$ by a value clipped to the range $[10^{-8}, 10^{8}]$:
+
+$$
+\hat J_{ij}(u) = \int_0^L E A\, n\, c(u')^{\,n-1} \varphi_j'\, \varphi_i' \,dx, \qquad
+c(s) = \min\big(\max(\lvert s \rvert, 10^{-8}),\, 10^{8}\big) .
+$$
+
+This is the exact derivative of the residual wherever the strain is inside that range. It is only approximate in the last elements at the free end, where the strain is
+almost zero. In two snapshots we checked, this concerns 24 and 23 elements. The residual itself is not clipped, so the clip changes the path of the iteration, not the equations.
+
+[Newton's method](../appendix/glossary.qmd#newton) starts from the straight line $u = 30.06\, x / L$. Each step solves
+
+$$
+\hat J_{\mathrm{FF}}(u^{(s)})\, \delta = -R_{\mathrm F}(u^{(s)}), \qquad u_{\mathrm F}^{(s+1)} = u_{\mathrm F}^{(s)} + \alpha\, \delta ,
+$$
+
+with a damped step, $\alpha = 0.5$, that is halved again every 40 steps. It stops when $\lVert \alpha\, \delta \rVert_2 < 10^{-2}$ and allows 500 steps. There is no load stepping.
+
+The stopping test looks at the step, not at the residual. Near the free end the strain is so small that the nodal forces can still be out of balance when the loop stops.
+This has little effect on the displacement: in the same two snapshots, $u(L)$ agrees with the closed form above to better than $10^{-6}$.
 
 ## Problem folder
 
@@ -31,7 +128,7 @@ This section lists what each file in the example folder does.
 - `domain.py`: a `MeshLine` with $2^{14} = 16384$ P1 elements, `intorder=4`.
 - `params.py`: 32 training and 32 test Sobol samples of $(\mu, \rho_p)$.
 - `properties.py`: `E(mu)` and `rho(rho_param)`.
-- `linear_forms.py`: the residual `R`, which matches the equation above:
+- `linear_forms.py`: the residual `R` of [the weak form](#weak-form):
 
 ```python
 @LinearForm
@@ -45,7 +142,7 @@ def R(v, w):
     return dot(G, grad(v)) - fx(w) * v
 ```
 
-- `bilinear_forms.py`: the Jacobian `J_form`, $\int E A\, n\, |u'|^{n-1}\, \delta u'\, v' \,dx$, with $|u'|$ clipped away from zero.
+- `bilinear_forms.py`: the tangent (Jacobian) `J_form`, with $\lvert u' \rvert$ clipped away from zero as in [the full model](#the-full-model).
 - `problem_def.py`: `ProblemNonLinear`. The [FOM](../appendix/glossary.qmd#fom) (full-order model) calls `solve_fom_newton` (damping `alpha=0.5`, CG linear solves). The ROM and hyper-ROM call `solve_rom_newton` with line search, started from the projection of the nearest training [snapshot](../appendix/glossary.qmd#snapshot).
 
 ## Full-order snapshots
@@ -82,13 +179,36 @@ n_sel, U = svd_mode_selector(NLS_train_ms, tolerance=1e-5, modes=True, plot=visu
 V_sel = U[:, :n_sel]
 ```
 
-In our run it selected **4 modes**. See [POD and SVD bases](../concepts/pod.qmd).
+The columns of the centred snapshot matrix are the training solutions minus their mean $\bar u$. The basis $V \in \mathbb R^{N \times r}$ is made of
+its first $r$ left singular vectors, and the selector keeps the smallest $r$ with
+
+$$
+S = \big[\, u^1 - \bar u \ \cdots \ u^{32} - \bar u \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge r} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-5} .
+$$
+
+In our run it selected **4 modes**. Every snapshot is zero at $x = 0$, so $\bar u$ and all modes are too, and any $\bar u + V a$ satisfies the fixed end. See [POD and SVD bases](../concepts/pod.qmd).
 
 ## Reduced model
 
-This section runs the Newton–Galerkin ROM: [Newton's method](../appendix/glossary.qmd#newton) on the [Galerkin](../appendix/glossary.qmd#galerkin)-projected equations.
+This section derives the Newton–Galerkin ROM: [Newton's method](../appendix/glossary.qmd#newton) on the [Galerkin](../appendix/glossary.qmd#galerkin)-projected equations.
 
-Each Newton step solves $V^\top J(u)\, V\, \delta a = -V^\top R(u)$ with $u = \bar u + V a$, where $\bar u$ is the training mean:
+The modes span a small space $\mathcal V_r$. The ROM is the weak form restricted to it: find $u_r \in \bar u + \mathcal V_r$ such that
+
+$$
+R(u_r; v_r) = 0 \qquad \forall v_r \in \mathcal V_r .
+$$
+
+In matrix form, write $u \approx \bar u + V a$ with the reduced coordinates $a \in \mathbb R^r$. This gives $r$ equations, $V^{\mathsf T} R(\bar u + V a) = 0$.
+Each Newton step solves
+
+$$
+V^{\mathsf T} \hat J(u^{(s)})\, V\, \delta = -V^{\mathsf T} R(u^{(s)}), \qquad u^{(s)} = \bar u + V a^{(s)}, \qquad a^{(s+1)} = a^{(s)} + \alpha\, \delta .
+$$
+
+- **Start:** the nearest training snapshot, projected: $a^{(0)} = V^{\mathsf T}(u^{j} - \bar u)$. The distance is taken in the raw values $(\mu, \rho_p)$, so in practice $\mu$ decides, because its range is much wider.
+- **Line search:** $\alpha = 1, \tfrac12, \tfrac14, \dots$, at most 24 halvings, until $\lVert V^{\mathsf T} R \rVert_2$ decreases.
+- **Stop:** $\lVert \alpha\, \delta \rVert_2 < 10^{-2}$.
 
 ```python
 def reduced_operators(self, u, param):
@@ -106,11 +226,39 @@ rom.run_rom_simulation()
 
 This ROM still assembles over all 16384 elements, so each Newton step still costs a full-mesh assembly. See [Galerkin projection](../concepts/galerkin.qmd).
 
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 32 training solves, one SVD | yes |
+| Online, each Newton step | assemble $R$ and $\hat J$ on the full mesh, project them, solve a $4 \times 4$ system | yes |
+| Online with [ECSW](#ecsw-hyper-reduction) | assemble on the kept elements only, solve a $4 \times 4$ system | assembly no |
+
 ### ECSW hyper-reduction
 
 This subsection replaces full assembly with a weighted subset of elements ([ECSW](../appendix/glossary.qmd#ecsw), energy-conserving sampling and weighting).
 
-ECSW finds sparse non-negative weights $\xi_e$ so that $\sum_e \xi_e\, V^\top r_e \approx \sum_e V^\top r_e$ on the training states. Here $r_e$ is the residual contribution of element $e$. See [Hyper-reduction](../concepts/hyperreduction.qmd). Read [Farhat et al. 2014](../appendix/references.qmd#farhat2014) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
+Let $R_e$ and $\hat J_e$ be the contributions of element $e$ to $R$ and $\hat J$. ECSW gives a few elements a weight $\xi_e \ge 0$ and drops the rest:
+
+$$
+V^{\mathsf T} R = \sum_e V^{\mathsf T} R_e \approx \sum_{\xi_e > 0} \xi_e\, V^{\mathsf T} R_e, \qquad
+V^{\mathsf T} \hat J V \approx \sum_{\xi_e > 0} \xi_e\, V^{\mathsf T} \hat J_e V .
+$$
+
+The weights are trained on the 32 training solutions projected onto the basis, $\tilde u^j = \bar u + V V^{\mathsf T}(u^j - \bar u)$. The training matrix holds the contribution of every element
+to every reduced equation, with $v_i$ the mode $i$:
+
+$$
+G_{(j,i),\,e} = v_i^{\mathsf T} R_e(\tilde u^j; \mu^j, \rho_p^j), \qquad G = Q\, \Sigma\, Z^{\mathsf T} .
+$$
+
+The weights $\xi = \mathbf 1$ give the full sum, so good weights satisfy $G \xi \approx G \mathbf 1$. With `svd=True` this is imposed on the right singular vectors of $G$, up to its numerical rank $k$.
+With $W = [z_1 \cdots z_k]^{\mathsf T}$, the solver looks for a sparse $\xi$ with
+
+$$
+\max_i \big\lvert (W \xi - W \mathbf 1)_i \big\rvert \le 10^{-8} \max_i \big\lvert (W \mathbf 1)_i \big\rvert , \qquad \xi \ge 0 .
+$$
+
+An active-set solver adds one element at a time and stops when this test holds, or when it has as many elements as $W$ has rows.
+See [Hyper-reduction](../concepts/hyperreduction.qmd). Read [Farhat et al. 2014](../appendix/references.qmd#farhat2014) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
 
 1. Build the reduced residual form and collect element contributions:
 
@@ -148,13 +296,12 @@ This section reports one run of `problem_2_h.ipynb` (all cells, `generate_data =
 |---|---|---|
 | Relative L2 error (global) | 5.56e-07 | 5.57e-07 |
 | Max relative L2 per test point | 1.19e-06 | 1.19e-06 |
-| Speed-up, median (range) | 11.6x (7.8x–20.5x) | 189x (67x–308x) |
-| Speed-up, mean | 12.3x | 192x |
+| Speed-up, median (range) | about 8.8x (2.6x–15.9x) | about 84x (15x–123x) |
 
 - ECSW training matrix: 128 × 16384, one row per training state and mode (32 × 4), one column per element. Its compressed row-space rank is 62.
 - NNLS kept **62 of 16384 elements**, with training error 1.42e-07.
 - ECSW keeps the ROM accuracy and raises the speed-up by about an order of magnitude.
-- The speed-ups come from one later run of the notebook on this workstation (saved FOM data, fresh ROM and ECSW runs, all 32 test points). That run gave the same errors. Speed-ups vary from run to run. The figures are from the earlier run.
+- The speed-ups are read from the plots below, over all 32 test points. They vary from run to run.
 
 ![ROM speed-up per test point.](../assets/images/tutorials/axial-bar-nonlinear/rom-speedup.png){fig-alt="ROM speed-up per test point."}
 

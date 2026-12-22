@@ -11,18 +11,168 @@ categories: ["Structural dynamics"]
 
 ## The problem
 
-This section gives you the model, the loads and the parameters.
+This section states the PDE, the domain and the parameters, then derives the weak form.
 
-A $10 \times 1 \times 1$ bar is clamped at $x = 0$ and loaded on its end face $x = 10$:
+### Problem statement
+
+A bar is clamped at one end and shaken by a periodic traction on the other. It is made of two bonded materials: the half near the clamp is
+50 times stiffer than the other half. The bar starts from rest. Given Young's modulus $E$ and Poisson's ratio $\nu$, find the displacement
+$\mathbf u(\mathbf x, t)$ for $t \in [0, 120]$.
+
+The domain is $\Omega = (0,10)\times(0,1)\times(0,1)$, with $\Omega_1$ the half $x < 5$ and $\Omega_2$ the half $x > 5$.
+
+| Boundary | Face | Condition |
+|---|---|---|
+| $\Gamma_D$ | $x = 0$ | clamped, $\mathbf u = \mathbf 0$ |
+| $\Gamma_N$ | $x = 10$ | traction $\mathbf t(t) = (0, -10^5 \sin(3\pi t), 0)$ |
+| the rest | $y = 0, 1$ and $z = 0, 1$ | traction free |
+
+### Strong form
+
+The model is linear elastodynamics with small strains and Rayleigh damping. Find $\mathbf u : \Omega \times [0, 120] \to \mathbb R^3$ with
 
 $$
-M\ddot u + C\dot u + K(E,\nu)\,u = f(t), \qquad C = 10^{-3} M + 10^{-1} K, \qquad f:\; t_y = -10^5 \sin(3\pi t).
+\begin{aligned}
+\rho\, \ddot{\mathbf u} + c_v\, \rho\, \dot{\mathbf u} - \nabla \cdot \boldsymbol\tau &= \mathbf 0 && \text{in } \Omega_1 \text{ and } \Omega_2, \\
+\mathbf u &= \mathbf 0 && \text{on } \Gamma_D, \\
+\boldsymbol\tau\, \mathbf n &= \mathbf t(t) && \text{on } \Gamma_N, \\
+\boldsymbol\tau\, \mathbf n &= \mathbf 0 && \text{on the other faces}, \\
+\mathbf u = \dot{\mathbf u} &= \mathbf 0 && \text{at } t = 0,
+\end{aligned}
 $$
 
-- Mesh: $40 \times 4 \times 4$ trilinear hexahedra, 3,075 [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom).
-- Material: the half $x \le 5$ has Lamé parameters 50 times those of the other half.
-- Parameters: $E \in [3, 10] \times 10^6$, $\nu \in [0.2, 0.4]$.
-- Time: Newmark average-acceleration time stepping, 2,000 steps on $t \in [0, 120]$, from rest.
+where $\mathbf n$ is the outward unit normal. The stress $\boldsymbol\tau$ has an elastic and a viscous part. In region $r$,
+
+$$
+\boldsymbol\tau = \boldsymbol\sigma(\mathbf u) + c_m\, \boldsymbol\sigma(\dot{\mathbf u}), \qquad
+\boldsymbol\sigma(\mathbf u) = \lambda_r\, (\nabla \cdot \mathbf u)\, \mathbf I + 2 \mu_r\, \boldsymbol\varepsilon(\mathbf u), \qquad
+\boldsymbol\varepsilon(\mathbf u) = \tfrac12 \left( \nabla \mathbf u + \nabla \mathbf u^{\mathsf T} \right) .
+$$
+
+The density is $\rho = 7850$ in both regions. The damping factors are $c_v = 10^{-3}$ (on the mass) and $c_m = 10^{-1}$ (on the stiffness).
+The displacement and the traction $\boldsymbol\tau \mathbf n$ are continuous across the interface $x = 5$. There is no body force.
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $E$ | $[3, 10] \times 10^6$ | Young's modulus of region 2 |
+| $\nu$ | $[0.2, 0.4]$ | Poisson's ratio of both regions |
+
+They set the Lamé parameters of both regions:
+
+$$
+\lambda_2 = \frac{E \nu}{(1 + \nu)(1 - 2\nu)}, \qquad \mu_2 = \frac{E}{2(1 + \nu)}, \qquad
+\lambda_1 = 50\, \lambda_2, \quad \mu_1 = 50\, \mu_2 .
+$$
+
+The density does not change with $E$. So $E$ changes the natural frequencies and the damping, not only the size of the response.
+
+### Weak form
+
+Multiply the equation of motion by a test function $\mathbf v$ that vanishes on $\Gamma_D$ and integrate the stress term by parts in each region.
+The interface terms cancel, because the traction is continuous there:
+
+$$
+\int_\Omega \rho\, \ddot{\mathbf u} \cdot \mathbf v \, dx + c_v \int_\Omega \rho\, \dot{\mathbf u} \cdot \mathbf v \, dx
++ \int_\Omega \boldsymbol\tau : \nabla \mathbf v \, dx - \int_{\Gamma_N} \mathbf t(t) \cdot \mathbf v \, ds = 0 .
+$$
+
+$\boldsymbol\tau$ is symmetric, so $\boldsymbol\tau : \nabla \mathbf v = \boldsymbol\tau : \boldsymbol\varepsilon(\mathbf v)$. Define the mass and stiffness forms
+
+$$
+\begin{aligned}
+m(\mathbf u, \mathbf v) &= \int_\Omega \rho\, \mathbf u \cdot \mathbf v \, dx, \\
+a(\mathbf u, \mathbf v; E, \nu) &= \sum_{r=1}^{2} \int_{\Omega_r} \Big( \lambda_r\, (\nabla \cdot \mathbf u)(\nabla \cdot \mathbf v)
++ 2 \mu_r\, \boldsymbol\varepsilon(\mathbf u) : \boldsymbol\varepsilon(\mathbf v) \Big) dx .
+\end{aligned}
+$$
+
+With $\mathcal V = \{ \mathbf v \in [H^1(\Omega)]^3 : \mathbf v = \mathbf 0 \text{ on } \Gamma_D \}$, the [weak form](../appendix/glossary.qmd#weak-form) is:
+for every $t > 0$, find $\mathbf u(t) \in \mathcal V$ such that
+
+$$
+m(\ddot{\mathbf u}, \mathbf v) + c_v\, m(\dot{\mathbf u}, \mathbf v) + c_m\, a(\dot{\mathbf u}, \mathbf v) + a(\mathbf u, \mathbf v)
+= \int_{\Gamma_N} \mathbf t(t) \cdot \mathbf v \, ds \qquad \forall \mathbf v \in \mathcal V,
+$$
+
+with $\mathbf u(0) = \dot{\mathbf u}(0) = \mathbf 0$. Both forms are symmetric. The form $a$ is coercive on $\mathcal V$ by Korn's inequality,
+because $\lambda_r > 0$ and $\mu_r > 0$.
+
+### Affine decomposition
+
+The parameters enter only through four factors, each in front of an integral that does not depend on them:
+
+$$
+a(\mathbf u, \mathbf v; E, \nu) = \sum_{r=1}^{2} \big( \lambda_r(E, \nu)\, a^r_\lambda(\mathbf u, \mathbf v) + \mu_r(E, \nu)\, a^r_\mu(\mathbf u, \mathbf v) \big),
+$$
+
+$$
+a^r_\lambda(\mathbf u, \mathbf v) = \int_{\Omega_r} (\nabla \cdot \mathbf u)(\nabla \cdot \mathbf v)\, dx, \qquad
+a^r_\mu(\mathbf u, \mathbf v) = \int_{\Omega_r} 2\, \boldsymbol\varepsilon(\mathbf u) : \boldsymbol\varepsilon(\mathbf v)\, dx .
+$$
+
+The mass form and the load do not depend on the parameters. The damping needs no block of its own, because it is a combination of $m$ and $a$.
+
+## The full model
+
+This section turns the weak form into the discrete system that the ROM approximates.
+
+**In space.** Take continuous, piecewise trilinear (Q1) displacements on the hexahedral mesh, with basis functions
+$\boldsymbol\varphi_1, \dots, \boldsymbol\varphi_N$. Write $\mathbf u_h = \sum_l u_l(t)\, \boldsymbol\varphi_l$ and test with every $\boldsymbol\varphi_i$.
+The semi-discrete system is
+
+$$
+M\ddot u + C\dot u + K(E,\nu)\,u = f(t), \qquad C(E, \nu) = c_v\, M + c_m\, K(E, \nu),
+$$
+
+$$
+K(E,\nu) = \sum_{r=1}^{2} \left( \lambda_r(E,\nu)\, K_{\lambda,r} + \mu_r(E,\nu)\, K_{\mu,r} \right),
+$$
+
+$$
+\begin{aligned}
+M_{il} &= m(\boldsymbol\varphi_l, \boldsymbol\varphi_i), &\qquad
+(K_{\lambda,r})_{il} &= a^r_\lambda(\boldsymbol\varphi_l, \boldsymbol\varphi_i), \\
+f_i(t) &= \int_{\Gamma_N} \mathbf t(t) \cdot \boldsymbol\varphi_i \, ds, &\qquad
+(K_{\mu,r})_{il} &= a^r_\mu(\boldsymbol\varphi_l, \boldsymbol\varphi_i) .
+\end{aligned}
+$$
+
+The mesh has $40 \times 4 \times 4 = 640$ hexahedra and $N = 3{,}075$ [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom). The clamp fixes 75 of
+them at zero, and the full model solves for the other 3,000.
+
+**In time.** The grid has 2,000 levels $t_j = j\, \Delta t$ on $[0, 120]$, so there are 1,999 steps of $\Delta t = 120 / 1999 \approx 0.0600$. The scheme is
+Newmark with $\beta = \tfrac14$ and $\gamma = \tfrac12$ (average acceleration):
+
+$$
+\begin{aligned}
+u^{j+1} &= u^j + \Delta t\, \dot u^{\,j} + \tfrac{\Delta t^2}{4} \big( \ddot u^{\,j} + \ddot u^{\,j+1} \big), \\
+\dot u^{\,j+1} &= \dot u^{\,j} + \tfrac{\Delta t}{2} \big( \ddot u^{\,j} + \ddot u^{\,j+1} \big) .
+\end{aligned}
+$$
+
+The equation of motion is required at the new time $t_{j+1}$, with the load $f(t_{j+1})$. Eliminating $\ddot u^{\,j+1}$ and $\dot u^{\,j+1}$ leaves one linear
+system per step:
+
+$$
+\begin{aligned}
+\Big( K + \tfrac{4}{\Delta t^2} M + \tfrac{2}{\Delta t} C \Big)\, u^{j+1} = f(t_{j+1})
+&+ M \Big( \tfrac{4}{\Delta t^2} u^j + \tfrac{4}{\Delta t} \dot u^{\,j} + \ddot u^{\,j} \Big) \\
+&+ C \Big( \tfrac{2}{\Delta t} u^j + \dot u^{\,j} \Big) .
+\end{aligned}
+$$
+
+The new acceleration is
+
+$$
+\ddot u^{\,j+1} = \tfrac{4}{\Delta t^2} \big( u^{j+1} - u^j \big) - \tfrac{4}{\Delta t} \dot u^{\,j} - \ddot u^{\,j},
+$$
+
+and the second Newmark formula gives the new velocity. The start is $u^0 = \dot u^{\,0} = 0$, and $\ddot u^{\,0}$ solves
+$M \ddot u^{\,0} = f(0) - C \dot u^{\,0} - K u^0$. It is zero here, because $f(0) = 0$.
+The matrix on the left does not change with time, so it is factorized once per $(E, \nu)$. For this linear system the scheme is unconditionally stable and
+second-order accurate.
 
 ## Problem folder
 
@@ -35,11 +185,7 @@ This section tells you what each file holds.
 - `linear_forms.py`: the end traction.
 - `problem_def.py`: [FOM](../appendix/glossary.qmd#fom) (full-order model) and [ROM](../appendix/glossary.qmd#rom) (reduced-order model) solvers.
 
-The stiffness is [affine](../appendix/glossary.qmd#affine) in the Lamé parameters of each region:
-
-$$
-K(E,\nu) = \sum_{r} \left( \lambda_r(E,\nu)\, K_{\lambda,r} + \mu_r(E,\nu)\, K_{\mu,r} \right).
-$$
+The stiffness is [affine](../appendix/glossary.qmd#affine) in the Lamé parameters of each region.
 
 `fom_operators` assembles the blocks once, and `fom_solver` sums them:
 
@@ -88,13 +234,57 @@ n_sel, U = svd_mode_selector(B, tolerance = 1e-13, modes=True)
 V_sel = U[:, :n_sel]
 ```
 
-With tolerance $10^{-13}$ the run kept 91 of 3,075 modes.
+Each row of `B` is one centered state $u^{j,s} - u_{\text{ref}}$: time level $j$ of training run $s$. The reference $u_{\text{ref}}$ is the initial state,
+which is zero here. The basis $V \in \mathbb R^{N \times n}$ is made of the first $n$ left singular vectors of $B^{\mathsf T}$, and the selector keeps the
+smallest $n$ with
+
+$$
+B^{\mathsf T} = \big[\, \cdots \; u^{j,s} - u_{\text{ref}} \; \cdots \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-13} .
+$$
+
+With tolerance $10^{-13}$ the run kept 91 of 3,075 modes. Every snapshot is zero on the clamp, so $u_{\text{ref}} + V q$ satisfies the clamped condition
+up to round-off.
 
 ## Reduced model
 
-This section projects the operators and runs the ROM on the test samples.
+This section derives the Galerkin ROM and runs it on the test samples.
 
-`reduced_operators` projects every affine block once, $K_{r} = \sum_r \lambda_r V^\top K_{\lambda,r} V + \mu_r V^\top K_{\mu,r} V$ and $M_r = V^\top M V$. A new $(E, \nu)$ then only reweights these small matrices. `rom_solver` then integrates the reduced system with the same `newmark_with_damping`.
+The modes span a small space $\mathcal V_n$ of finite element displacements. The [Galerkin](../appendix/glossary.qmd#galerkin) ROM is the weak form restricted
+to it: find $\mathbf u_n(t) \in \mathbf u_{\text{ref}} + \mathcal V_n$ such that, for all $\mathbf v_n \in \mathcal V_n$,
+
+$$
+m(\ddot{\mathbf u}_n, \mathbf v_n) + c_v\, m(\dot{\mathbf u}_n, \mathbf v_n) + c_m\, a(\dot{\mathbf u}_n, \mathbf v_n) + a(\mathbf u_n, \mathbf v_n)
+= \int_{\Gamma_N} \mathbf t(t) \cdot \mathbf v_n \, ds .
+$$
+
+In matrix form, write $u \approx u_{\text{ref}} + V q(t)$ with the reduced coordinates $q \in \mathbb R^n$, and multiply the semi-discrete system by
+$V^{\mathsf T}$:
+
+$$
+\hat M \ddot q + \hat C \dot q + \hat K(E, \nu)\, q = V^{\mathsf T} f(t) - V^{\mathsf T} K(E, \nu)\, u_{\text{ref}},
+$$
+
+$$
+\begin{aligned}
+\hat M &= V^{\mathsf T} M V, \qquad \hat C = c_v \hat M + c_m \hat K, \\
+\hat K &= \sum_{r=1}^{2} \left( \lambda_r\, V^{\mathsf T} K_{\lambda,r} V + \mu_r\, V^{\mathsf T} K_{\mu,r} V \right) .
+\end{aligned}
+$$
+
+The start is $q(0) = V^{\mathsf T}(u(0) - u_{\text{ref}}) = 0$ and $\dot q(0) = 0$. The term with $u_{\text{ref}}$ is zero here. $\hat M$, $\hat C$ and
+$\hat K$ are symmetric positive definite.
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 8 full runs, one SVD, projection of $M$ and the four stiffness blocks | yes |
+| Once, in the first ROM call | assemble $f(t_j)$ and project it to $V^{\mathsf T} f(t_j)$ at all 2,000 levels | yes |
+| Online, per $(E, \nu)$ | project the zero initial state | yes, one matrix–vector product |
+| Online, per $(E, \nu)$ | four coefficients, sums of $91 \times 91$ matrices, two factorizations, 1,999 small steps | no |
+| Only if the field is needed | $u^j = u_{\text{ref}} + V q^j$ | yes, one matrix–vector product per level |
+
+`reduced_operators` projects every affine block once, so a new $(E, \nu)$ only reweights small matrices. `rom_solver` then integrates the reduced system
+with the same `newmark_with_damping`, the same time step and the load at the same time levels.
 
 ```python
 rom = master.rom_simulation(V_sel=V_sel, train_ref=sol_ref[0])
@@ -112,8 +302,8 @@ The time grid has 2,000 stored levels, that is, 1,999 integration steps.
 
 The values below come from the default multithreaded BLAS. On the same stored snapshots, a
 single-threaded run (`OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`) keeps the same 91 modes but gives a
-global error of $6.2 	imes 10^{-4}$, a mean of $6.6 	imes 10^{-4}$ and a largest per-step error of
-$8.0 	imes 10^{-3}$. The tolerance $10^{-13}$ keeps modes whose singular values are near round-off,
+global error of $6.2 \times 10^{-4}$, a mean of $6.6 \times 10^{-4}$ and a largest per-step error of
+$8.0 \times 10^{-3}$. The tolerance $10^{-13}$ keeps modes whose singular values are near round-off,
 so the last digits depend on the order of floating-point operations. Expect errors of order
 $10^{-3}$ to $10^{-4}$, not these exact digits.
 
@@ -128,7 +318,7 @@ The whole notebook ran in about 3.5 minutes.
 
 The mean FOM/ROM wall-time ratio over the 8 test samples was 23.8x (median 25.8x, range 2.1x–31.4x). The lowest value is the first test sample, which includes one-time setup; without it the mean is 26.9x. These timings come from one later run of the notebook on this workstation (saved FOM data, fresh ROM run). Speed-ups vary from run to run.
 
-![Displacement of dof 100 over the 2,000 steps for the first test sample: FOM and ROM curves overlap.](../assets/images/tutorials/beam-vibration-3d/response.png){fig-alt="Displacement of dof 100 over the 2,000 steps for the first test sample: FOM and ROM curves overlap."}
+![Displacement of dof 100 over the 2,000 time levels for the first test sample: FOM and ROM curves overlap.](../assets/images/tutorials/beam-vibration-3d/response.png){fig-alt="Displacement of dof 100 over the 2,000 time levels for the first test sample: FOM and ROM curves overlap."}
 
 ## Try it
 

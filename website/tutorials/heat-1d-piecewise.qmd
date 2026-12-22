@@ -11,34 +11,128 @@ categories: ["Heat transfer"]
 
 ## The problem
 
-This section states the PDE and its parameters.
+This section states the PDE and its parameters, then derives the weak form.
 
-You solve steady heat conduction on $x \in [0, 0.5]$:
+### Problem statement
+
+A rod made of two materials is heated from inside. Its left end is insulated and its right end is held at a fixed temperature.
+Given an offset $\mu$ of the conductivity and an offset $\beta$ of the heat source, find the steady temperature $T(x)$.
+
+The domain is $\Omega = (0, 0.5)$, with $\Omega_1$ the part $x < 0.4$ and $\Omega_2$ the part $x > 0.4$.
+
+![Problem schematic (from the example folder).](../assets/images/tutorials/heat-1d-piecewise/schematic.png){width=70% fig-alt="Problem schematic (from the example folder)."}
+
+### Strong form
+
+Find $T : \Omega \to \mathbb R$ with
 
 $$
--\frac{d}{dx}\Big(k(x;\mu)\,\frac{dT}{dx}\Big) = q(x;\beta), \qquad T(0.5) = 573.15, \qquad k\,\frac{dT}{dx}\Big|_{x=0} = 0 .
+\begin{aligned}
+-\frac{d}{dx}\Big(k(x;\mu)\,\frac{dT}{dx}\Big) &= q(x;\beta) && \text{in } \Omega_1 \text{ and } \Omega_2, \\
+k\,\frac{dT}{dx} &= 0 && \text{at } x = 0, \\
+T &= T_D = 573.15 && \text{at } x = 0.5 .
+\end{aligned}
 $$
 
-The left end, $x = 0$, is insulated (zero flux). The weak form imposes this naturally: it has no
-boundary term there.
+The temperature $T$ and the flux $k\, dT/dx$ are continuous at the interface $x = 0.4$. The slope $dT/dx$ jumps there, because $k$ does.
 
-The rod has two materials, split at $x = 0.4$. Both coefficients are piecewise constant:
+### Parameters
 
-| Region | $k$ | $q$ |
+Both coefficients are constant in each material, $k = k_r(\mu)$ and $q = q_r(\beta)$ in $\Omega_r$:
+
+| Region | $k_r(\mu)$ | $q_r(\beta)$ |
 |---|---|---|
 | region 1 ($x < 0.4$) | $16 + \mu$ | $35000 + \beta$ |
 | region 2 | $30 + \mu$ | $5000 + 10\beta$ |
 
-- $\mu \in [-4, 4]$ is the conductivity offset (`k_param`).
-- $\beta \in [-1000, 1000]$ is the source offset (`q_param`).
+| Symbol | Range | Meaning |
+|---|---|---|
+| $\mu$ (`k_param`) | $[-4, 4]$ | conductivity offset, the same in both materials |
+| $\beta$ (`q_param`) | $[-1000, 1000]$ | source offset, ten times stronger in region 2 |
 
-![Problem schematic (from the example folder).](../assets/images/tutorials/heat-1d-piecewise/schematic.png){width=70% fig-alt="Problem schematic (from the example folder)."}
+The conductivity is at least 12. For $\beta < -500$ the source of region 2 is negative: that part of the rod is cooled.
+
+### Weak form
+
+Multiply the equation by a test function $v$ with $v(0.5) = 0$ and integrate by parts in each region.
+The interface terms cancel, because the flux is continuous there:
+
+$$
+\int_\Omega q\, v\, dx = -\int_\Omega \frac{d}{dx}\Big(k\,\frac{dT}{dx}\Big) v\, dx
+= \int_\Omega k\,\frac{dT}{dx}\,\frac{dv}{dx}\, dx - \Big[ k\,\frac{dT}{dx}\, v \Big]_{x=0}^{x=0.5} .
+$$
+
+The bracket is zero at both ends: the flux is zero at $x = 0$ and $v$ is zero at $x = 0.5$. So the insulated end needs no term at all.
+It is a natural condition.
+
+The fixed temperature is not zero, so the solution and the test functions live in different sets:
+
+$$
+\mathcal T = \{ T \in H^1(\Omega) : T(0.5) = T_D \}, \qquad
+\mathcal V = \{ v \in H^1(\Omega) : v(0.5) = 0 \} .
+$$
+
+The [weak form](../appendix/glossary.qmd#weak-form) is: find $T \in \mathcal T$ such that
+
+$$
+\underbrace{\sum_{r=1}^{2} k_r(\mu) \int_{\Omega_r} \frac{dT}{dx}\,\frac{dv}{dx}\, dx}_{a(T, v; \mu)}
+= \underbrace{\sum_{r=1}^{2} q_r(\beta) \int_{\Omega_r} v\, dx}_{b(v; \beta)} \qquad \forall v \in \mathcal V .
+$$
+
+$\mathcal T$ is not a vector space: the sum of two members has the value $2 T_D$ at $x = 0.5$. But the difference of two members is in $\mathcal V$.
+So $\mathcal T = T_{\text{ref}} + \mathcal V$ for any one member $T_{\text{ref}}$. The reduced model uses this.
+
+The form $a$ is symmetric. It is coercive on $\mathcal V$, because $k_r > 0$ and $v(0.5) = 0$ (Poincaré's inequality).
+So the problem has one solution for every $(\mu, \beta)$ in the box.
+
+### Affine decomposition
+
+The parameters enter only through four factors, each in front of an integral that does not depend on them:
+
+$$
+a(T, v; \mu) = \sum_{r=1}^{2} k_r(\mu)\, a^r(T, v), \qquad b(v; \beta) = \sum_{r=1}^{2} q_r(\beta)\, b^r(v),
+$$
+
+$$
+a^r(T, v) = \int_{\Omega_r} \frac{dT}{dx}\,\frac{dv}{dx}\, dx, \qquad b^r(v) = \int_{\Omega_r} v\, dx .
+$$
+
+## The full model
+
+This section turns the weak form into the finite element system that the ROM approximates.
+
+Take continuous, piecewise linear (P1) functions on a uniform mesh, with basis functions $\varphi_1, \dots, \varphi_N$.
+Write $T_h = \sum_j T_j \varphi_j$. Each region gives one matrix and one vector, and a new parameter only changes the weights:
+
+$$
+K(\mu) = \sum_{r=1}^{2} k_r(\mu)\,K_r, \qquad b(\beta) = \sum_{r=1}^{2} q_r(\beta)\,b_r,
+$$
+
+$$
+(K_r)_{ij} = a^r(\varphi_j, \varphi_i), \qquad (b_r)_i = b^r(\varphi_i) .
+$$
+
+Split the unknowns into the free ones ($F$) and the fixed ones ($D$), where $T_D$ is known. Test only with the free basis functions and
+move the known values to the right. The [full-order model](../appendix/glossary.qmd#fom) (FOM) is
+
+$$
+K_{FF}(\mu)\, T_F = b_F(\beta) - K_{FD}(\mu)\, T_D \mathbf 1 ,
+$$
+
+where $\mathbf 1$ is a vector of ones. `condense` in scikit-fem builds this system.
+
+The mesh has $2^{17}$ elements of size $h = 0.5 / 2^{17} \approx 3.8 \times 10^{-6}$ and $N = 131{,}073$ [DOFs](../appendix/glossary.qmd#dofs). Two details of the shipped mesh:
+
+- **Two fixed nodes.** `domain.py` finds the right end with `np.isclose(x[0], 0.5)`. Its default tolerance is larger than $h$, so it
+  also fixes the node at $0.5 - h$. This shifts the temperature by up to about $0.002$, a relative change of about $3 \times 10^{-6}$.
+  The ROM reproduces the full model as it is, so its errors below do not contain this shift.
+- **Interface.** $x = 0.4$ is not a mesh node. The element that contains it belongs to region 2, so the discrete interface is at the node just left of 0.4, less than $h$ away.
 
 ## Problem folder
 
 This section lists what each file in the example folder does.
 
-- `domain.py`: a uniform `MeshLine` with $2^{17}$ P1 elements, the Dirichlet DOF at $x = 0.5$, and two element regions built with `element2location` and `compute_basis_regions`.
+- `domain.py`: a uniform `MeshLine` with $2^{17}$ P1 elements, the Dirichlet DOFs at $x = 0.5$ (the last two nodes, see above), and two element regions built with `element2location` and `compute_basis_regions`.
 - `params.py`: 32 training and 32 test samples from `generate_sobol` (seeds 0 and 1).
 - `properties.py`: `k(k_param, region)` and `q(q_param, region)` from the table above.
 - `bilinear_forms.py`, `linear_forms.py`: the forms $\int k\,T'v'\,dx$ and $\int q\,v\,dx$.
@@ -57,11 +151,7 @@ def a(T, v, w):
     return conductivity * dot(grad(T), grad(v))
 ```
 
-In `problem_def.py` you assemble each form once per region (with `k_param` unset, so the coefficient is 1). The full stiffness and load are then weighted sums, so a new parameter only changes the weights:
-
-$$
-K(\mu) = \sum_{r} k_r(\mu)\,K_r, \qquad b(\beta) = \sum_r q_r(\beta)\,b_r .
-$$
+In `problem_def.py` you assemble each form once per region (with `k_param` unset, so the coefficient is 1). The full stiffness and load are then the weighted sums $K(\mu)$ and $b(\beta)$ from above:
 
 ```python
 cls.K_list = {r: asm(a, b) for r, b in self.basis_regions.items()}
@@ -106,19 +196,79 @@ n_sel = n_sel + 1
 V_sel = U[:, :n_sel]
 ```
 
+The columns of the centred snapshot matrix are the training solutions minus $\bar T$. The basis $V \in \mathbb R^{N \times n}$ is made of
+its first $n$ left singular vectors, and the selector returns the smallest $n$ with
+
+$$
+S = \big[\, T^1 - \bar T \ \cdots \ T^{32} - \bar T \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-5} .
+$$
+
 At `tolerance=1e-5` the selector returned 4 modes. The notebook adds one more, so the ROM uses 5.
+
+**How many modes are needed?** Integrate the strong form twice, with $s = 0.4$. The solution is $T_D$ plus three fixed shapes:
+
+$$
+T(x) = T_D + \frac{q_1}{k_1}\, g_1(x) + \frac{q_1}{k_2}\, g_2(x) + \frac{q_2}{k_2}\, g_3(x),
+$$
+
+$$
+\begin{aligned}
+g_1(x) &= \tfrac12 \max(s^2 - x^2,\, 0), \\
+g_2(x) &= s\, \big(0.5 - \max(x, s)\big), \\
+g_3(x) &= \tfrac12 \big( (0.5 - s)^2 - \max(x - s,\, 0)^2 \big) .
+\end{aligned}
+$$
+
+So three modes are enough. The singular values confirm it: $\sigma_3 / \sigma_1 = 5.5 \times 10^{-4}$ and $\sigma_4 / \sigma_1 = 1.1 \times 10^{-11}$, which is round-off.
+The selector returns 4 because its sum starts at $\sigma_n$, the last mode that is kept. Modes 4 and 5 are noise. They do no harm here.
+
+**The reference state carries the fixed temperature.** Every snapshot has the value $T_D$ at the fixed nodes. Their mean $\bar T$ has it too, so $\bar T$ is in $\mathcal T$.
+The centred snapshots, and so all modes, are zero there. For any coordinates $c$,
+
+$$
+(\bar T + V c)_D = T_D \mathbf 1 + \mathbf 0 = T_D \mathbf 1 .
+$$
+
+The ROM meets the condition exactly, and no equation has to enforce it. Without the reference state this would fail: a sum of raw snapshots
+has the value $T_D$ at $x = 0.5$ only if its weights add up to one.
 
 ![The POD modes used by the ROM.](../assets/images/tutorials/heat-1d-piecewise/modes.png){fig-alt="The POD modes used by the ROM."}
 
 ## Reduced model
 
-This section projects the affine pieces once and solves a small system per parameter.
+This section derives the Galerkin ROM, projects the affine pieces once and solves a small system per parameter.
 
-With $T \approx \bar T + V a$, where $a$ holds the mode weights, Galerkin projection gives
+The modes span a small space $\mathcal V_n \subset \mathcal V$. The [Galerkin](../appendix/glossary.qmd#galerkin) ROM is the weak form restricted to it:
+find $T_n \in \bar T + \mathcal V_n$ such that
 
 $$
-\Big(\sum_r k_r V^\top K_r V\Big) a = \sum_r \big(q_r V^\top b_r - k_r V^\top K_r \bar T\big).
+a(T_n, v_n; \mu) = b(v_n; \beta) \qquad \forall v_n \in \mathcal V_n .
 $$
+
+In matrix form, write $T \approx \bar T + V c$, where $c \in \mathbb R^n$ holds the mode weights, and require the residual $b - K(\bar T + V c)$ to be
+orthogonal to every mode:
+
+$$
+V^{\mathsf T} K(\mu)\, V\, c = V^{\mathsf T} b(\beta) - V^{\mathsf T} K(\mu)\, \bar T .
+$$
+
+The last term is where the fixed temperature enters. It plays the part of $K_{FD}\, T_D \mathbf 1$ in the full model. The rows of the fixed nodes drop out by themselves,
+because $V$ is zero there. So the code can project the full matrices, without `condense`.
+
+Insert the affine sums:
+
+$$
+\Big(\sum_{r=1}^{2} k_r\, V^{\mathsf T} K_r V\Big)\, c = \sum_{r=1}^{2} \big(q_r\, V^{\mathsf T} b_r - k_r\, V^{\mathsf T} K_r \bar T\big) .
+$$
+
+The matrix on the left is $5 \times 5$, symmetric and positive definite.
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 32 full solves, one SVD, projection of two matrices and two loads | yes |
+| Online, per $(\mu, \beta)$ | evaluate four coefficients, add small matrices and vectors, solve a $5 \times 5$ system | no |
+| Only if the field is needed | $T = \bar T + V c$ | yes, one matrix–vector product |
 
 `reduced_operators` precomputes each term per region once, [offline](../appendix/glossary.qmd#offline-online). `rom_solver` sums them for each parameter:
 
@@ -151,11 +301,11 @@ Numbers come from executing `problem_2.ipynb` with `generate_data = True` (skrom
 | POD modes | 5 |
 | Relative $L_2$ error (all test data) | 5.46e-12 |
 | Max relative $L_2$ error over samples | 1.89e-11 |
-| Speed-up (31 test points) | median 123x, range 88x–173x, mean 128x |
+| Speed-up | median about 123x, range about 38x–192x |
 
-The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+The speed-ups are read from the plot below, which leaves out the start of the run because it includes one-time setup. They vary from run to run.
 
-The error is at round-off level. The solution is a combination of a few fixed shapes with parameter-dependent weights, so a handful of modes spans it exactly.
+The error is at round-off level. The solution is $T_D$ plus three fixed shapes with parameter-dependent weights, so the basis spans it up to round-off.
 
 ![ROM speed-up over the test samples.](../assets/images/tutorials/heat-1d-piecewise/speedup.png){fig-alt="ROM speed-up over the test samples."}
 

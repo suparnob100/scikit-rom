@@ -11,18 +11,115 @@ categories: ["Solid mechanics"]
 
 ## The problem
 
-This section states the PDE, the domain and the parameters.
+This section states the PDE, the domain and the parameters, then derives the weak form.
 
-You solve small-strain linear elasticity on a block $[0,10]\times[0,1]\times[0,1]$:
+### Problem statement
+
+A block is clamped at one end and loaded by a downward traction on the other. It is made of two bonded materials: the half near
+the clamp is 50 times stiffer than the other half. Given Young's modulus $E$ and Poisson's ratio $\nu$, find the displacement of the block.
+
+The domain is $\Omega = (0,10)\times(0,1)\times(0,1)$, with $\Omega_1$ the half $x < 5$ and $\Omega_2$ the half $x > 5$.
+
+| Boundary | Face | Condition |
+|---|---|---|
+| $\Gamma_D$ | $x = 0$ | clamped, $\mathbf u = \mathbf 0$ |
+| $\Gamma_N$ | $x = 10$ | traction $\mathbf t = (0, -0.01, 0)$ |
+| the rest | $y = 0, 1$ and $z = 0, 1$ | traction free |
+
+### Strong form
+
+Find the displacement $\mathbf u : \Omega \to \mathbb R^3$ with
 
 $$
--\nabla\cdot\sigma(u) = 0, \qquad \sigma = \lambda\,\operatorname{tr}(\varepsilon)\,I + 2\mu\,\varepsilon .
+\begin{aligned}
+-\nabla \cdot \boldsymbol\sigma(\mathbf u) &= \mathbf 0 && \text{in } \Omega_1 \text{ and } \Omega_2, \\
+\mathbf u &= \mathbf 0 && \text{on } \Gamma_D, \\
+\boldsymbol\sigma(\mathbf u)\, \mathbf n &= \mathbf t && \text{on } \Gamma_N, \\
+\boldsymbol\sigma(\mathbf u)\, \mathbf n &= \mathbf 0 && \text{on the other faces},
+\end{aligned}
 $$
 
-- Left face ($x=0$): clamped, $u = 0$.
-- Right face ($x=10$): traction $t = (0, -0.01, 0)$.
-- The block has two regions. Region 1 ($x \le 5$) is 50 times stiffer than region 2.
-- Parameters $(E, \nu)$, Young's modulus and Poisson's ratio, with $E \in [2, 10]$ and $\nu \in [0.2, 0.4]$.
+where $\mathbf n$ is the outward unit normal. The displacement and the traction $\boldsymbol\sigma \mathbf n$ are continuous across the interface $x = 5$.
+The strain and the stress in region $r$ are
+
+$$
+\boldsymbol\varepsilon(\mathbf u) = \tfrac12 \left( \nabla \mathbf u + \nabla \mathbf u^{\mathsf T} \right), \qquad
+\boldsymbol\sigma(\mathbf u) = \lambda_r\, (\nabla \cdot \mathbf u)\, \mathbf I + 2 \mu_r\, \boldsymbol\varepsilon(\mathbf u) .
+$$
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $E$ | $[2, 10]$ | Young's modulus of region 2 |
+| $\nu$ | $[0.2, 0.4]$ | Poisson's ratio of both regions |
+
+They set the Lamé parameters of both regions:
+
+$$
+\lambda_2 = \frac{E \nu}{(1 + \nu)(1 - 2\nu)}, \qquad \mu_2 = \frac{E}{2(1 + \nu)}, \qquad
+\lambda_1 = 50\, \lambda_2, \quad \mu_1 = 50\, \mu_2 .
+$$
+
+All four are proportional to $E$, so $\mathbf u$ is proportional to $1/E$. Only $\nu$ changes the shape of the solution.
+
+### Weak form
+
+Multiply the equilibrium equation by a test function $\mathbf v$ that vanishes on $\Gamma_D$ and integrate by parts in each region.
+The interface terms cancel, because the traction is continuous there:
+
+$$
+0 = -\int_\Omega (\nabla \cdot \boldsymbol\sigma) \cdot \mathbf v \, dx
+= \int_\Omega \boldsymbol\sigma(\mathbf u) : \nabla \mathbf v \, dx - \int_{\partial\Omega} (\boldsymbol\sigma \mathbf n) \cdot \mathbf v \, ds .
+$$
+
+$\boldsymbol\sigma$ is symmetric, so $\boldsymbol\sigma : \nabla \mathbf v = \boldsymbol\sigma : \boldsymbol\varepsilon(\mathbf v)$.
+With $\mathcal V = \{ \mathbf v \in [H^1(\Omega)]^3 : \mathbf v = \mathbf 0 \text{ on } \Gamma_D \}$, the [weak form](../appendix/glossary.qmd#weak-form) is: find $\mathbf u \in \mathcal V$ such that
+
+$$
+\underbrace{\sum_{r=1}^{2} \int_{\Omega_r} \Big( \lambda_r\, (\nabla \cdot \mathbf u)(\nabla \cdot \mathbf v)
++ 2 \mu_r\, \boldsymbol\varepsilon(\mathbf u) : \boldsymbol\varepsilon(\mathbf v) \Big) dx}_{a(\mathbf u, \mathbf v; E, \nu)}
+= \underbrace{\int_{\Gamma_N} \mathbf t \cdot \mathbf v \, ds}_{f(\mathbf v)} \qquad \forall \mathbf v \in \mathcal V .
+$$
+
+The form $a$ is symmetric. It is coercive on $\mathcal V$ by Korn's inequality, because $\lambda_r > 0$ and $\mu_r > 0$.
+So the problem has one solution for every $(E, \nu)$ in the box.
+
+### Affine decomposition
+
+The parameters enter only through four factors, each in front of an integral that does not depend on them:
+
+$$
+a(\mathbf u, \mathbf v; E, \nu) = \sum_{r=1}^{2} \big( \lambda_r(E, \nu)\, a^r_\lambda(\mathbf u, \mathbf v) + \mu_r(E, \nu)\, a^r_\mu(\mathbf u, \mathbf v) \big),
+$$
+
+$$
+a^r_\lambda(\mathbf u, \mathbf v) = \int_{\Omega_r} (\nabla \cdot \mathbf u)(\nabla \cdot \mathbf v)\, dx, \qquad
+a^r_\mu(\mathbf u, \mathbf v) = \int_{\Omega_r} 2\, \boldsymbol\varepsilon(\mathbf u) : \boldsymbol\varepsilon(\mathbf v)\, dx .
+$$
+
+The load $f$ does not depend on the parameters.
+
+## The full model
+
+This section turns the weak form into the finite element system that the ROM approximates.
+
+Take the space $\mathcal V_h \subset \mathcal V$ of continuous, piecewise trilinear (Q1) displacements on the hexahedral mesh, with basis functions
+$\boldsymbol\varphi_1, \dots, \boldsymbol\varphi_N$. Write $\mathbf u_h = \sum_j u_j \boldsymbol\varphi_j$ and test with every $\boldsymbol\varphi_i$.
+The [full-order model](../appendix/glossary.qmd#fom) (FOM) is the linear system
+
+$$
+K(E, \nu)\, u = f, \qquad
+K(E, \nu) = \sum_{r=1}^{2} \big( \lambda_r(E, \nu)\, K^r_\lambda + \mu_r(E, \nu)\, K^r_\mu \big),
+$$
+
+$$
+(K^r_\lambda)_{ij} = a^r_\lambda(\boldsymbol\varphi_j, \boldsymbol\varphi_i), \qquad
+(K^r_\mu)_{ij} = a^r_\mu(\boldsymbol\varphi_j, \boldsymbol\varphi_i), \qquad
+f_i = \int_{\Gamma_N} \mathbf t \cdot \boldsymbol\varphi_i \, ds .
+$$
+
+The mesh has 5,120 hexahedra and $N = 19{,}683$ [DOFs](../appendix/glossary.qmd#dofs), of which 243 are fixed by the clamp. The four blocks and the load are assembled once.
 
 ## Problem folder
 
@@ -45,11 +142,7 @@ def lame_params(E, nu, region):
 
 - `bilinear_forms.py`: `stiffness_lam` and `stiffness_mu`. Assembled without parameters, they give the blocks $K^r_\lambda$ and $K^r_\mu$ that multiply $\lambda$ and $\mu$ in region $r$.
 - `linear_forms.py`: the traction `-0.01 * v[1]` on the right face.
-- `problem_def.py`: `ProblemAffine`. It assembles one block per region and term, then sums them per parameter:
-
-$$
-K(E,\nu) = \sum_{r=1}^{2} \big(\lambda_r(E,\nu)\, K^r_\lambda + \mu_r(E,\nu)\, K^r_\mu\big).
-$$
+- `problem_def.py`: `ProblemAffine`. It assembles one block per region and term, then sums them per parameter to get $K(E, \nu)$:
 
 ```python
 K = sum(block * coef
@@ -94,20 +187,51 @@ n_sel, U = svd_mode_selector(LS_train_ms, tolerance = 1e-4, modes=True, plot=vis
 V_sel = U[:, :n_sel]
 ```
 
-In our run it selected **4 modes**. See [POD and SVD bases](../concepts/pod.qmd).
+The columns of the centred snapshot matrix are the training solutions minus their mean $\bar u$. The basis $V \in \mathbb R^{N \times n}$ is made of
+its first $n$ left singular vectors, and the selector keeps the smallest $n$ with
+
+$$
+S = \big[\, u^1 - \bar u \ \cdots \ u^{32} - \bar u \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-4} .
+$$
+
+In our run it selected **4 modes**. The first dominates ($\sigma_2 / \sigma_1 = 2.7 \times 10^{-3}$), because $E$ only scales the solution.
+Every snapshot is zero on the clamp, so $\bar u$ and all modes are too, and any $\bar u + V q$ satisfies the clamped condition.
+See [POD and SVD bases](../concepts/pod.qmd).
 
 ## Reduced model
 
-This section runs the Galerkin ROM.
+This section derives the Galerkin ROM and runs it.
 
-With $u \approx \bar u + V a$, every block is projected once, [offline](../appendix/glossary.qmd#offline-online):
+The modes span a small space $\mathcal V_n \subset \mathcal V_h$. The [Galerkin](../appendix/glossary.qmd#galerkin) ROM is the weak form restricted to it:
+find $\mathbf u_n \in \bar{\mathbf u} + \mathcal V_n$ such that
 
 $$
-\Big(\sum_{r,k} c_{r,k}\, V^\top K^r_k V\Big)\, a = V^\top f - \sum_{r,k} c_{r,k}\, V^\top K^r_k \bar u ,
-\qquad k \in \{\lambda, \mu\}.
+a(\mathbf u_n, \mathbf v_n; E, \nu) = f(\mathbf v_n) \qquad \forall \mathbf v_n \in \mathcal V_n .
 $$
 
-`reduced_operators` stores $V^\top K^r_k V$ and $V^\top K^r_k \bar u$. `rom_solver` only sums small matrices for each new parameter:
+In matrix form, write $u \approx \bar u + V q$ with the reduced coordinates $q \in \mathbb R^n$, and require the residual $f - K(\bar u + V q)$ to be
+orthogonal to every mode:
+
+$$
+V^{\mathsf T} K(E, \nu)\, V\, q = V^{\mathsf T} f - V^{\mathsf T} K(E, \nu)\, \bar u .
+$$
+
+Insert the affine sum for $K$. Every block is then projected once, [offline](../appendix/glossary.qmd#offline-online):
+
+$$
+\Big(\sum_{r,k} c_{r,k}\, V^{\mathsf T} K^r_k V\Big)\, q = V^{\mathsf T} f - \sum_{r,k} c_{r,k}\, V^{\mathsf T} K^r_k \bar u ,
+$$
+
+with $k \in \{\lambda, \mu\}$, $c_{r,\lambda} = \lambda_r$ and $c_{r,\mu} = \mu_r$. The matrix on the left is $4 \times 4$, symmetric and positive definite.
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 32 full solves, one SVD, projection of the four blocks and the load | yes |
+| Online, per $(E, \nu)$ | evaluate four coefficients, add small matrices and vectors, solve a $4 \times 4$ system | no |
+| Only if the field is needed | $u = \bar u + V q$ | yes, one matrix–vector product |
+
+`reduced_operators` stores $V^{\mathsf T} K^r_k V$ and $V^{\mathsf T} K^r_k \bar u$. `rom_solver` only sums small matrices for each new parameter:
 
 ```python
 self.K_r = sum(props[r][mat] * self.K_r_a[r][mat] for r in props for mat in props[r])
@@ -138,9 +262,9 @@ Accuracy over the 32 test points, from `generate_rom_error_report`:
 | Relative L∞ error (global) | 7.08e-07 |
 | Average / max relative L2 per test point | 7.71e-07 / 1.99e-06 |
 
-![log10 of the ROM relative error per test point.](../assets/images/tutorials/elasticity-3d-linear/error-distribution.png){fig-alt="log10 of the ROM relative error per test point."}
+![log10 of the ROM relative L2 error per test point. The plotted error is in percent, so −4 means 1e-4 %, or 1e-06 in the units of the table.](../assets/images/tutorials/elasticity-3d-linear/error-distribution.png){fig-alt="log10 of the ROM relative L2 error per test point. The plotted error is in percent, so −4 means 1e-4 %, or 1e-06 in the units of the table."}
 
-The online [speed-up](../appendix/glossary.qmd#speed-up) over 31 test points had a median of 9,856x, a range of 7,551x–17,590x and a mean of 10,810x. The ROM solves a 4 × 4 system; the FOM solves a sparse 19683-DOF system. The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+The online [speed-up](../appendix/glossary.qmd#speed-up) over 31 test points had a median of about 9,200x and a range of about 7,100x–12,700x. The ROM solves a 4 × 4 system; the FOM solves a sparse 19683-DOF system. The first test point is left out because it includes one-time setup. The values are read from the plot below. Speed-ups vary from run to run.
 
 ![ROM speed-up per test point.](../assets/images/tutorials/elasticity-3d-linear/speedup.png){fig-alt="ROM speed-up per test point."}
 

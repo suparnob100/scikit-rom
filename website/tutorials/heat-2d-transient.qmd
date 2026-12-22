@@ -11,19 +11,97 @@ categories: ["Heat transfer"]
 
 ## The problem
 
-This section states the PDE and its parameters.
+This section states the PDE, the domain and the parameters, then derives the weak form.
 
-You solve on $\Omega = [0, 1]^2$ for $t \in [0, 0.4]$:
+### Problem statement
+
+A square plate starts at temperature zero. Its edges are held at zero. A heat source centred in the plate is switched on at $t = 0$
+and then stays constant. Given the conductivity $k$ and the source amplitude $q$, find the temperature $T(x, y, t)$ for $t \in [0, 0.4]$.
+
+The domain is $\Omega = (0, 1)^2$. The whole boundary $\partial\Omega$ is a Dirichlet boundary, so there is no flux condition.
+
+### Strong form
+
+Find $T : \Omega \times [0, 0.4] \to \mathbb R$ with
 
 $$
-\frac{\partial T}{\partial t} - k\,\nabla^2 T = q\,g(x, y), \qquad T = 0 \text{ on } \partial\Omega, \qquad T(\cdot, 0) = 0,
+\begin{aligned}
+\frac{\partial T}{\partial t} - k\,\nabla^2 T &= q\,g(\mathbf x) && \text{in } \Omega, \; 0 < t \le 0.4, \\
+T &= 0 && \text{on } \partial\Omega, \\
+T(\cdot, 0) &= 0 && \text{in } \Omega,
+\end{aligned}
 $$
 
-with a Gaussian source $g = \exp\!\big(-\lvert \mathbf{x} - (0.5, 0.5)\rvert^2 / (2 \cdot 0.12^2)\big)$.
+with the Gaussian source
 
-- $k \in [0.1, 5]$ is the conductivity.
-- $q \in [0, 5]$ is the source amplitude.
-- The time step is $\Delta t = 0.02$, so each run has 21 time levels.
+$$
+g(\mathbf x) = \exp\!\left( -\frac{(x - 0.5)^2 + (y - 0.5)^2}{2 \cdot 0.12^2} \right).
+$$
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $k$ | $[0.1, 5]$ | conductivity |
+| $q$ | $[0, 5]$ | source amplitude |
+
+The equation is linear and starts from zero, so $T$ is proportional to $q$. Only $k$ changes the shape of the solution and how fast it develops.
+
+### Weak form
+
+Multiply the equation by a test function $v$ that vanishes on $\partial\Omega$, integrate over $\Omega$, and integrate the diffusion term by parts:
+
+$$
+\int_\Omega \frac{\partial T}{\partial t}\, v \, dx + k \int_\Omega \nabla T \cdot \nabla v \, dx
+- k \int_{\partial\Omega} (\nabla T \cdot \mathbf n)\, v \, ds = q \int_\Omega g\, v \, dx .
+$$
+
+The boundary integral is zero, because $v = 0$ there. The [weak form](../appendix/glossary.qmd#weak-form) is: for every $t > 0$, find
+$T(t) \in H^1_0(\Omega)$ such that
+
+$$
+\underbrace{\int_\Omega \frac{\partial T}{\partial t}\, v \, dx}_{m(\partial_t T,\, v)}
++ k \underbrace{\int_\Omega \nabla T \cdot \nabla v \, dx}_{d(T, v)}
+= q \underbrace{\int_\Omega g\, v \, dx}_{\ell(v)} \qquad \forall v \in H^1_0(\Omega),
+$$
+
+with $T(0) = 0$. The form $d$ is symmetric, and it is coercive on $H^1_0(\Omega)$ by the Poincaré inequality. Since $k > 0$, the problem has one
+solution for every $(k, q)$ in the box.
+
+### Affine decomposition
+
+The parameters are already separated from the integrals: $k$ multiplies $d$, $q$ multiplies $\ell$, and $m$ has no parameter. None of the three
+integrals depends on $k$ or $q$, so each is assembled once ([affine decomposition](../concepts/affine.qmd)).
+
+## The full model
+
+This section turns the weak form into the time-stepping scheme that the ROM approximates.
+
+**In space.** Take continuous, piecewise linear (P1) functions on the triangular mesh, with basis functions $\varphi_1, \dots, \varphi_N$. Write
+$T_h = \sum_j T_j(t)\, \varphi_j$ and test with every $\varphi_i$. The vector of nodal values, also written $T$, solves the semi-discrete system
+
+$$
+M\, \dot T + k\, K\, T = q\, f, \qquad T(0) = 0,
+$$
+
+$$
+M_{ij} = \int_\Omega \varphi_j\, \varphi_i \, dx, \qquad
+K_{ij} = \int_\Omega \nabla \varphi_j \cdot \nabla \varphi_i \, dx, \qquad
+f_i = \int_\Omega g\, \varphi_i \, dx .
+$$
+
+The mesh has 1,250 triangles and $N = 676$ [DOFs](../appendix/glossary.qmd#dofs). The 100 boundary DOFs stay at zero, and the equations are solved
+for the other 576.
+
+**In time.** The scheme is implicit (backward) Euler with $\Delta t = 0.02$ and $t_n = n\, \Delta t$. It replaces $\dot T$ by
+$(T^{n+1} - T^n) / \Delta t$ and takes the diffusion term at the new time $t_{n+1}$. The source does not depend on time.
+The [full-order model](../appendix/glossary.qmd#fom) (FOM) starts from $T^0 = 0$ and solves, for $n = 0, \dots, 19$,
+
+$$
+\Big(\frac{M}{\Delta t} + kK\Big) T^{n+1} = \frac{M}{\Delta t} T^{n} + q f .
+$$
+
+This gives 20 steps and 21 stored time levels. On the free DOFs the matrix on the left is symmetric positive definite, and it is the same at every step.
 
 ## Problem folder
 
@@ -38,13 +116,7 @@ This section lists what each file in the example folder does.
 
 ## Full-order snapshots
 
-This section runs the implicit Euler [full-order model](../appendix/glossary.qmd#fom).
-
-Each step solves
-
-$$
-\Big(\frac{M}{\Delta t} + kK\Big) T^{n+1} = \frac{M}{\Delta t} T^{n} + q f .
-$$
+This section runs the implicit Euler full-order model.
 
 `fom_solver` factorises the free-DOF block once per parameter and reuses it at every time step:
 
@@ -87,17 +159,56 @@ n_sel, U = svd_mode_selector(X, tolerance=1e-2, modes=True, plot=visualize, show
 V_sel = U[:, :n_sel]
 ```
 
-At `tolerance=1e-2` the selector kept 3 modes out of 676 DOFs.
+Each row of `X` is one centred state $T^{n,s} - T_{\text{ref}}$: time level $n$ of training run $s$. The basis $V \in \mathbb R^{N \times r}$ is made of the
+first $r$ left singular vectors of $X^{\mathsf T}$, and the selector keeps the smallest $r$ with
+
+$$
+X^{\mathsf T} = \big[\, \cdots \; T^{n,s} - T_{\text{ref}} \; \cdots \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge r} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-2} .
+$$
+
+At `tolerance=1e-2` the selector kept 3 modes out of 676 DOFs. Every snapshot is zero on $\partial\Omega$, so all modes are too, and any
+$T_{\text{ref}} + V a$ satisfies the boundary condition.
 
 ## Reduced model
 
-This section runs implicit Euler in the [reduced coordinates](../appendix/glossary.qmd#mode) $a$.
+This section derives the Galerkin ROM and runs implicit Euler in the [reduced coordinates](../appendix/glossary.qmd#mode) $a$.
 
-With $T \approx T_{\text{ref}} + V a$ and $M_r = V^\top M V$, $K_r = V^\top K V$, $f_r = V^\top f$:
+The modes span a small space $\mathcal V_r$ of finite element functions that vanish on $\partial\Omega$. The [Galerkin](../appendix/glossary.qmd#galerkin)
+ROM is the weak form restricted to it: find $T_r(t) \in T_{\text{ref}} + \mathcal V_r$ such that
 
 $$
-\Big(\frac{M_r}{\Delta t} + kK_r\Big) a^{n+1} = \frac{M_r}{\Delta t} a^{n} + q f_r - k\,V^\top K T_{\text{ref}} .
+m(\partial_t T_r, v) + k\, d(T_r, v) = q\, \ell(v) \qquad \forall v \in \mathcal V_r .
 $$
+
+In matrix form, write $T \approx T_{\text{ref}} + V a(t)$ with $a \in \mathbb R^r$, and multiply the semi-discrete system by $V^{\mathsf T}$.
+$T_{\text{ref}}$ does not depend on time, so
+
+$$
+M_r\, \dot a + k\, K_r\, a = q\, f_r - k\, V^{\mathsf T} K T_{\text{ref}},
+$$
+
+$$
+M_r = V^{\mathsf T} M V, \qquad K_r = V^{\mathsf T} K V, \qquad f_r = V^{\mathsf T} f .
+$$
+
+The ROM uses the same implicit Euler scheme and the same time step as the FOM. It starts from $a^0 = 0$ and solves
+
+$$
+\Big(\frac{M_r}{\Delta t} + kK_r\Big) a^{n+1} = \frac{M_r}{\Delta t} a^{n} + q f_r - k\,V^{\mathsf T} K T_{\text{ref}} .
+$$
+
+The last term is zero here, because $T_{\text{ref}} = 0$. The code keeps it for a nonzero reference. The matrix on the left is $3 \times 3$, symmetric and
+positive definite.
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 16 full runs, one SVD, projection of $M$, $K$ and $f$ | yes |
+| Online, per $(k, q)$ | scale $K_r$ and $f_r$, invert one $3 \times 3$ matrix, 20 small steps | no |
+| Online, reference term | $k\, V^{\mathsf T} K T_{\text{ref}}$, which the code recomputes for each query | yes |
+| Only if the field is needed | $T^n = T_{\text{ref}} + V a^n$ | yes, one matrix–vector product per time level |
+
+`rom_solver` runs this loop:
 
 ```python
 Mr = np.asarray(self.M_r)

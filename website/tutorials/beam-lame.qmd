@@ -1,0 +1,378 @@
+---
+title: "Clamped 3D beam with three face loads"
+description: "Linear elasticity of a cantilever beam in 3D, from the problem statement to the reduced model. Young's modulus, Poisson's ratio and three face loads are the five parameters. POD and a residual greedy with an error bound, run from a Studio study."
+categories: ["Solid mechanics"]
+---
+
+::: {.callout-note appearance="simple"}
+**Source:** [`examples/computational_mechanics/linear/problem_3d_beam_lame/`](https://github.com/suparnob100/scikit-rom/blob/main/examples/computational_mechanics/linear/problem_3d_beam_lame/)
+· study `study.json` · **Shows:** [affine decomposition](../concepts/affine.qmd), [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [residual greedy](../concepts/greedy.qmd)
+:::
+
+**Origin.** The problem is adapted from the `RB_Beam` example of [redbKIT](https://github.com/redbKIT/redbKIT), a MATLAB library for
+reduced-order modeling. Its reference is Sections 8.6 and 9.2 of [Quarteroni et al. (2016)](../appendix/references.qmd#quarteroni2016).
+The geometry, material law, loads and parameter ranges are redbKIT's. The mesh, the quadratic elements, the solver and the
+reduced models are scikit-rom's. redbKIT's stored model uses linear elements, which are too stiff here (see *Verification*).
+
+## The problem
+
+This section states the PDE, its boundaries and its parameters.
+
+### Problem statement
+
+A slender elastic beam is clamped at one end and free at the other. Normal tractions act on its top face and on its two side faces.
+Given the stiffness of the material and the three loads, find the displacement of the beam.
+
+The full model answers this with a finite element solve. The aim is a reduced model that gives the same displacement
+for any parameter in the box below, at a small fraction of the cost.
+
+![Boundaries and loads. Arrows show the traction for a positive load parameter: it pulls the face outward.](../assets/images/tutorials/beam-lame/geometry.png){width=95% fig-alt="Side view of the beam, clamped at y = 0 and free at y = 3, with the traction on the top face; cross-section with the loaded top, left and right faces and outward arrows."}
+
+The domain is $\Omega = (0, 0.2) \times (0, 3) \times (0, 0.2)$. The boundary has six mesh tags:
+
+| Tag | Face | Condition |
+|---|---|---|
+| $\Gamma_D$ = `clamped` | $y = 0$ | $\mathbf u = 0$ |
+| $\Gamma_1$ = `top` | $z = 0.2$ | traction $10^{-4} \mu_3 \, \mathbf n$ |
+| $\Gamma_2$ = `left` | $x = 0$ | traction $10^{-4} \mu_4 \, \mathbf n$ |
+| $\Gamma_3$ = `right` | $x = 0.2$ | traction $10^{-4} \mu_5 \, \mathbf n$ |
+| `tip`, `bottom` | $y = 3$, $z = 0$ | traction free |
+
+$\mathbf n$ is the outward unit normal. A positive load parameter pulls the face outward; a negative one presses on it.
+
+### Strong form
+
+Find the displacement $\mathbf u : \Omega \to \mathbb R^3$ with
+
+$$
+\begin{aligned}
+-\nabla \cdot \boldsymbol\sigma(\mathbf u) &= \mathbf 0 && \text{in } \Omega, \\
+\mathbf u &= \mathbf 0 && \text{on } \Gamma_D, \\
+\boldsymbol\sigma(\mathbf u)\, \mathbf n &= 10^{-4} \mu_{2+k}\, \mathbf n && \text{on } \Gamma_k, \ k = 1, 2, 3, \\
+\boldsymbol\sigma(\mathbf u)\, \mathbf n &= \mathbf 0 && \text{on the tip and bottom faces},
+\end{aligned}
+$$
+
+with the strain and the stress of an isotropic linear elastic material
+
+$$
+\boldsymbol\varepsilon(\mathbf u) = \tfrac12 \left( \nabla \mathbf u + \nabla \mathbf u^{\mathsf T} \right), \qquad
+\boldsymbol\sigma(\mathbf u) = 2 \mu_L\, \boldsymbol\varepsilon(\mathbf u) + \lambda_L\, (\nabla \cdot \mathbf u)\, \mathbf I,
+$$
+
+and the Lamé parameters
+
+$$
+\mu_L(\mu) = \frac{E}{2(1 + \nu)}, \qquad \lambda_L(\mu) = \frac{E \nu}{(1 + \nu)(1 - 2\nu)}, \qquad E = \mu_1,\ \nu = \mu_2 .
+$$
+
+### Parameters
+
+The parameter vector is $\mu = (E, \nu, q_\text{top}, q_\text{left}, q_\text{right})$.
+
+| Name | Symbol | Range | Meaning |
+|---|---|---|---|
+| `E` | $\mu_1$ | $[10, 90]$ | Young's modulus |
+| `nu` | $\mu_2$ | $[0.25, 0.42]$ | Poisson's ratio |
+| `q_top` | $\mu_3$ | $[-4, 4]$ | normal traction on the top face, in units of $10^{-4}$ |
+| `q_left` | $\mu_4$ | $[-4, 4]$ | normal traction on the face $x = 0$, in units of $10^{-4}$ |
+| `q_right` | $\mu_5$ | $[-4, 4]$ | normal traction on the face $x = 0.2$, in units of $10^{-4}$ |
+
+The units are consistent but arbitrary. Both Lamé parameters scale with $E$, so $\mathbf u$ scales with $1/E$.
+$\nu \le 0.42$ keeps $\lambda_L / \mu_L \le 5.25$: the material stays far from incompressible.
+
+### Weak form
+
+Multiply the equilibrium equation by a test function $\mathbf v$ that vanishes on $\Gamma_D$ and integrate by parts:
+
+$$
+0 = -\int_\Omega (\nabla \cdot \boldsymbol\sigma) \cdot \mathbf v \, dx
+= \int_\Omega \boldsymbol\sigma(\mathbf u) : \nabla \mathbf v \, dx - \int_{\partial\Omega} (\boldsymbol\sigma \mathbf n) \cdot \mathbf v \, ds .
+$$
+
+$\boldsymbol\sigma$ is symmetric, so $\boldsymbol\sigma : \nabla \mathbf v = \boldsymbol\sigma : \boldsymbol\varepsilon(\mathbf v)$.
+Insert the material law and the tractions. With $\mathcal V = \{ \mathbf v \in [H^1(\Omega)]^3 : \mathbf v = \mathbf 0 \text{ on } \Gamma_D \}$,
+the weak form is: find $\mathbf u \in \mathcal V$ such that
+
+$$
+\underbrace{\int_{\Omega} \Big( 2 \mu_L\, \boldsymbol\varepsilon(\mathbf u) : \boldsymbol\varepsilon(\mathbf v)
++ \lambda_L\, (\nabla \cdot \mathbf u)(\nabla \cdot \mathbf v) \Big) dx}_{a(\mathbf u, \mathbf v; \mu)}
+= \underbrace{10^{-4} \sum_{k=1}^{3} \mu_{2+k} \int_{\Gamma_k} \mathbf n \cdot \mathbf v \, ds}_{f(\mathbf v; \mu)} \qquad \forall \mathbf v \in \mathcal V.
+$$
+
+The tractions are natural conditions: they enter as the three boundary integrals. The form $a$ is symmetric.
+It is coercive on $\mathcal V$ by Korn's inequality, because $\Gamma_D$ has positive area and $\mu_L > 0$, $\lambda_L > 0$.
+So the problem has one solution for every $\mu$ in the box.
+
+### Affine decomposition
+
+Every parameter appears as a factor in front of an integral that does not depend on $\mu$:
+
+$$
+a(\mathbf u, \mathbf v; \mu) = \sum_{q=1}^{2} \theta^a_q(\mu)\, a_q(\mathbf u, \mathbf v), \qquad
+f(\mathbf v; \mu) = \sum_{q=1}^{3} \theta^f_q(\mu)\, f_q(\mathbf v).
+$$
+
+| Term | Form | $\theta(\mu)$ | Study term |
+|---|---|---|---|
+| $a_1$ | $\int_\Omega 2\, \boldsymbol\varepsilon(\mathbf u) : \boldsymbol\varepsilon(\mathbf v)$ | $\dfrac{\mu_1}{2(1 + \mu_2)}$ | `shear` |
+| $a_2$ | $\int_\Omega (\nabla \cdot \mathbf u)(\nabla \cdot \mathbf v)$ | $\dfrac{\mu_1 \mu_2}{(1 + \mu_2)(1 - 2\mu_2)}$ | `dilatation` |
+| $f_1$ | $\int_{\Gamma_1} \mathbf n \cdot \mathbf v$ | $10^{-4} \mu_3$ | `load_top` |
+| $f_2$ | $\int_{\Gamma_2} \mathbf n \cdot \mathbf v$ | $10^{-4} \mu_4$ | `load_left` |
+| $f_3$ | $\int_{\Gamma_3} \mathbf n \cdot \mathbf v$ | $10^{-4} \mu_5$ | `load_right` |
+
+Each $a_q$ and $f_q$ is assembled once. A new $\mu$ only changes five numbers.
+
+## The full model
+
+This section turns the weak form into the finite element system that the reduced model approximates.
+
+Take a mesh of tetrahedra and the space $\mathcal V_h \subset \mathcal V$ of continuous, piecewise quadratic (P2) displacements. With the
+basis functions $\boldsymbol\varphi_1, \dots, \boldsymbol\varphi_N$, write $\mathbf u_h = \sum_j u_j \boldsymbol\varphi_j$ and test with every $\boldsymbol\varphi_i$.
+The full-order model (FOM) is the linear system
+
+$$
+K(\mu)\, u(\mu) = f(\mu), \qquad
+K(\mu) = \sum_{q=1}^{2} \theta^a_q(\mu)\, K_q, \qquad f(\mu) = \sum_{q=1}^{3} \theta^f_q(\mu)\, f_q,
+$$
+
+$$
+(K_q)_{ij} = a_q(\boldsymbol\varphi_j, \boldsymbol\varphi_i), \qquad (f_q)_i = f_q(\boldsymbol\varphi_i).
+$$
+
+The mesh has 1,596 vertices and 5,350 tetrahedra. P2 vector elements give $N = 29{,}523$ unknowns, of which 315 are fixed by the clamp.
+$K(\mu)$ is sparse, symmetric and, on the free unknowns, positive definite. A sparse direct solver computes $u(\mu)$.
+
+![FOM deformed shapes, surface coloured by $|\mathbf u|$. The dashed box is the unloaded beam.](../assets/images/tutorials/beam-lame/field.png){width=95% fig-alt="Two deformed beams next to the dashed outline of the unloaded beam: the first bends upward under a positive top load; the second bends sideways and down."}
+
+## The reduced model
+
+This section derives the reduced-order model (ROM) and shows why its cost does not depend on the mesh.
+
+### Reduced basis
+
+Solve the full model at $n = 100$ training points and collect the solutions as columns:
+
+$$
+S = \big[\, u(\mu^1) \ \cdots \ u(\mu^{n}) \,\big] \in \mathbb R^{N \times n}, \qquad S = U \Sigma Z^{\mathsf T} .
+$$
+
+The reduced basis $V \in \mathbb R^{N \times r}$ is made of the first $r$ columns of $U$, the POD modes. Studio keeps the smallest $r$ with
+
+$$
+\sqrt{\frac{\sum_{i \ge r} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-6},
+$$
+
+which gives $r = 8$. No reference state is subtracted. The clamp fixes $\mathbf u = \mathbf 0$ for every $\mu$, so all
+snapshots, and all modes, are zero on $\Gamma_D$. Any combination of modes satisfies the boundary condition.
+
+### Reduced weak form
+
+The modes span a small space $\mathcal V_r \subset \mathcal V_h$. The Galerkin ROM is the weak form restricted to it: find $\mathbf u_r \in \mathcal V_r$ such that
+
+$$
+a(\mathbf u_r, \mathbf v_r; \mu) = f(\mathbf v_r; \mu) \qquad \forall \mathbf v_r \in \mathcal V_r .
+$$
+
+Write $u(\mu) \approx V c(\mu)$ with the reduced coordinates $c \in \mathbb R^r$, and require the residual $f - K V c$ to be orthogonal to every mode.
+This is an $r \times r$ system:
+
+$$
+\underbrace{V^{\mathsf T} K(\mu) V}_{K_r(\mu)}\; c(\mu) = \underbrace{V^{\mathsf T} f(\mu)}_{f_r(\mu)} .
+$$
+
+$a(\cdot, \cdot; \mu)$ is symmetric and coercive, so $K_r(\mu)$ is symmetric positive definite, and Galerkin is the best choice in the energy norm:
+
+$$
+\| \mathbf u_h - \mathbf u_r \|_\mu = \min_{\mathbf v_r \in \mathcal V_r} \| \mathbf u_h - \mathbf v_r \|_\mu, \qquad \| \mathbf v \|_\mu^2 = a(\mathbf v, \mathbf v; \mu) .
+$$
+
+### Offline and online stages
+
+The affine decomposition carries over to the reduced system:
+
+$$
+K_r(\mu) = \sum_{q=1}^{2} \theta^a_q(\mu)\, \underbrace{V^{\mathsf T} K_q V}_{K_{r,q}}, \qquad
+f_r(\mu) = \sum_{q=1}^{3} \theta^f_q(\mu)\, \underbrace{V^{\mathsf T} f_q}_{f_{r,q}} .
+$$
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 100 full solves, one SVD, projection of two matrices and three vectors | yes |
+| Online, per $\mu$ | evaluate five coefficients, add two $8 \times 8$ matrices and three vectors, solve an $8 \times 8$ system | no |
+| Only if the field is needed | $u = V c$ | yes, one matrix–vector product |
+
+The whole reduced model is $2 \cdot 8^2 + 3 \cdot 8 = 152$ numbers. The problem is linear and affine, so it needs no
+[hyper-reduction](../appendix/glossary.qmd#hyper-reduction).
+
+### Error bound
+
+The residual of the ROM solution bounds its error, without a full solve. Let $\mu_0$ be a fixed parameter point,
+$\| \cdot \|_{\mu_0}$ its energy norm, and $\rho(\mathbf v; \mu) = f(\mathbf v; \mu) - a(\mathbf u_r, \mathbf v; \mu)$ the residual. Both $\theta^a_q$ are positive and both $a_q$ are
+positive semi-definite, so
+
+$$
+a(\mathbf v, \mathbf v; \mu) \ge \alpha(\mu)\, \| \mathbf v \|_{\mu_0}^2, \qquad
+\alpha(\mu) = \min_{q} \frac{\theta^a_q(\mu)}{\theta^a_q(\mu_0)} .
+$$
+
+The error $\mathbf e = \mathbf u_h - \mathbf u_r$ satisfies $a(\mathbf e, \mathbf v; \mu) = \rho(\mathbf v; \mu)$. Taking $\mathbf v = \mathbf e$ gives
+
+$$
+\| \mathbf u_h - \mathbf u_r \|_{\mu_0} \le \frac{\| \rho(\cdot\,; \mu) \|_{\mu_0'}}{\alpha(\mu)} ,
+$$
+
+with the [dual norm](../appendix/glossary.qmd#dual-norm) on the right. The residual greedy divides this bound by $\| \mathbf u_r \|_{\mu_0}$ and uses it to choose
+the next training point: it solves the full model where the estimate is largest. In scikit-rom $\mu_0$ is the first point the greedy solves.
+
+## The study
+
+This section shows how the study maps onto scikit-rom.
+
+The example folder is written by Studio from `study.json` (`codegen.write_problem`):
+
+- `mesh`: `beam.msh`, written by `make_mesh.py` (gmsh, element size 0.05) with named face tags
+  (`clamped`, `tip`, `left`, `right`, `bottom`, `top`).
+- `element`: `ElementTetP2` with `vector: true`, so `ElementVector(ElementTetP2())`.
+- `equation.terms`: the five rows of the affine table. The integrands are `2.0 * ddot(sym_grad(u), sym_grad(v))`,
+  `div(u) * div(v)` and `dot(w.n, v)`. The loads use `on: boundary:top`, `boundary:left` and `boundary:right`.
+- `equation.dirichlet`: `clamped`, value 0, every component.
+- `rom`: no centering (`reference: zero`), tolerance $10^{-6}$.
+- `sampling`: 200 Latin hypercube runs (`generate_lhs`), 100 for training and 100 for testing.
+  `sampling.greedy` holds the greedy settings: target $10^{-4}$, at most 25 more solves, 500 candidates.
+
+## Run it in Studio
+
+1. Start Studio (`run_studio.bat`, or `python -m skrom.studio`).
+2. Choose **Open…**, then **Open a problem folder from anywhere**. Enter the path of
+   `examples/computational_mechanics/linear/problem_3d_beam_lame` and open it.
+3. Press **load_domain**, **Run full model**, **Compute SVD**, then **Evaluate Galerkin ROM**.
+4. On the **Accuracy report** tab, press **Export report (HTML + PDF, with plots)**.
+5. For the greedy basis, switch the sampler to **Greedy (adaptive)** and press **Run greedy**. It builds the basis itself.
+
+## Run it from Python
+
+The generated `StudioProblem` is a plain scikit-rom `Problem`. Run from the example folder:
+
+```python
+import types
+import numpy as np
+import problem_def
+from skrom.rom.rom_utils import generate_lhs
+from skrom.workflow.residual_greedy import _RomState
+
+P = problem_def.StudioProblem()
+cls = types.SimpleNamespace(cur_itr=0)
+ranges = [(10, 90), (0.25, 0.42), (-4, 4), (-4, 4), (-4, 4)]
+
+train = np.asarray(generate_lhs(5, 100, ranges, seed=0)).reshape(100, 5)
+S = np.array([P.fom_solver(cls, mu) for mu in train])            # snapshots as rows: (100, 29523)
+V = np.linalg.svd(S.T, full_matrices=False)[0][:, :8]            # 8 POD modes
+rom = _RomState(V, np.zeros(P.basis.N), train, S)
+
+mu = np.array([40.0, 0.3, 2.0, -1.0, 1.0])
+u_rom = V @ np.asarray(P.rom_solver(rom, mu))                    # solve the 8 x 8 system, then lift
+u_fom = P.fom_solver(cls, mu)
+print(np.linalg.norm(u_fom - u_rom) / np.linalg.norm(u_fom))
+```
+
+The same stages run headless with the Studio worker, from inside the folder:
+
+```bash
+python -m skrom.studio.worker mesh studio/_opts_mesh.json
+python -m skrom.studio.worker fom studio/_opts_fom.json
+```
+
+## Verification
+
+This section checks the full model before any reduction.
+
+| Check | Result |
+|---|---|
+| Affine blocks $K_1, K_2, f_1, f_2, f_3$ against an independent P2 implementation of the same weak form, same mesh | max entry difference / max entry $\le 1.1 \times 10^{-14}$ |
+| $u$ against that implementation at five $\mu$, among them two corners of the parameter box | relative $\ell^2$ and energy-norm difference $\le 1.3 \times 10^{-10}$ |
+| Clamped DOFs: the 3 components of every node on $y = 0$ | identical sets |
+| Linearity: the solution for all three loads is the sum of the single-load solutions | max difference / max $\lvert \mathbf u \rvert$ $\le 3.2 \times 10^{-15}$ |
+| Scaling: $\mathbf u(2E, \nu) = \mathbf u(E, \nu) / 2$ | exact |
+| Mesh convergence, mean tip deflection under the top load ($E = 40$, $\nu = 0.3$, $\mu_3 = 1$) | see below |
+
+Mean deflection $u_z$ of the tip face:
+
+| Element | $h$ | DOFs | tip $u_z$ |
+|---|---|---|---|
+| P1 | 0.050 | 4,788 | 3.183e-02 |
+| P1 | 0.028 | 19,038 | 3.573e-02 |
+| P2 | 0.100 | 4,626 | 3.784e-02 |
+| P2 | 0.070 | 13,215 | 3.787e-02 |
+| **P2** | **0.050 (shipped mesh)** | **29,523** | **3.789e-02** |
+| P2 | 0.028 | 129,645 | 3.792e-02 |
+
+Euler–Bernoulli beam theory gives $w = p L^4 / (8 E I) = 3.797 \times 10^{-2}$, with the line load $p = 10^{-4} \cdot 0.2$ and
+$I = 0.2^4 / 12$. The shipped mesh agrees within 0.2 %, and within 0.1 % of the finer P2 mesh.
+
+Linear tetrahedra (P1) are too stiff in bending: with 19,038 DOFs the deflection is still 6 % low. This is why the example uses P2.
+A ROM reproduces its full model, so it would inherit that 6 % error.
+
+## Results
+
+This section reports the ROM accuracy on parameters it was not trained on.
+
+**Studio ROM run.** Everything in this part comes from Studio, with the study as it ships:
+**load_domain**, **Run full model** (100 training + 100 test runs), **Compute SVD** (tolerance $10^{-6}$,
+no centering), **Evaluate Galerkin ROM**, then **Export report (HTML + PDF, with plots)**. The figures
+are the report's own (`results/report_figures/`). [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine.
+
+| Metric (Studio accuracy report) | Value |
+|---|---|
+| Mesh | 5,350 tetrahedra, 29,523 DOFs (315 Dirichlet) |
+| POD modes | 8 |
+| Relative $L_2$ error (pooled over all test runs) | 6.50e-07 |
+| Relative $L_2$ error per test run | mean 5.7e-05 %, median 3.5e-05 %, max 2.8e-04 % (run 53), min 4.5e-06 % (run 95) |
+| Test runs with error above 0.1 % | 0 of 100 |
+| Relative $L_\infty$ error | 2.16e-06 |
+| Energy ($H^1$) norm error | 2.30e-07 (relative 4.57e-06) |
+| $R^2$ | $1 - 4 \times 10^{-13}$ |
+| FOM solve | median 2.2 s |
+| Speed-up (99 test runs) | median 6,131x, range 3,565x–17,078x, mean 6,170x |
+
+The first test run is left out of the speed-up: it includes the one-time affine setup (0.23x).
+
+![Studio: singular value decay and the truncation criterion that keeps 8 modes.](../assets/images/tutorials/beam-lame/studio-basis.png){fig-alt="Two large singular values, then a fast decay; the truncation error crosses the 1e-6 tolerance at 8 modes."}
+
+![Studio: ROM error and speed-up for each test run.](../assets/images/tutorials/beam-lame/studio-error-speedup.png){fig-alt="Left: relative L2 error per test run, median 3.5e-05 percent, all below 3e-04 percent. Right: speed-up near 6,000x for every run but the first."}
+
+![Studio: ROM error against each parameter.](../assets/images/tutorials/beam-lame/studio-error-vs-parameter.png){fig-alt="Error against the five parameters: it follows a clear curve in nu and is largest near both ends of its range; no trend in E or the loads."}
+
+![Studio: full model, ROM and their difference for the worst test run (53, error 2.8e-04 %).](../assets/images/tutorials/beam-lame/studio-fields-worst.png){fig-alt="Worst test run: FOM and ROM look the same; the absolute error, up to 4.7e-7, is largest at the tip."}
+
+![Studio: the same for the best test run (95, error 4.5e-06 %).](../assets/images/tutorials/beam-lame/studio-fields-best.png){fig-alt="Best test run: FOM and ROM look the same; the absolute error is far smaller."}
+
+The error depends on $\nu$ and on nothing else visible: it is largest near both ends of its range, and the worst test run has $\nu = 0.251$.
+$E$ only scales the solution, and the solution is linear in the loads.
+
+**Error against the number of modes.** The same 100 training and 100 test runs, with scikit-rom's own metrics
+(`compute_rom_error_metrics_flat`). The row $N = 8$ is the Studio run above.
+
+| Modes | $\sigma_N / \sigma_1$ | Relative $L_2$ (pooled) | Relative $L_2$, mean per run | Relative $L_2$, max per run | Relative energy ($H^1$) |
+|---|---|---|---|---|---|
+| 2 | 8.4e-01 | 2.5e-02 | 1.3e-02 | 5.4e-02 | 2.5e-02 |
+| 4 | 3.8e-04 | 9.6e-05 | 8.9e-05 | 1.1e-03 | 1.6e-04 |
+| 6 | 9.9e-06 | 4.6e-05 | 3.9e-05 | 3.7e-04 | 8.0e-05 |
+| **8** | 6.4e-07 | 6.5e-07 | 5.7e-07 | 2.8e-06 | 4.6e-06 |
+| 10 | 5.1e-08 | 2.8e-07 | 1.9e-07 | 1.4e-06 | 6.0e-07 |
+| 12 | 6.1e-09 | 5.2e-09 | 6.4e-09 | 8.8e-08 | 3.9e-08 |
+
+Two modes carry most of the response: vertical and lateral bending. The next modes correct for $\nu$, which changes the
+shape of the solution, not only its size.
+
+**Residual greedy.** Studio's greedy with target $10^{-4}$ (the study's setting), at most 25 more solves, a fresh pool of 500 LHS
+candidates per iteration and 30 test runs: 12 FOM solves, 11 modes. The worst estimate at the stop was 8.1e-05.
+
+| Quantity (Studio greedy, 30 test runs) | Value |
+|---|---|
+| True relative error, energy norm of $\mu_0$ | max 4.6e-05, mean 1.9e-05 |
+| True relative $L_2$ error | max 7.1e-07, mean 2.3e-07 |
+| Effectivity (estimate / true error, same norm) | min 1.004, max 1.57, mean 1.24 |
+
+Every effectivity is at least 1, as the bound in *Error bound* requires: the estimate never falls below the true error.
+The greedy needs far fewer full solves than the 100 POD training runs.

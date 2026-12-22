@@ -11,18 +11,97 @@ categories: ["Reaction, diffusion and transport"]
 
 ## The problem
 
-This section gives you the PDE, the discretization and the parameter.
+This section states the PDE, the initial field and the parameter, then derives the weak form.
+
+### Problem statement
+
+A smooth blob of a substance is carried to the right by a uniform flow. It spreads by diffusion and is consumed by a cubic reaction.
+Given the transverse velocity $a_y$, find the concentration $u(x, y, t)$ up to $t = 0.6$. The domain is $\Omega = (0,1)^2$.
+
+### Strong form
+
+Find $u : \Omega \times (0, 0.6] \to \mathbb R$ with
 
 $$
-u_t + \mathbf a \cdot \nabla u - D\,\Delta u + \kappa\, u^3 = 0 \quad \text{on } (0,1)^2, \qquad u = 0 \text{ on the boundary},
+\begin{aligned}
+u_t + \mathbf a \cdot \nabla u - D\,\Delta u + \kappa\, u^3 &= 0 && \text{in } \Omega, \\
+u &= 0 && \text{on } \partial\Omega, \\
+u(x, y, 0) &= u_0(x, y) && \text{in } \Omega,
+\end{aligned}
 $$
 
-with a Gaussian initial field $u_0 = 0.8\, e^{-85\left((x-0.28)^2 + (y-0.5)^2\right)}$.
+with the Gaussian initial field
 
-- Coefficients (`properties.py`): $D = 0.005$, $\kappa = 1.5$, $\mathbf a = (0.8,\, a_y)$.
-- Parameter: transverse velocity $a_y \in [-0.25, 0.30]$.
-- Mesh: P1 triangles on a $64 \times 64$ grid (4,225 [dofs](../appendix/glossary.qmd#dofs), 8,192 elements).
-- Time: backward Euler, $\Delta t = 0.01$, $t \in [0, 0.6]$, so 61 stored states per run.
+$$
+u_0(x, y) = 0.8\, e^{-85\left((x-0.28)^2 + (y-0.5)^2\right)} .
+$$
+
+The code sets the boundary values of $u_0$ to zero; the Gaussian is about $10^{-3}$ or less there.
+
+### Parameters
+
+| Symbol | Value or range | Meaning |
+|---|---|---|
+| $a_y$ | $[-0.25, 0.30]$ | transverse velocity, the only parameter |
+| $a_x$ | $0.8$ | horizontal velocity; $\mathbf a = (a_x, a_y)$ |
+| $D$ | $0.005$ | diffusion coefficient |
+| $\kappa$ | $1.5$ | reaction coefficient |
+
+The fixed coefficients are set in `properties.py`. The initial field does not depend on $a_y$.
+
+### Weak form
+
+Multiply by a test function $v$ that vanishes on $\partial\Omega$ and integrate. Only the diffusion term is integrated by parts. Its boundary term is zero, because $v$ is:
+
+$$
+-\int_\Omega D\, \Delta u\, v \, dx = \int_\Omega D\, \nabla u \cdot \nabla v \, dx - \int_{\partial\Omega} D\, (\nabla u \cdot \mathbf n)\, v \, ds
+= \int_\Omega D\, \nabla u \cdot \nabla v \, dx .
+$$
+
+The advection and reaction terms stay as they are. With $\mathcal V = H^1_0(\Omega)$, the [weak form](../appendix/glossary.qmd#weak-form) is: for every $t$, find $u(t) \in \mathcal V$ such that
+
+$$
+\int_\Omega \Big( u_t\, v + D\, \nabla u \cdot \nabla v + (\mathbf a \cdot \nabla u)\, v + \kappa\, u^3 v \Big) dx = 0 \qquad \forall v \in \mathcal V .
+$$
+
+The parameter $a_y$ is a factor in front of one linear term, but the reaction term is cubic in $u$. The problem is nonlinear, so an affine decomposition alone does not make the ROM fast.
+
+## The full model
+
+This section turns the weak form into the nonlinear system that is solved at every time step.
+
+**Space.** Take the space $\mathcal V_h \subset \mathcal V$ of continuous, piecewise linear (P1) functions on a $64 \times 64$ grid cut into 8,192 triangles. The mesh has $N = 4{,}225$ [DOFs](../appendix/glossary.qmd#dofs):
+256 lie on the boundary and are fixed, 3,969 are free. No stabilization is added. With $h = 1/64$ the cell Péclet number $a_x h / (2D)$ is $1.25$, slightly above 1.
+The stored solutions still show no undershoot: their smallest value is $-3 \times 10^{-12}$.
+
+**Time.** Backward Euler with $\Delta t = 0.01$ on $[0, 0.6]$ replaces $u_t$ by $(u - u^{n}) / \Delta t$, where $u^{n}$ is the previous state and $u$ the new one.
+Multiply by $\Delta t$ and test with every free basis function $\varphi_i$. The new state solves $R(u) = 0$ with
+
+$$
+\begin{aligned}
+R_i(u) = \int_\Omega \Big( & (u - u^{n})\,\varphi_i + \Delta t\, D\, \nabla u \cdot \nabla \varphi_i \\
+& + \Delta t\, (\mathbf a \cdot \nabla u)\, \varphi_i + \Delta t\, \kappa\, u^3 \varphi_i \Big) dx .
+\end{aligned}
+$$
+
+A three-point quadrature rule per triangle computes the integrals. It is exact for every term but the cubic one. A run stores 61 states, the initial one included.
+
+**Newton's method.** The Jacobian is the derivative of $R$ with respect to the nodal values of $u$:
+
+$$
+\begin{aligned}
+J_{ij}(u) = \int_\Omega \Big( & \varphi_j \varphi_i + \Delta t\, D\, \nabla \varphi_j \cdot \nabla \varphi_i \\
+& + \Delta t\, (\mathbf a \cdot \nabla \varphi_j)\, \varphi_i + 3\, \Delta t\, \kappa\, u^2 \varphi_j \varphi_i \Big) dx .
+\end{aligned}
+$$
+
+It is sparse and, because of the advection term, not symmetric. Start from $u = u^{n}$ and repeat
+
+$$
+J(u)\, \Delta u = -R(u), \qquad u \leftarrow u + \Delta u
+$$
+
+on the free DOFs until $\lVert R(u) \rVert_2 < 10^{-11}$, with at most 20 updates.
 
 ## Problem folder
 
@@ -34,11 +113,7 @@ This section tells you what each file holds.
 - `linear_forms.py`, `bilinear_forms.py`: the step residual and its Jacobian.
 - `problem_def.py`: [FOM](../appendix/glossary.qmd#fom) (full-order model), POD-ROM and GNAT solvers, with the same structure as the [1D Burgers GNAT example](burgers-1d-gnat.qmd).
 
-The step residual is
-
-$$
-R(u) = \int (u - u^{n})\,v + \Delta t \left( D\, \nabla u \cdot \nabla v + (\mathbf a \cdot \nabla u)\, v + \kappa\, u^3 v \right) dx ,
-$$
+In code, the step residual $R$ (see *The full model*) is
 
 ```python
 @LinearForm
@@ -70,11 +145,23 @@ if generate_data:
 rom_data = master.rom_simulation()
 ```
 
-The run stored 32 trajectories (16 training, 16 test) of shape `(61, 4225)` and 1,920 residual snapshots of length 3,969, one entry per free dof.
+The run stored 32 trajectories (16 training, 16 test) of shape `(61, 4225)` and 1,920 residual snapshots of length 3,969, one entry per free dof. That is two Newton updates in each of the 60 steps of the 16 training runs.
 
 ## Reduced basis
 
 This section centers the training states on the initial field and selects [POD](../appendix/glossary.qmd#pod) modes.
+
+The columns of the snapshot matrix $X$ are the centred training states of all 16 runs and all time levels. The basis $V \in \mathbb R^{N \times r}$ is made of its
+first $r$ left singular vectors, and the selector keeps the smallest $r$ with
+
+$$
+X = \big[\, u^{0}(a_y^1) - u_{\text{ref}} \ \cdots \ u^{60}(a_y^{16}) - u_{\text{ref}} \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge r} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-4} .
+$$
+
+$X$ has $16 \times 61 = 976$ columns; the code stores them as rows. The [reference state](../appendix/glossary.qmd#reference-state) $u_{\text{ref}}$ is the initial state $u^0$, which is the same for every $a_y$.
+Every stored state is zero on the boundary, so all modes are too, and any $u_{\text{ref}} + V q$ satisfies the boundary condition.
+The ROM starts from $q^0 = V^{\mathsf T}(u^0 - u_{\text{ref}}) = 0$, which is the exact initial state.
 
 ```python
 u_ref = np.asarray(training_solutions[0, 0], dtype=float).copy()
@@ -89,7 +176,85 @@ With `state_tolerance = 1.0e-4` the run kept 41 modes.
 
 ## Reduced model
 
-This section runs the [Galerkin](../appendix/glossary.qmd#galerkin) ROM, then [GNAT](../appendix/glossary.qmd#gnat) with 64 residual modes and 128 sampled rows. GNAT evaluates the residual only at the sampled rows and uses the residual modes to stand in for the rest. Read [Carlberg et al. 2013](../appendix/references.qmd#carlberg2013) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
+This section derives the [Galerkin](../appendix/glossary.qmd#galerkin) ROM and [GNAT](../appendix/glossary.qmd#gnat), then runs both. GNAT uses 64 residual modes and 128 sampled rows. GNAT evaluates the residual only at the sampled rows and uses the residual modes to stand in for the rest. Read [Carlberg et al. 2013](../appendix/references.qmd#carlberg2013) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
+
+### Galerkin ROM
+
+Write $u \approx u_{\text{ref}} + V q$ with the reduced coordinates $q \in \mathbb R^{r}$. The previous state $u^{n}$ is approximated in the same way.
+The modes span a small space $\mathcal V_r \subset \mathcal V_h$, and the ROM tests the time-discrete weak form with the functions of $\mathcal V_r$ only.
+With $V$ restricted to the free rows, this reads
+
+$$
+R_r(q) = V^{\mathsf T} R(u_{\text{ref}} + V q) = 0 .
+$$
+
+Newton's method solves these $r = 41$ equations. Each iteration is an $r \times r$ system:
+
+$$
+V^{\mathsf T} J(u_{\text{ref}} + V q)\, V\, \Delta q = -R_r(q), \qquad q \leftarrow q + \Delta q ,
+$$
+
+until $\lVert R_r(q) \rVert_2 < 10^{-11}$, starting from the coordinates of the previous step. The system is small, but $R$ and $J$ are
+still assembled on all 8,192 elements at every iteration. The residual is cubic in $u$: precomputing its
+projection as a tensor would take about $r^4$ entries, so this example hyper-reduces it.
+
+### GNAT training
+
+GNAT (Gauss–Newton with approximated tensors) computes only a few rows of $R$ and $J V$ and fits the rest. `train_hyperreduction("gnat", ...)` does four things:
+
+1. **Residual basis.** It scales every stored residual to unit length (`normalize_snapshots=True`), so that small and large residuals count equally.
+   The first $m = 64$ left singular vectors of these 1,920 columns form $\Phi \in \mathbb R^{3969 \times m}$, with $\Phi^{\mathsf T} \Phi = I$.
+   The same basis serves $R$ and $J V$.
+2. **Sampled rows.** It chooses a set $\mathcal S$ of 128 rows. A QR factorization of $\Phi^{\mathsf T}$ with column pivoting gives the first $m$.
+   The other 64 are added one at a time, by the rule below.
+3. **Gappy-POD operator.** It stores the pseudo-inverse $G = \Phi_{\mathcal S}^{+} \in \mathbb R^{m \times 128}$, where $\Phi_{\mathcal S}$ holds the sampled rows of $\Phi$.
+4. **Sample mesh.** It keeps every element that touches a sampled DOF. On these elements the sampled rows of $R$ and $J$ come out exactly.
+
+In step 2, the next row is the row $\phi_i$ of $\Phi$ with the largest leverage against the rows chosen so far:
+
+$$
+i = \arg\max_{i \notin \mathcal S}\ \phi_i \left( \Phi_{\mathcal S}^{\mathsf T} \Phi_{\mathcal S} \right)^{-1} \phi_i^{\mathsf T} .
+$$
+
+This is the row that increases $\det(\Phi_{\mathcal S}^{\mathsf T} \Phi_{\mathcal S})$ most.
+
+### GNAT reconstruction and step
+
+[Gappy POD](../appendix/glossary.qmd#gappy-pod) fits the residual modes to the sampled rows by least squares:
+
+$$
+R \approx \Phi\, \tilde R, \qquad \tilde R = \arg\min_{z} \lVert \Phi_{\mathcal S}\, z - R_{\mathcal S} \rVert_2 = G\, R_{\mathcal S},
+$$
+
+$$
+J V \approx \Phi\, \tilde J, \qquad \tilde J = G\, (J V)_{\mathcal S} .
+$$
+
+$\tilde R \in \mathbb R^{m}$ and $\tilde J \in \mathbb R^{m \times r}$ are small. $\Phi$ has orthonormal columns, so $\lVert \Phi z \rVert_2 = \lVert z \rVert_2$, and the
+Gauss–Newton step that minimizes the reconstructed residual is
+
+$$
+\Delta q = \arg\min_{\delta} \lVert \tilde J\,\delta + \tilde R \rVert_2, \qquad q \leftarrow q + \Delta q .
+$$
+
+The solver calls `gnat_data.gnat_step(sampled_residual, sampled_jacobian)`, which solves this small problem with `np.linalg.lstsq`.
+
+The iteration stops when $\lVert \tilde R \rVert_2$ or the gradient $\lVert \tilde J^{\mathsf T} \tilde R \rVert_2$ falls below $10^{-11}$. The second test is needed because
+$m = 64$ equations in $r = 41$ unknowns have no exact solution in general. The solver requires $m \ge r$.
+
+GNAT minimizes a residual, as [LSPG](../appendix/glossary.qmd#lspg) does. It does not project the residual on $V$, so it is not an approximation of the Galerkin ROM above, although both use the same $V$.
+
+### Offline and online stages
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 16 full runs, SVD of the states, SVD of the residuals, row selection, pseudo-inverse | yes |
+| Online, per iteration | assemble 128 rows on 740 elements, form $\tilde R$ and $\tilde J$, solve a $64 \times 41$ least-squares problem | no |
+| Online, per iteration | form the state $u_{\text{ref}} + V q$ | yes, one matrix–vector product |
+
+The last row is a property of this code: `solve_gnat` forms the state on all DOFs, although only the DOFs of the sample mesh are needed.
+
+### Run it
 
 ```python
 rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=u_ref, test_ref=u_ref)
@@ -105,8 +270,6 @@ gnat_data = train_hyperreduction(
 )
 gnat_error, gnat_time_ratio = rom.run_hyper_rom_simulation(gnat_data)
 ```
-
-Each Gauss–Newton step minimizes the [gappy-POD](../appendix/glossary.qmd#gappy-pod) residual, $\Delta q = \arg\min \lVert D\,(R_{\mathcal S} + (JV)_{\mathcal S}\, \Delta q) \rVert_2$. Here $D$ is the trained gappy-POD operator, not the diffusion coefficient, and $\mathcal S$ is the set of sampled rows. The solver calls `gnat_data.gnat_step(sampled_residual, sampled_jacobian)`.
 
 `save_hyperreduction_vtk(basis, gnat_data, "vtk_files/gnat_ard_sample_mesh.vtk")` writes the sample mesh, the elements GNAT assembles on, for ParaView.
 

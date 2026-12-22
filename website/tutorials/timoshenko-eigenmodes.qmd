@@ -11,19 +11,132 @@ categories: ["Structural dynamics"]
 
 ## The problem
 
-This section gives you the model, the parameters and the output.
+This section states the beam equations, the parameters and the output, then derives the weak eigenproblem.
 
-A cantilever of length $L = 1$ is clamped at $x = 0$. It has two segments, split at $x = 0.5$, with thicknesses $h_1$ and $h_2$. The unknowns are the transverse displacement $w(x)$ and the cross-section rotation $\theta(x)$. The finite-element model gives the generalized eigenproblem
+### Problem statement
+
+A steel cantilever of length $L = 1$ m is clamped at $x = 0$ and free at $x = L$. It has two segments, $x < 0.5$ and $x > 0.5$, with thicknesses $h_1$ and $h_2$.
+Given $(h_1, h_2)$, find the lowest natural frequency and its mode shape. The unknowns are the transverse displacement $w(x)$ and the cross-section
+rotation $\theta(x)$.
+
+### Strong form
+
+Timoshenko beam theory has two strains, the curvature $\theta'$ and the shear strain $w' - \theta$. They give the bending moment and the shear force
+
+$$
+\mathcal M = EI\, \theta', \qquad \mathcal Q = \kappa G A\, (w' - \theta) .
+$$
+
+The balance of transverse force and of moment, without external load, is
+
+$$
+\rho A\, \ddot w = \mathcal Q', \qquad \rho I\, \ddot\theta = \mathcal M' + \mathcal Q .
+$$
+
+A natural mode moves as $w(x) \cos \omega t$ and $\theta(x) \cos \omega t$. Insert this and write $\lambda = \omega^2$:
+
+$$
+\begin{aligned}
+-\big( \kappa G A\, (w' - \theta) \big)' &= \lambda\, \rho A\, w && \text{in each segment}, \\
+-\big( EI\, \theta' \big)' - \kappa G A\, (w' - \theta) &= \lambda\, \rho I\, \theta && \text{in each segment}, \\
+w = \theta &= 0 && \text{at } x = 0, \\
+\mathcal M = \mathcal Q &= 0 && \text{at } x = L .
+\end{aligned}
+$$
+
+At the joint $x = 0.5$, $w$, $\theta$, $\mathcal M$ and $\mathcal Q$ are continuous.
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $h_1$ | $[0.010, 0.030]$ m | thickness of the segment at the clamp |
+| $h_2$ | $[0.010, 0.030]$ m | thickness of the segment at the tip |
+
+The width $b = 0.05$ m and the material are fixed: $E = 210$ GPa, $\nu = 0.3$, $\rho = 7800$ kg/m³, shear factor $\kappa = 5/6$. Segment $s$ has the four section
+coefficients
+
+$$
+\begin{aligned}
+EI_s &= E\, \frac{b h_s^3}{12}, &\qquad \kappa G A_s &= \kappa\, \frac{E}{2(1+\nu)}\, b h_s, \\
+\rho A_s &= \rho\, b h_s, &\qquad \rho I_s &= \rho\, \frac{b h_s^3}{12} .
+\end{aligned}
+$$
+
+### Weak form
+
+Multiply the first equation by a test function $v$ and the second by a test function $\psi$, both zero at $x = 0$. Integrate by parts in each segment and add.
+The joint terms cancel, because $\mathcal Q$ and $\mathcal M$ are continuous. The tip terms are zero, because $\mathcal Q = \mathcal M = 0$ there:
+
+$$
+\int_0^L \mathcal Q\, v' \, dx + \int_0^L \big( \mathcal M\, \psi' - \mathcal Q\, \psi \big) dx
+= \lambda \int_0^L \big( \rho A\, w\, v + \rho I\, \theta\, \psi \big) dx .
+$$
+
+With $\mathcal V = \{ v \in H^1(0, L) : v(0) = 0 \}$, the [weak form](../appendix/glossary.qmd#weak-form) is: find $\lambda$ and
+$(w, \theta) \ne (0, 0)$ in $\mathcal V \times \mathcal V$ such that, for all $(v, \psi) \in \mathcal V \times \mathcal V$,
+
+$$
+\begin{aligned}
+&\underbrace{\int_0^L \Big( EI\, \theta' \psi' + \kappa G A\, (w' - \theta)(v' - \psi) \Big) dx}_{a((w, \theta), (v, \psi);\, h_1, h_2)} \\
+&\qquad = \lambda\, \underbrace{\int_0^L \big( \rho A\, w\, v + \rho I\, \theta\, \psi \big) dx}_{m((w, \theta), (v, \psi);\, h_1, h_2)} .
+\end{aligned}
+$$
+
+Both forms are symmetric. $m$ is positive definite. $a$ is too: zero energy means $\theta' = 0$ and $w' = \theta$, and the clamp then gives $w = \theta = 0$.
+So every eigenvalue is real and positive.
+
+### Affine decomposition
+
+On each segment the coefficients are constants. The parameters enter only through $EI_s$, $\kappa G A_s$, $\rho A_s$ and $\rho I_s$, each in front of an integral that
+does not depend on them. That gives two stiffness terms and two mass terms per segment, eight in total.
+
+## The full model
+
+This section turns the weak form into the matrix eigenproblem that the ROM approximates.
+
+Take continuous, piecewise linear (P1) hat functions $\eta_1, \dots, \eta_{N_x}$ for both $w$ and $\theta$. Stack the nodal values as $\phi = [w; \theta]$. The
+[full-order model](../appendix/glossary.qmd#fom) (FOM) is the generalized eigenproblem
 
 $$
 K(h_1, h_2)\,\phi = \lambda\, M(h_1, h_2)\,\phi, \qquad \omega = \sqrt{\lambda},
 $$
 
-and the [full-order model](../appendix/glossary.qmd#fom) (FOM) returns the first mode shape $\phi = [w;\theta]$. An eigenvector has no fixed scale or sign, so the FOM scales it so that $\max|w| = 1$ and $w(L) \ge 0$.
+$$
+K = \sum_{s=1}^{2} \begin{bmatrix} \kappa G A_s\, D_s & \kappa G A_s\, C_s \\ \kappa G A_s\, C_s^{\mathsf T} & EI_s\, D_s + \kappa G A_s\, H_s \end{bmatrix},
+\qquad
+M = \sum_{s=1}^{2} \begin{bmatrix} \rho A_s\, H_s & 0 \\ 0 & \rho I_s\, H_s \end{bmatrix} .
+$$
 
-- Material: steel, $E = 210$ GPa, $\nu = 0.3$, $\rho = 7800$ kg/m³, width $b = 0.05$ m, shear factor $\kappa = 5/6$.
-- Parameters: $h_1, h_2 \in [0.010, 0.030]$ m.
-- Mesh: 25,600 P1 line elements; $w$ and $\theta$ share one scalar basis, so the system has 51,202 [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom).
+The three integrals over segment $s$ are
+
+$$
+(D_s)_{ij} = \int_s \eta_j'\, \eta_i' \, dx, \qquad
+(H_s)_{ij} = \int_s \eta_j\, \eta_i \, dx, \qquad
+(C_s)_{ij} = -\int_s \eta_j\, \eta_i' \, dx .
+$$
+
+The mesh has 25,600 line elements, 12,800 per segment, so $N_x = 25{,}601$ and the system has $N = 51{,}202$ [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom).
+The clamp removes two of them: $w(0)$ and $\theta(0)$.
+
+**Shear locking.** The code integrates all blocks with the same two-point Gauss rule, which is exact for them. There is no reduced integration of the shear term. Linear elements
+with exact shear integration are too stiff in bending: with element length $h_e$, they add $\kappa G A\, h_e^2 / 12$ to $EI$. The relative increase is
+
+$$
+\frac{\kappa G A\, h_e^2}{12\, EI} = \frac{\kappa}{2(1+\nu)} \Big( \frac{h_e}{h} \Big)^2 .
+$$
+
+On this mesh $h_e = 1/25600$, so it is at most $4.9 \times 10^{-6}$, at $h = 0.010$. The fine mesh keeps locking small. On a mesh of 100 elements the same
+formula gives 0.32, so a coarse mesh needs reduced integration of the shear term.
+
+**Which mode, scale and sign.** The FOM returns the eigenvector of the smallest eigenvalue $\lambda_1$, the first bending mode. An eigenvector has no fixed scale or sign, so the FOM divides
+it by $\max_i \lvert w_i \rvert$ and changes its sign if needed. The result has
+
+$$
+\max_i \lvert w_i \rvert = 1, \qquad w(L) \ge 0 .
+$$
+
+The rotation $\theta$ is scaled by the same factor. The rule fixes one vector per parameter, so FOM and ROM mode shapes can be compared directly.
 
 ## Problem folder
 
@@ -31,20 +144,12 @@ This section tells you what each file holds.
 
 - `domain.py`: the line mesh, the scalar P1 basis, the root and tip dofs, and one basis per segment (`basis_regions`).
 - `params.py`: Sobol samples of $(h_1, h_2)$, `seed=0` for training and `seed=1` for testing.
-- `properties.py`: section coefficients per segment,
-  $EI = E\,b h^3/12$, $\kappa G A = \kappa \frac{E}{2(1+\nu)}\, b h$, $\rho A$ and $\rho I$.
+- `properties.py`: the section coefficients $EI$, $\kappa G A$, $\rho A$ and $\rho I$ per segment.
 - `bilinear_forms.py`: the four parameter-independent blocks `a_grad` ($\int u'v'$), `a_mass` ($\int uv$) and the two shear couplings.
 - `problem_def.py`: `fom_solver`, `reduced_operators` and `rom_solver`.
 
-The stiffness and mass are [affine](../appendix/glossary.qmd#affine) in the section coefficients. On each segment,
-
-$$
-K = \begin{bmatrix} \kappa G A\, G & \kappa G A\, C_{w\theta} \\ \kappa G A\, C_{\theta w} & EI\, G + \kappa G A\, M_s \end{bmatrix},
-\qquad
-M = \begin{bmatrix} \rho A\, M_s & 0 \\ 0 & \rho I\, M_s \end{bmatrix},
-$$
-
-and `fom_solver` sums the segment blocks with these coefficients:
+The stiffness and mass are [affine](../appendix/glossary.qmd#affine) in the section coefficients. `fom_solver` sums the segment blocks with these coefficients.
+In the code, `G` is $D_s$, `Ms` is $H_s$, `C_wt` is $C_s$ and `C_tw` is $C_s^{\mathsf T}$:
 
 ```python
 for region in G_list:
@@ -93,15 +198,51 @@ n_sel, U = svd_mode_selector(LS_train, tolerance=1e-6, modes=True)
 V_sel = U[:, :n_sel]
 ```
 
+The basis $V \in \mathbb R^{N \times n}$ is made of the first $n$ left singular vectors of the snapshot matrix. The selector keeps the smallest $n$ with
+
+$$
+S = \big[\, \phi^1 \ \cdots \ \phi^{32} \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-6} .
+$$
+
+It kept 7 modes. Every snapshot has $w(0) = \theta(0) = 0$, so the modes do too, and any $V q$ satisfies the clamped condition. Each basis vector holds $w$ and
+$\theta$ together, so one coordinate moves both fields.
+
 ## Reduced model
 
-This section projects the eigenproblem on the basis and runs it on the test samples.
+This section derives the reduced eigenproblem and runs it on the test samples.
+
+The basis vectors span a small space $\mathcal V_n$ of finite element pairs $(w, \theta)$. The [Galerkin](../appendix/glossary.qmd#galerkin) ROM is the weak eigenproblem restricted to it: find
+$\lambda_r$ and $\phi_n \in \mathcal V_n$, $\phi_n \ne 0$, such that
+
+$$
+a(\phi_n, \chi;\, h_1, h_2) = \lambda_r\, m(\phi_n, \chi;\, h_1, h_2) \qquad \forall \chi \in \mathcal V_n .
+$$
+
+In matrix form, write $\phi \approx V q$ with the reduced coordinates $q \in \mathbb R^n$, and require the residual $K V q - \lambda_r M V q$ to be orthogonal to every
+basis vector:
+
+$$
+K_r\, q = \lambda_r\, M_r\, q, \qquad K_r = V^{\mathsf T} K V, \qquad M_r = V^{\mathsf T} M V .
+$$
+
+Both matrices are $7 \times 7$, symmetric and positive definite. The smallest $\lambda_r$ is the minimum of $q^{\mathsf T} K_r q / q^{\mathsf T} M_r q$, so in exact
+arithmetic it is never below the full-order $\lambda_1$.
 
 `reduced_operators` projects each unit-coefficient block once, so a new $(h_1, h_2)$ only needs small dense sums:
 
 $$
-K_r = \sum_{\text{seg}} \left( EI\, V^\top K_{\text{bend}} V + \kappa G A\, V^\top K_{\text{shear}} V \right), \qquad
-M_r = \sum_{\text{seg}} \left( \rho A\, V^\top M_{\text{trans}} V + \rho I\, V^\top M_{\text{rot}} V \right).
+\begin{aligned}
+K_r &= \sum_{s=1}^{2} \left( EI_s\, V^{\mathsf T} K^{\text{bend}}_s V + \kappa G A_s\, V^{\mathsf T} K^{\text{shear}}_s V \right), \\
+M_r &= \sum_{s=1}^{2} \left( \rho A_s\, V^{\mathsf T} M^{\text{trans}}_s V + \rho I_s\, V^{\mathsf T} M^{\text{rot}}_s V \right),
+\end{aligned}
+$$
+
+$$
+K^{\text{bend}}_s = \begin{bmatrix} 0 & 0 \\ 0 & D_s \end{bmatrix}, \quad
+K^{\text{shear}}_s = \begin{bmatrix} D_s & C_s \\ C_s^{\mathsf T} & H_s \end{bmatrix}, \quad
+M^{\text{trans}}_s = \begin{bmatrix} H_s & 0 \\ 0 & 0 \end{bmatrix}, \quad
+M^{\text{rot}}_s = \begin{bmatrix} 0 & 0 \\ 0 & H_s \end{bmatrix} .
 $$
 
 ```python
@@ -111,6 +252,14 @@ M_r += rhoA * self.Mtrans_r[region] + rhoI * self.Mrot_r[region]
 vals, vecs = eigh(K_r, M_r)
 ```
 
+`rom_solver` keeps the eigenvector of the smallest eigenvalue. It rebuilds $V q$ and applies the same scale and sign rule as the FOM to $q$.
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 32 full eigen-solves, one SVD, projection of the eight blocks | yes |
+| Online, per $(h_1, h_2)$ | eight coefficients, small sums, one $7 \times 7$ eigenproblem | no |
+| Online, scale and sign | rebuild $V q$ to find $\max_i \lvert w_i \rvert$ and the sign of $w(L)$ | yes, one matrix–vector product |
+
 The ROM coordinates give the whole mode shape, not a fluctuation about a mean, so pass a zero [reference state](../appendix/glossary.qmd#reference-state):
 
 ```python
@@ -119,7 +268,8 @@ rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=zero, test_ref=z
 rom_error, speed_up = rom.run_rom_simulation()
 ```
 
-The reduced frequencies are kept in `rom.omega_rom` (rad/s).
+The reduced frequencies $\sqrt{\lambda_r}$ are kept in `rom.omega_rom` (rad/s). On this fine mesh, round-off limits the full-order frequency to about four digits. In a check over the
+32 test samples, the FOM and ROM frequencies differed by at most $1.5 \times 10^{-4}$ in relative terms, with either sign.
 
 ## Results
 

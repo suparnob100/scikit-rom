@@ -82,6 +82,7 @@ website:
               - tutorials/beam-buckling-2d.qmd
               - tutorials/hyperelasticity-3d.qmd
               - tutorials/axial-bar-nonlinear.qmd
+              - tutorials/beam-lame.qmd
           - section: "Structural dynamics"
             contents:
               - tutorials/beam-vibration-3d.qmd

@@ -26,9 +26,57 @@ $$
 - Newmark (average acceleration), $t \in [0, 120]$, 2,000 stored states.
 - Parameters: $E \in [3, 10] \times 10^6$, $\nu \in [0.2, 0.4]$. 16 runs: 8 for training, 8 for testing.
 
+This is the model of [3D transient elasticity](beam-vibration-3d.qmd). That page gives the strong form, the weak form, the matrices $M$, $C$, $K$, the load $f$
+and the Newmark step.
+
 For a second-order system, energy closure uses the velocity $\dot u$ as the field, the damping
 matrix $C$ as the dissipative operator, and the load $f$ for the work input.
 
+## The energy balance
+
+This section derives the two energies that the method watches, and gives them as the code computes them.
+
+Multiply the equation of motion by $\dot u^{\mathsf T}$. $M$ and $K$ are symmetric and constant in time, so
+
+$$
+\frac{d}{dt} \underbrace{\Big( \tfrac12\, \dot u^{\mathsf T} M \dot u + \tfrac12\, u^{\mathsf T} K u \Big)}_{\mathcal E(t)}
+= f^{\mathsf T} \dot u - \dot u^{\mathsf T} C \dot u .
+$$
+
+Integrate over the window $[0, T]$, with $T = 120$. The bar starts from rest, so $\mathcal E(0) = 0$ and
+
+$$
+\mathcal E(T) = \underbrace{\int_0^T f^{\mathsf T} \dot u \, dt}_{\text{work input } W_f}
+- \underbrace{\int_0^T \dot u^{\mathsf T} C\, \dot u \, dt}_{\text{energy dissipated } W_d} .
+$$
+
+Now replace the velocity by its projection on the first $P$ POD modes, $V_P = [v_1, \dots, v_P]$. At the stored time $t_j$ the modal velocities are
+$a_j = V_P^{\mathsf T} \dot u(t_j)$, and the projected velocity is $V_P\, a_j$. The code sums over the training runs $r$ and the time levels $j$:
+
+$$
+\begin{aligned}
+W_d(P) &= \sum_r \sum_j \omega_j\, a_j^{\mathsf T} \big( V_P^{\mathsf T} C_r V_P \big)\, a_j, \\
+W_f(P) &= \sum_r \sum_j \omega_j\, \big( V_P^{\mathsf T} f(t_j) \big)^{\mathsf T} a_j .
+\end{aligned}
+$$
+
+$C_r$ and $a_j$ belong to run $r$. The weights are those of the trapezoidal rule: $\omega_j = \Delta t$, and $\Delta t / 2$ at the two ends. The modes come from the
+displacements. They are orthonormal, and no reference state is subtracted from the velocities.
+
+The closure errors compare each energy with its value at the largest size $P_{\max}$. The selected size is the smallest one where both are below the tolerance $\tau$:
+
+$$
+e_d(P) = \left\lvert 1 - \frac{W_d(P)}{W_d(P_{\max})} \right\rvert, \qquad
+e_f(P) = \left\lvert 1 - \frac{W_f(P)}{W_f(P_{\max})} \right\rvert,
+$$
+
+$$
+P^\ast = \min \{\, P : e_d(P) < \tau \ \text{and}\ e_f(P) < \tau \,\} .
+$$
+
+The stored energy $\mathcal E(T)$ is not part of the test. On the full-order training runs the balance itself closes:
+$W_f - W_d - \mathcal E(T)$ is $7.5 \times 10^{-5}$ of $W_f$. The rest is the error of the trapezoidal rule. The Newmark step satisfies its own discrete balance, with the mean velocity and
+the mean load of each step, up to round-off.
 ## Steps
 
 This section takes you from snapshots to the selected basis size.

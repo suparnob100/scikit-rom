@@ -11,18 +11,88 @@ categories: ["Heat transfer"]
 
 ## The problem
 
-This section states the PDE and its parameter.
+This section states the PDE and its parameter, then derives the weak form.
 
-You solve the Poisson problem on a star-shaped domain $\Omega$ with zero temperature on the whole boundary:
+### Problem statement
+
+A star-shaped plate is held at zero temperature on its whole boundary. Its heat source is a sine wave along the diagonal, a function of $x + y$ only.
+Given the frequency $\mu$ of the source, find the steady temperature $T(x, y)$.
+
+The domain $\Omega$ is a five-pointed star centred at the origin. Its tips are at distance 1.618 from the centre, and its inward corners at distance 1.
+
+### Strong form
+
+Find $T : \Omega \to \mathbb R$ with
 
 $$
--\nabla^2 T = \sin\big(\mu\,(x + y)\big) \ \text{in } \Omega, \qquad T = 0 \ \text{on } \partial\Omega .
+\begin{aligned}
+-\nabla^2 T &= \sin\big(\mu\,(x + y)\big) && \text{in } \Omega, \\
+T &= 0 && \text{on } \partial\Omega .
+\end{aligned}
 $$
 
-- $\mu \in [0.2, 6]$ is the source frequency (`q_param`).
-- The conductivity is 1: `k_param` is never passed, so the form `a` uses its default of 1.0.
+The conductivity is 1: `k_param` is never passed, so the form `a` uses its default of 1.0.
 
-The source is not [affine](../appendix/glossary.qmd#affine) in $\mu$: you cannot write it as fixed fields times functions of $\mu$ alone. So the load vector is reassembled for every parameter. The stiffness matrix is assembled once.
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $\mu$ (`q_param`) | $[0.2, 6]$ | frequency of the source |
+
+The parameter appears only in the source. The operator, the domain and the boundary condition do not depend on it.
+
+### Weak form
+
+Multiply the equation by a test function $v$ that vanishes on $\partial\Omega$ and integrate by parts. With the outward unit normal $\mathbf n$,
+
+$$
+-\int_\Omega (\nabla^2 T)\, v \, d\Omega
+= \int_\Omega \nabla T \cdot \nabla v \, d\Omega - \int_{\partial\Omega} (\nabla T \cdot \mathbf n)\, v \, ds .
+$$
+
+The boundary integral is zero, because $v = 0$ on $\partial\Omega$. With $\mathcal V = H^1_0(\Omega)$, the functions in $H^1(\Omega)$ that vanish on $\partial\Omega$,
+the [weak form](../appendix/glossary.qmd#weak-form) is: find $T \in \mathcal V$ such that
+
+$$
+\underbrace{\int_\Omega \nabla T \cdot \nabla v \, d\Omega}_{a(T, v)}
+= \underbrace{\int_\Omega \sin\big(\mu\,(x + y)\big)\, v \, d\Omega}_{b(v; \mu)} \qquad \forall v \in \mathcal V .
+$$
+
+The form $a$ is symmetric. It is coercive on $\mathcal V$ by Poincaré's inequality. So the problem has one solution for every $\mu$.
+
+### The load is not affine
+
+An [affine](../appendix/glossary.qmd#affine) load would be a finite sum of fixed fields with weights that depend only on $\mu$:
+
+$$
+\sin\big(\mu\,(x + y)\big) = \sum_{m=1}^{M} \theta_m(\mu)\, g_m(x, y) \qquad \text{for all } \mu .
+$$
+
+No finite $M$ can do this. Such a sum gives at most $M$ linearly independent sources, but sines with different frequencies $\mu > 0$ are all linearly independent.
+The parameter sits inside the sine, next to $x + y$, and cannot be pulled out of the integral.
+
+So the load vector is reassembled for every parameter. The stiffness matrix does not depend on $\mu$ and is assembled once.
+
+## The full model
+
+This section turns the weak form into the finite element system that the ROM approximates.
+
+Take the space $\mathcal V_h \subset \mathcal V$ of continuous Q1 functions on the quadrilateral mesh, with basis functions $\varphi_1, \dots, \varphi_N$.
+Write $T_h = \sum_j T_j \varphi_j$ and test with every $\varphi_i$. The [full-order model](../appendix/glossary.qmd#fom) (FOM) is the linear system
+
+$$
+K\, T = b(\mu), \qquad K_{ij} = \int_\Omega \nabla \varphi_j \cdot \nabla \varphi_i \, d\Omega .
+$$
+
+The load integral is computed with a quadrature rule, element by element:
+
+$$
+b_i(\mu) = \int_\Omega \sin\big(\mu\,(x + y)\big)\, \varphi_i \, d\Omega
+\approx \sum_{e} \sum_{p} w_{ep}\, \sin\big(\mu\,(x_{ep} + y_{ep})\big)\, \varphi_i(x_{ep}, y_{ep}),
+$$
+
+with the points $(x_{ep}, y_{ep})$ and weights $w_{ep}$ of element $e$. The mesh has 20,480 elements with 9 points each, so one load vector takes 184,320 evaluations of the sine.
+There are $N = 20{,}801$ [DOFs](../appendix/glossary.qmd#dofs), of which 640 are fixed at zero by the boundary condition.
 
 ## Problem folder
 
@@ -81,19 +151,55 @@ n_sel, U = svd_mode_selector(LS_train_ms, tolerance=1e-7, modes=True,
 V_sel = U[:, :n_sel]
 ```
 
-At `tolerance=1e-7` the selector kept 9 modes.
+The columns of the centred snapshot matrix are the training solutions minus their mean $\bar T$. The basis $V \in \mathbb R^{N \times n}$ is made of
+its first $n$ left singular vectors, and the selector keeps the smallest $n$ with
+
+$$
+S = \big[\, T^1 - \bar T \ \cdots \ T^{32} - \bar T \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-7} .
+$$
+
+At `tolerance=1e-7` the selector kept 9 modes. The source is not affine, but it changes smoothly with $\mu$, and the singular values fall fast:
+$\sigma_5 / \sigma_1 = 9.5 \times 10^{-3}$ and $\sigma_9 / \sigma_1 = 8.7 \times 10^{-8}$. A small basis is enough. The missing affine split costs time, not accuracy.
+
+Every snapshot is zero on $\partial\Omega$, so $\bar T$ and all modes are too, up to round-off, and any $\bar T + V c$ satisfies the boundary condition.
 
 ## Reduced model
 
-This section shows the ROM solve.
+This section derives the Galerkin ROM and shows what the load costs online.
 
-With $T \approx \bar T + V a$, where $a$ holds the [mode](../appendix/glossary.qmd#mode) weights, [Galerkin projection](../concepts/galerkin.qmd) gives
+The modes span a small space $\mathcal V_n \subset \mathcal V_h$. The [Galerkin](../appendix/glossary.qmd#galerkin) ROM is the weak form restricted to it:
+find $T_n \in \bar T + \mathcal V_n$ such that
 
 $$
-(V^\top K V)\,a = V^\top b(\mu) - V^\top K \bar T .
+a(T_n, v_n) = b(v_n; \mu) \qquad \forall v_n \in \mathcal V_n .
 $$
 
-`reduced_operators` builds $K_r = V^\top K V$ once and stores $K_r^{-1} V^\top K \bar T$ as `A_mat`. Each ROM call reassembles $b(\mu)$ on the full mesh and projects it:
+In matrix form, write $T \approx \bar T + V c$, where $c \in \mathbb R^n$ holds the [mode](../appendix/glossary.qmd#mode) weights, and require the residual
+$b(\mu) - K(\bar T + V c)$ to be orthogonal to every mode. See [Galerkin projection](../concepts/galerkin.qmd).
+
+$$
+K_r\, c = V^{\mathsf T} b(\mu) - V^{\mathsf T} K \bar T, \qquad K_r = V^{\mathsf T} K V .
+$$
+
+Solve for $c$:
+
+$$
+c = K_r^{-1}\, V^{\mathsf T} b(\mu) - K_r^{-1}\, V^{\mathsf T} K \bar T .
+$$
+
+$K_r$ is $9 \times 9$, symmetric and positive definite. It does not depend on $\mu$, and neither does the last term. Only $V^{\mathsf T} b(\mu)$ changes.
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 32 full solves, one SVD, $K_r$ and $K_r^{-1} V^{\mathsf T} K \bar T$ | yes |
+| Online, per $\mu$: load | assemble $b(\mu)$ over all 20,480 elements, then $V^{\mathsf T} b(\mu)$ | **yes** |
+| Online, per $\mu$: solve | solve a $9 \times 9$ system, subtract a fixed vector | no |
+| Only if the field is needed | $T = \bar T + V c$ | yes, one matrix–vector product |
+
+The ROM saves the sparse solve, but not the assembly of the load. That assembly takes almost all of the time to compute $c$, and it limits the speed-up.
+
+`reduced_operators` builds $K_r$ once and stores $K_r^{-1} V^{\mathsf T} K \bar T$ as `A_mat`. Each ROM call reassembles $b(\mu)$ on the full mesh and projects it:
 
 ```python
 self.K_r = self.U.T @ (K_a @ self.U)
@@ -122,9 +228,9 @@ The numbers come from executing `problem_4.ipynb` with `generate_data = True` in
 | POD modes | 9 |
 | Relative $L_2$ error (all test data) | 2.05e-09 |
 | Max relative $L_2$ error over samples | 1.81e-08 |
-| Speed-up (31 test points) | median 8.6x, range 7.3x–11.2x, mean 8.8x |
+| Speed-up (31 test points) | median about 8.0x, range about 5.8x–9.8x |
 
-The speed-ups come from one later ROM run of the notebook on this workstation (saved FOM data, fresh online ROM run). The first test point is left out because it includes one-time setup. Speed-ups vary from run to run. The figure is from the earlier run.
+The first test point is left out because it includes one-time setup. The values are read from the plot below. Speed-ups vary from run to run.
 
 The speed-up is modest because the load is reassembled on the full mesh each time.
 

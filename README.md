@@ -403,7 +403,7 @@ described in the module docstring.
 
 ## Examples
 
-The `examples/` folder holds 14 notebooks and one Studio study across mechanics, heat transfer,
+The `examples/` folder holds 14 notebooks and two Studio studies across mechanics, heat transfer,
 reaction–diffusion and transport:
 
 | Problem | Notebook |
@@ -411,6 +411,7 @@ reaction–diffusion and transport:
 | 3D transient elasticity | `examples/computational_mechanics/dynamic/linear/problem_3d_transient_elasticity/problem_beam_vibration_3d.ipynb` |
 | 3D linear elasticity | `examples/computational_mechanics/linear/problem_3d_linear_elasticity/problem_1.ipynb` |
 | Plate with a hole | `examples/computational_mechanics/linear/problem_plate_hole_elasticity/problem_2.ipynb` |
+| Clamped 3D beam with three face loads (Studio study) | `examples/computational_mechanics/linear/problem_3d_beam_lame/study.json` |
 | 2D beam buckling | `examples/computational_mechanics/non_linear/problem_2d_beam_buckling/problem_beam_buckling.ipynb` |
 | 3D hyperelasticity | `examples/computational_mechanics/non_linear/problem_3d_hyperelasticity/problem_1_h.ipynb` |
 | 3D hyperelasticity (serial) | `examples/computational_mechanics/non_linear/problem_3d_hyperelasticity/problem_1_h_serial.ipynb` |

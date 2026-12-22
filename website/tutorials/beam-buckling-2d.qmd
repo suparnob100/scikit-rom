@@ -11,22 +11,134 @@ categories: ["Solid mechanics"]
 
 ## The problem
 
-This section states the model, the loading and the parameter.
+This section states the model, the loading and the parameter, then derives the weak form.
 
-A beam $[0,10]\times[-0.25, 0.25]$ is compressed past its buckling load. You minimize the Saint Venant–Kirchhoff energy
+### Problem statement
+
+A slender beam is clamped at both ends and shortened along its axis, past the point where it buckles. A very small lateral load makes it buckle upward.
+Given Poisson's ratio $\nu$, find the displacement $\mathbf u$ of the buckled beam.
+
+The undeformed beam is $\Omega = (0,10) \times (-0.25, 0.25)$, in plane strain. All integrals and derivatives refer to it.
+
+| Boundary | Edge | Condition |
+|---|---|---|
+| $\Gamma_L$ | $x = 0$ | clamped, $\mathbf u = \mathbf 0$ |
+| $\Gamma_R$ | $x = 10$ | pushed in, $\mathbf u = (-0.12,\, 0)$ |
+| the rest | $y = \pm 0.25$ | traction free |
+
+### Strong form
+
+Find $\mathbf u : \Omega \to \mathbb R^2$ with
 
 $$
-\Pi(u) = \int_\Omega \tfrac12\, S(E) : E \,dx - \int_\Omega q\, u_y \,dx,
-\qquad E = \tfrac12(\nabla u + \nabla u^\top + \nabla u^\top \nabla u),
-\qquad S = 2\mu E + \lambda \operatorname{tr}(E) I .
+\begin{aligned}
+-\nabla \cdot \mathbf P(\mathbf u) &= q\, \mathbf e_y && \text{in } \Omega, \\
+\mathbf u &= \mathbf 0 && \text{on } \Gamma_L, \\
+\mathbf u &= (-0.12,\, 0) && \text{on } \Gamma_R, \\
+\mathbf P(\mathbf u)\, \mathbf n &= \mathbf 0 && \text{on } y = \pm 0.25 ,
+\end{aligned}
 $$
 
-Here $E$ is the Green–Lagrange strain and $S$ the second Piola–Kirchhoff stress.
+with the lateral load $q = 5 \times 10^{-6}$ per unit area. The material is Saint Venant–Kirchhoff:
 
-- Left end: clamped, $u = 0$.
-- Right end: $u_x = -0.12$ (axial shortening), $u_y = 0$.
-- A small lateral load $q = 5\times10^{-6}$ breaks the symmetry so the beam buckles upward.
-- Parameter: Poisson's ratio $\nu \in [0.15, 0.45]$. Young's modulus is fixed at 1.
+$$
+\begin{aligned}
+\mathbf F &= \mathbf I + \nabla \mathbf u, \qquad
+\mathbf E = \tfrac12 \big( \mathbf F^{\mathsf T} \mathbf F - \mathbf I \big)
+= \tfrac12 \big( \nabla \mathbf u + \nabla \mathbf u^{\mathsf T} + \nabla \mathbf u^{\mathsf T} \nabla \mathbf u \big), \\
+\mathbf S &= 2 \mu\, \mathbf E + \lambda \operatorname{tr}(\mathbf E)\, \mathbf I, \qquad
+\mathbf P = \mathbf F\, \mathbf S .
+\end{aligned}
+$$
+
+$\mathbf F$ is the deformation gradient, $\mathbf E$ the Green–Lagrange strain, $\mathbf S$ the second and $\mathbf P$ the first Piola–Kirchhoff stress.
+The strain is quadratic in $\nabla \mathbf u$, and this is what lets the model buckle.
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $\nu$ | $[0.15, 0.45]$ | Poisson's ratio |
+
+Young's modulus is fixed at 1. The plane-strain Lamé parameters are
+
+$$
+\mu = \frac{1}{2(1 + \nu)}, \qquad \lambda = \frac{\nu}{(1 + \nu)(1 - 2\nu)} .
+$$
+
+### Weak form
+
+The code does not write the weak form by hand. It writes the potential energy
+
+$$
+\Pi(\mathbf u) = \int_\Omega \Big( \tfrac12\, \mathbf S(\mathbf E) : \mathbf E - q\, u_y \Big)\, dx ,
+$$
+
+and equilibrium means that $\Pi$ is stationary. Let $\mathcal V = \{ \mathbf v \in [H^1(\Omega)]^2 : \mathbf v = \mathbf 0 \text{ on } \Gamma_L \cup \Gamma_R \}$.
+The change of strain in a direction $\mathbf v$ is
+
+$$
+D\mathbf E(\mathbf u)[\mathbf v] = \tfrac12 \big( \mathbf F^{\mathsf T} \nabla \mathbf v + \nabla \mathbf v^{\mathsf T} \mathbf F \big) .
+$$
+
+The [weak form](../appendix/glossary.qmd#weak-form) is the first derivative of $\Pi$ set to zero: find $\mathbf u$ with the given end values such that
+
+$$
+r(\mathbf u; \mathbf v) = \int_\Omega \mathbf S : D\mathbf E(\mathbf u)[\mathbf v] \, dx - \int_\Omega q\, v_y \, dx = 0 \qquad \forall \mathbf v \in \mathcal V .
+$$
+
+It is the same as testing the strong form with $\mathbf v$ and integrating by parts. $\mathbf S$ is symmetric, so $\mathbf S : D\mathbf E[\mathbf v] = \mathbf P : \nabla \mathbf v$,
+and the boundary term $\int_{\partial\Omega} (\mathbf P \mathbf n) \cdot \mathbf v\, ds$ is zero.
+
+The tangent is the second derivative of $\Pi$:
+
+$$
+\begin{aligned}
+k(\mathbf u; \delta\mathbf u, \mathbf v) = \int_\Omega \Big( & 2\mu\, D\mathbf E[\delta \mathbf u] : D\mathbf E[\mathbf v]
++ \lambda \operatorname{tr}(D\mathbf E[\delta \mathbf u]) \operatorname{tr}(D\mathbf E[\mathbf v]) \\
+& + \mathbf S : (\nabla \delta \mathbf u^{\mathsf T} \nabla \mathbf v) \Big)\, dx .
+\end{aligned}
+$$
+
+The first two terms are the material stiffness. The last one is the geometric stiffness: in compression it can be negative and work against the first two.
+So $k$ is symmetric but not always positive, and the solution is not unique.
+
+## The full model
+
+This section turns the weak form into the finite element system and explains the load stepping.
+
+Take continuous, piecewise bilinear (Q1) displacements on the quadrilateral mesh, with basis functions $\boldsymbol\varphi_1, \dots, \boldsymbol\varphi_N$, and write
+$\mathbf u_h = \sum_j u_j \boldsymbol\varphi_j$. Below, $u \in \mathbb R^N$ is the vector of nodal values. The residual vector and the tangent matrix are
+
+$$
+r_i(u) = r(\mathbf u_h; \boldsymbol\varphi_i), \qquad K_{ij}(u) = k(\mathbf u_h; \boldsymbol\varphi_j, \boldsymbol\varphi_i) .
+$$
+
+The [full-order model](../appendix/glossary.qmd#fom) (FOM) is $r_f(u) = 0$ on the [free DOFs](../appendix/glossary.qmd#dofs) $f$. The mesh has 160 elements with $2 \times 2$
+[Gauss points](../appendix/glossary.qmd#quadrature-point), and $N = 410$ DOFs, of which 20 are fixed.
+Both $r$ and $K$ come from automatic differentiation of the energy, so $K$ is the exact derivative of $r$.
+
+**Load stepping.** The load is applied in 16 steps with the factor $t_m = m/16$. Step $m$ sets $u_x = -0.12\, t_m$ on $\Gamma_R$ and uses the lateral load $t_m q$. It starts from the solution
+of the step before; the first one starts from $u = 0$. In each step, [Newton's method](../appendix/glossary.qmd#newton) repeats
+
+$$
+K_{ff}(u^{(s)})\, \delta = -r_f(u^{(s)}), \qquad u_f^{(s+1)} = u_f^{(s)} + \delta ,
+$$
+
+until $\lVert \delta \rVert_2 < 10^{-8}$, with at most 30 steps. The FOM takes full Newton steps, without a line search.
+
+**The solution depends on the load path.** For a perfect clamped column, Euler's formula puts buckling at a shortening of about $4 \pi^2 h^2 / (12 L) = 0.082$, with $h = 0.5$ and $L = 10$. The final
+shortening of 0.12 is past it, so several equilibria exist. We checked this for $\nu = 0.287$:
+
+| Run | Midpoint $u_y$ |
+|---|---|
+| as in the example | 0.358, buckled upward |
+| $q$ replaced by $-q$ | −0.358, buckled downward |
+| $q = 0$ | 0, stays straight |
+| the full load in one step instead of 16 | 0.001, almost straight |
+
+The straight state with $q = 0$ is an equilibrium, but its tangent $K_{ff}$ has a negative eigenvalue, so it is unstable. At the buckled state all eigenvalues are positive.
+The small load $q$ and the 16 steps are what lead the solver to the upward branch.
 
 ## Problem folder
 
@@ -88,19 +200,39 @@ n_sel, modes = svd_mode_selector(
 V_sel = modes[:, :n_sel]
 ```
 
-In our run it selected **7 modes**. See [POD and SVD bases](../concepts/pod.qmd).
+The columns of the centred snapshot matrix are the training solutions minus their mean $\bar u$. The basis $V \in \mathbb R^{N \times n}$ is made of
+its first $n$ left singular vectors, and the selector keeps the smallest $n$ with
+
+$$
+S = \big[\, u^1 - \bar u \ \cdots \ u^{16} - \bar u \,\big] = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-7} .
+$$
+
+In our run it selected **7 modes**. All snapshots have the same values at both ends, so $\bar u$ has them too and every mode is zero there up to round-off.
+Any $\bar u + V a$ therefore satisfies the end conditions, including the shortening of 0.12. All snapshots lie on the upward branch, so the basis describes that branch only. See [POD and SVD bases](../concepts/pod.qmd).
 
 ## Reduced model
 
-This section runs the Newton–Galerkin ROM.
+This section derives the Newton–Galerkin ROM and runs it.
 
-With $u = \bar u + V a$, each [Newton](../appendix/glossary.qmd#newton) step solves the projected system on the [free DOFs](../appendix/glossary.qmd#dofs) $f$, the ones not fixed by a Dirichlet condition:
+The modes span a small space $\mathcal V_n$. The [Galerkin](../appendix/glossary.qmd#galerkin) ROM is the weak form restricted to it: find $\mathbf u_n \in \bar{\mathbf u} + \mathcal V_n$ such that
 
 $$
-V_f^\top K_{ff}(u)\, V_f\, \delta a = -V_f^\top r_f(u).
+r(\mathbf u_n; \mathbf v_n) = 0 \qquad \forall \mathbf v_n \in \mathcal V_n .
 $$
 
-`reduced_operators` implements exactly this:
+In matrix form, write $u = \bar u + V a$ with the reduced coordinates $a \in \mathbb R^n$. This gives $n$ equations, $V_f^{\mathsf T} r_f(\bar u + V a) = 0$.
+Each [Newton](../appendix/glossary.qmd#newton) step solves the projected system on the [free DOFs](../appendix/glossary.qmd#dofs) $f$, the ones not fixed by a Dirichlet condition:
+
+$$
+V_f^{\mathsf T} K_{ff}(u)\, V_f\, \delta = -V_f^{\mathsf T} r_f(u), \qquad a \leftarrow a + \alpha\, \delta .
+$$
+
+- **Start:** the training snapshot with the nearest $\nu$, projected: $a^{(0)} = V^{\mathsf T} (u^j - \bar u)$. It is already buckled, so the ROM needs no load stepping: it solves at full load.
+- **Line search:** $\alpha = 1, \tfrac12, \tfrac14, \dots$, at most 12 halvings, until $\lVert V_f^{\mathsf T} r_f \rVert_2$ decreases.
+- **Stop:** $\lVert \alpha\, \delta \rVert_2 < 10^{-8}$.
+
+`reduced_operators` implements this system:
 
 ```python
 def reduced_operators(self, u_rom, param):
@@ -120,11 +252,40 @@ rom_error, rom_speed_up = rom.run_rom_simulation()
 
 The ROM still assembles the full tangent at every step, so its cost still grows with the mesh size. See [Galerkin projection](../concepts/galerkin.qmd).
 
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 16 training solves with 16 load steps each, one SVD | yes |
+| Online, each Newton step | assemble $r$ and $K$ on the full mesh, project them, solve a $7 \times 7$ system | yes |
+| Online with [ECM](#ecm-hyper-reduction) | evaluate the energy at the kept points only, project, solve a $7 \times 7$ system | evaluation no, projection yes |
+
 ### ECM hyper-reduction
 
 This subsection replaces full assembly with a sparse quadrature (ECM, empirical cubature method). Read [Hernández et al. 2017](../appendix/references.qmd#hernandez2017) for the method and [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025) for a review of hyper-reduction.
 
-ECM picks a few [Gauss points](../appendix/glossary.qmd#quadrature-point) $g$ and weights $w_g$ so that the reduced residual is reproduced on the training states. See [Hyper-reduction](../concepts/hyperreduction.qmd).
+The energy is a sum over [Gauss points](../appendix/glossary.qmd#quadrature-point), $\Pi = \sum_g \omega_g\, \pi_g(u)$, where $\pi_g$ is the energy density at point $g$ and $\omega_g$ its quadrature weight.
+ECM keeps a few points $\mathcal Z$ and multiplies their terms by weights $w_g > 0$:
+
+$$
+\Pi(u) \approx \hat\Pi(u) = \sum_{g \in \mathcal Z} w_g\, \omega_g\, \pi_g(u) .
+$$
+
+The reduced residual and tangent are the first and second derivatives of $\hat\Pi$ with respect to $a$. The tangent is therefore exact and symmetric.
+
+**Training.** Let $\rho_g(u) \in \mathbb R^n$ be the contribution of point $g$ to $V^{\mathsf T} r$, with $\omega_g$ included. The training matrix holds these contributions at the training solutions projected onto
+the basis, $\tilde u^j = \bar u + V V^{\mathsf T} (u^j - \bar u)$:
+
+$$
+G_{(j,i),\,g} = \big(\rho_g(\tilde u^j; \nu^j)\big)_i , \qquad G^{\mathsf T} = Y\, \Sigma\, Z^{\mathsf T} .
+$$
+
+ECM keeps the first `n_components` columns $y_l$ of $Y$, here 32, and looks for points and positive weights that integrate each of them like the full rule:
+
+$$
+\sum_{g \in \mathcal Z} w_g\, (y_l)_g = \sum_{\text{all } g} (y_l)_g , \qquad l = 1, \dots, 32 .
+$$
+
+A greedy loop adds the point that is best aligned with the current error, solves a least-squares problem for the weights, and drops points whose weight is negative. It stops when there are
+as many points as columns, or when the error is zero. The other 80 columns are not integrated exactly. See [Hyper-reduction](../concepts/hyperreduction.qmd).
 
 1. Collect the training matrix from the reduced residual:
 

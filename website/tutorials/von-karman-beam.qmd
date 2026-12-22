@@ -11,20 +11,147 @@ categories: ["Structural dynamics"]
 
 ## The problem
 
-This section gives you the model, the excitation and the parameter.
+This section gives you the model, the excitation and the parameter, then derives the weak form.
 
-A steel beam of span $L = 1$ is clamped at both ends. The unknowns are the axial displacement $u$, the deflection $w$ and the rotation $\theta$. The von Kármán strain couples stretching and bending:
+### Problem statement
+
+A steel beam is clamped at both ends and set in motion by an initial velocity. The largest deflection is between about 0.9 and 1.8 times the thickness in our runs, so the beam also stretches when it bends.
+Given the thickness $h$, find the motion of the beam over three periods.
+
+The beam is the interval $\Omega = (0, L)$ with $L = 1$ m. It has three unknown fields: the axial displacement $u$, the deflection $w$ and the rotation $\theta$ of the cross-section.
+
+| Boundary | Condition |
+|---|---|
+| $x = 0$ and $x = L$ | clamped, $u = w = \theta = 0$ at all times |
+
+### Strong form
+
+Time is measured in periods $T_1(h)$ of the first linear bending mode, $\tau = t / T_1$, so every $h$ runs over the same interval $0 < \tau \le 3$. A dot is a derivative with respect to $\tau$.
+Find $u$, $w$ and $\theta$ with
 
 $$
-N = EA\left(u' + \tfrac12 w'^2\right), \qquad M = EI\,\theta', \qquad Q = \kappa G A\,(w' - \theta).
+\begin{aligned}
+m_A\, \ddot u - N' &= 0, \\
+m_A\, \ddot w - \big( N w' + Q \big)' &= 0, \\
+m_I\, \ddot \theta - M' - Q &= 0 ,
+\end{aligned}
 $$
 
-- Material: $E = 210$ GPa, $\nu = 0.3$, $\rho = 7800$ kg/m³, width $0.05$ m, $\kappa = 5/6$.
-- Parameter: thickness $h \in [0.01, 0.03]$.
-- Start: at rest, with an initial velocity in the shape $\tfrac12(1 - \cos 2\pi x)$, sized for a linear amplitude $A_0 = 0.03$.
-- Time is measured in periods of the first linear mode, so every $h$ runs over 3 periods: $\Delta t = 0.02$, 151 stored states.
-- Mesh: 80 elements, P2 for each of the three fields, 483 [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom).
-- Time integration: generalized-alpha with $\rho_\infty = 0.8$, which damps the highest frequencies, and [Newton's method](../appendix/glossary.qmd#newton) at each step.
+where the axial force $N$, the bending moment $M$ and the shear force $Q$ are
+
+$$
+N = EA\left(u' + \tfrac12 w'^2\right), \qquad M = EI\,\theta', \qquad Q = \kappa G A\,(w' - \theta) .
+$$
+
+The term $\tfrac12 w'^2$ is the von Kármán strain. It couples stretching and bending, and it is the only source of nonlinearity. There is no damping and no load.
+
+At $\tau = 0$ the beam is straight, $u = w = \theta = 0$, and has the velocity
+
+$$
+\dot u = 0, \qquad
+\dot w = 2\pi A_0 \cdot \tfrac12 \Big( 1 - \cos \frac{2\pi x}{L} \Big), \qquad
+\dot \theta = 2\pi A_0 \cdot \frac{\pi}{L} \sin \frac{2\pi x}{L} ,
+$$
+
+so $\dot\theta = (\dot w)'$ and the start has no shear. The factor $2 \pi A_0$ would give the linear beam an amplitude of about $A_0 = 0.03$ m.
+
+### Parameters
+
+| Symbol | Range | Meaning |
+|---|---|---|
+| $h$ | $[0.01, 0.03]$ | thickness in m |
+
+The fixed data are $E = 210$ GPa, $\nu = 0.3$, $\rho = 7800$ kg/m³, the width $b = 0.05$ m and the shear factor $\kappa = 5/6$. The coefficients follow from $h$:
+
+$$
+\begin{aligned}
+EA &= E\, b h, \qquad EI = \frac{E\, b h^3}{12}, \qquad \kappa G A = \kappa\, \frac{E}{2(1 + \nu)}\, b h, \\
+T_1 &= \frac{2\pi L^2}{4.730041^2} \sqrt{\frac{\rho\, b h}{EI}}, \qquad
+m_A = \frac{\rho\, b h}{T_1^2}, \qquad m_I = \frac{\rho\, b h^3}{12\, T_1^2} .
+\end{aligned}
+$$
+
+$T_1$ is the Euler–Bernoulli formula for a clamped–clamped beam. The factors $1 / T_1^2$ come from the scaled time.
+
+### Weak form
+
+Let $\mathcal V = [H^1_0(\Omega)]^3$, the triples of functions that vanish at both ends. Multiply the three equations by test functions $\delta u$, $\delta w$, $\delta \theta$, add them and integrate by parts.
+All boundary terms vanish at the clamps. The [weak form](../appendix/glossary.qmd#weak-form) is: find $\mathbf u = (u, w, \theta)$ in $\mathcal V$ at every time such that, for all $\delta\mathbf u = (\delta u, \delta w, \delta\theta) \in \mathcal V$,
+
+$$
+\int_0^L \big( m_A\, (\ddot u\, \delta u + \ddot w\, \delta w) + m_I\, \ddot\theta\, \delta\theta \big)\, dx + R(\mathbf u; \delta \mathbf u) = 0 ,
+$$
+
+$$
+R(\mathbf u; \delta\mathbf u) = \int_0^L \Big( N\,(\delta u' + w'\,\delta w') + M\,\delta\theta' + Q\,(\delta w' - \delta\theta) \Big)\, dx .
+$$
+
+The integral of $R$ splits into a linear part and a nonlinear part, $R = R^{\text{lin}} + R^{\text{nl}}$:
+
+$$
+\begin{aligned}
+R^{\text{lin}} &= \int_0^L \Big( EA\, u'\, \delta u' + EI\, \theta'\, \delta\theta' + \kappa G A\, (w' - \theta)(\delta w' - \delta\theta) \Big)\, dx, \\
+R^{\text{nl}} &= \int_0^L EA \Big( \tfrac12 w'^2\, \delta u' + \big( u' + \tfrac12 w'^2 \big)\, w'\, \delta w' \Big)\, dx .
+\end{aligned}
+$$
+
+The tangent is the derivative of $R$ in a direction $(\hat u, \hat w, \hat\theta)$, with $\hat N = EA\, (\hat u' + w' \hat w')$:
+
+$$
+\begin{aligned}
+J = \int_0^L \Big( & \hat N\, (\delta u' + w'\, \delta w') + N\, \hat w'\, \delta w' \\
+& + EI\, \hat\theta'\, \delta\theta' + \kappa G A\, (\hat w' - \hat\theta)(\delta w' - \delta\theta) \Big)\, dx .
+\end{aligned}
+$$
+
+$J$ is symmetric. The term with $N$ can make it indefinite when $N < 0$, that is, in compression.
+
+## The full model
+
+This section turns the weak form into a system of ordinary differential equations and integrates it in time.
+
+Each field is continuous and piecewise quadratic (P2) on 80 elements. All nodal values are collected in one vector $\mathbf d(\tau) \in \mathbb R^N$ with $N = 483$ [dofs](../appendix/glossary.qmd#dofs) (degrees of freedom), of which 6 are fixed
+at zero. On the free dofs, the [full-order model](../appendix/glossary.qmd#fom) (FOM) is
+
+$$
+\mathbf M\, \ddot{\mathbf d} + \mathbf R(\mathbf d) = \mathbf 0, \qquad \mathbf d(0) = \mathbf 0, \qquad \dot{\mathbf d}(0) = \mathbf v_0 ,
+$$
+
+where $\mathbf M$ is the consistent mass matrix, $\mathbf R$ the residual vector and $\mathbf v_0$ holds the nodal values of the initial velocity.
+
+**Time integration.** The generalized-alpha method uses the step $\Delta\tau = 0.02$, which gives 151 stored states. With $\rho_\infty = 0.8$ its constants are
+
+$$
+\begin{aligned}
+\alpha_m &= \frac{2\rho_\infty - 1}{\rho_\infty + 1} = \tfrac13, \qquad & \alpha_f &= \frac{\rho_\infty}{\rho_\infty + 1} = \tfrac49, \\
+\gamma &= \tfrac12 - \alpha_m + \alpha_f = \tfrac{11}{18}, \qquad & \beta &= \tfrac14 (1 - \alpha_m + \alpha_f)^2 = \tfrac{25}{81} .
+\end{aligned}
+$$
+
+Values $\rho_\infty < 1$ damp the highest frequencies. The first acceleration solves $\mathbf M \mathbf a_0 = -\mathbf R(\mathbf d_0)$. Each step then finds $\mathbf d_{m+1}$ from
+
+$$
+\mathbf M \big( (1 - \alpha_m)\, \mathbf a_{m+1} + \alpha_m \mathbf a_m \big) + (1 - \alpha_f)\, \mathbf R(\mathbf d_{m+1}) + \alpha_f\, \mathbf R(\mathbf d_m) = \mathbf 0 ,
+$$
+
+$$
+\begin{aligned}
+\mathbf a_{m+1} &= \frac{1}{\beta \Delta\tau^2} \Big( \mathbf d_{m+1} - \mathbf d_m - \Delta\tau\, \mathbf v_m - \Delta\tau^2 \big( \tfrac12 - \beta \big)\, \mathbf a_m \Big), \\
+\mathbf v_{m+1} &= \mathbf v_m + \Delta\tau\, \big( (1 - \gamma)\, \mathbf a_m + \gamma\, \mathbf a_{m+1} \big) .
+\end{aligned}
+$$
+
+The scheme averages the two force vectors, not the two states.
+
+**Newton's method.** Call the left side of the step equation $\mathbf g(\mathbf d_{m+1})$. [Newton's method](../appendix/glossary.qmd#newton) repeats
+
+$$
+\Big( \frac{1 - \alpha_m}{\beta \Delta\tau^2}\, \mathbf M + (1 - \alpha_f)\, \mathbf J(\mathbf d_{m+1}) \Big)\, \boldsymbol\delta = -\mathbf g(\mathbf d_{m+1}), \qquad
+\mathbf d_{m+1} \leftarrow \mathbf d_{m+1} + \boldsymbol\delta .
+$$
+
+It starts from the state with constant acceleration, $\mathbf a_{m+1} = \mathbf a_m$, and takes full steps. It stops when $\lVert \mathbf g \rVert_2$ is below $10^{-9}$ times its largest part, with at most 25 steps.
+The coded tangent `J` is the exact derivative of the coded residual `R`, not a simplified one.
 
 ## Problem folder
 
@@ -37,11 +164,7 @@ This section tells you what each file holds. The folder was written by the sciki
 - `bilinear_forms.py`: the Jacobian `J`, `J_nonlinear` and the mass form `MASS`.
 - `problem_def.py`: [FOM](../appendix/glossary.qmd#fom) (full-order model), Galerkin ROM, ECSW/ECM solvers and residual-greedy hooks.
 
-The residual is the weak form of the three stress resultants:
-
-$$
-R = \int N\,(\delta u' + w'\,\delta w') + M\,\delta\theta' + Q\,(\delta w' - \delta\theta)\; dx ,
-$$
+`R` is the residual of [the weak form](#weak-form):
 
 ```python
 @LinearForm
@@ -53,7 +176,7 @@ def R(u_t, w_t, th_t, w_):
     return N * (grad(u_t)[0] + grad(w)[0] * grad(w_t)[0]) + M * grad(th_t)[0] + Q * (grad(w_t)[0] - th_t)
 ```
 
-`fom_solver` integrates $M\ddot u + R(u) = 0$ with the library integrator:
+`fom_solver` integrates $\mathbf M \ddot{\mathbf d} + \mathbf R(\mathbf d) = \mathbf 0$ with the library integrator. `C` is `None` here, because the study has no damping:
 
 ```python
 X, _, _ = generalized_alpha_nonlinear(M, C, residual, tangent, u0[free], v0[free], TIMES,
@@ -93,11 +216,79 @@ n_sel, U = svd_mode_selector(X, tolerance=1e-4, modes=True)
 V_sel = U[:, :n_sel]
 ```
 
+The initial state is the straight beam, so $\mathbf d_{\text{ref}} = \mathbf 0$. The snapshot matrix has one column for every stored state of every training run, $38 \times 151 = 5738$ columns.
+The basis $V \in \mathbb R^{N \times n}$ is made of its first $n$ left singular vectors, and the selector keeps the smallest $n$ with
+
+$$
+S = \big[\, \mathbf d^1_0 \ \cdots \ \mathbf d^1_{150} \ \ \mathbf d^2_0 \ \cdots \ \mathbf d^{38}_{150} \,\big] - \mathbf d_{\text{ref}} \mathbf 1^{\mathsf T} = V_{\text{all}}\, \Sigma\, Z^{\mathsf T}, \qquad
+\sqrt{\frac{\sum_{i \ge n} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-4} .
+$$
+
+In our run it selected 8 modes. Each mode holds all three fields $u$, $w$ and $\theta$. Every snapshot is zero at the clamps, so every mode is too, and any $\mathbf d_{\text{ref}} + V q$ satisfies the boundary conditions.
+
 ## Reduced model
 
-This section runs the [Galerkin](../appendix/glossary.qmd#galerkin) ROM and an ECSW [hyper-reduced](../appendix/glossary.qmd#hyper-reduction) ROM. For a review of hyper-reduction methods, read [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025).
+This section derives and runs the [Galerkin](../appendix/glossary.qmd#galerkin) ROM and an ECSW [hyper-reduced](../appendix/glossary.qmd#hyper-reduction) ROM. For a review of hyper-reduction methods, read [Bhattacharyya et al. 2025](../appendix/references.qmd#bhattacharyya2025).
 
-1. Galerkin ROM: `rom_solver` runs the same generalized-alpha scheme on the reduced coordinates $q$, with $V^\top M V\,\ddot q + V^\top R(u_{\mathrm{ref}} + Vq) = 0$:
+### Galerkin ROM
+
+The modes span a small space $\mathcal V_n$. The Galerkin ROM is the weak form restricted to it, for the unknown and for the test functions. In matrix form, write $\mathbf d(\tau) \approx \mathbf d_{\text{ref}} + V q(\tau)$ with the reduced
+coordinates $q \in \mathbb R^n$ and project the equation of motion on every mode:
+
+$$
+V^{\mathsf T} \mathbf M V\, \ddot q + V^{\mathsf T} \mathbf R(\mathbf d_{\text{ref}} + V q) = 0, \qquad
+q(0) = 0, \qquad \dot q(0) = V^{\mathsf T} \mathbf v_0 .
+$$
+
+The initial velocity is projected, because the modes are built from displacements and need not contain it exactly.
+The time scheme, the step and the Newton test are those of the full model, now with $n = 8$ unknowns and the tangent $V^{\mathsf T} \mathbf J V$.
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 38 training runs, one SVD, training of the weights | yes |
+| Online, once per $h$ | assemble and project the mass matrix and, with hyper-reduction, the linear part of $\mathbf R$ | yes |
+| Online, each Newton step, Galerkin ROM | assemble $\mathbf R$ and $\mathbf J$ on the full mesh, project them, solve an $8 \times 8$ system | yes |
+| Online, each Newton step, hyper-reduced ROM | assemble the nonlinear part on the kept samples only, solve an $8 \times 8$ system | no |
+
+### Hyper-reduction
+
+The linear part of $\mathbf R$ needs no sampling. For a given $h$ it is one small matrix, $K_r = V^{\mathsf T} \mathbf K^{\text{lin}} V$, computed once per run. Only the nonlinear part is approximated,
+
+$$
+V^{\mathsf T} \mathbf R(V q) \approx K_r\, q + \sum_{\xi_e > 0} \xi_e\, V^{\mathsf T} \mathbf R^{\text{nl}}_e(V q), \qquad
+V^{\mathsf T} \mathbf J V \approx K_r + \sum_{\xi_e > 0} \xi_e\, V^{\mathsf T} \mathbf J^{\text{nl}}_e V ,
+$$
+
+where $e$ runs over elements for ECSW and over quadrature points, with their quadrature weight included, for ECM. The weights satisfy $\xi_e \ge 0$. The approximate tangent is the exact derivative of the approximate residual.
+
+**Training.** The training states are all stored states of the training runs, projected onto the basis: $\tilde{\mathbf d}^s = V V^{\mathsf T} \mathbf d^s$ for state $s$. The training matrix holds the contribution of every element, or point, to every reduced equation,
+with $v_i$ the mode $i$:
+
+$$
+G_{(s,i),\,e} = v_i^{\mathsf T}\, \mathbf R^{\text{nl}}_e(\tilde{\mathbf d}^s; h^s) .
+$$
+
+It has $38 \times 151 \times 8$ rows. `stack_row_compressed` replaces it by $\Sigma Z^{\mathsf T}$ from its SVD $G = X \Sigma Z^{\mathsf T}$, without the singular values below $10^{-13} \sigma_1$. This keeps $G^{\mathsf T} G$, so least-squares
+fits of the weights do not change. Below, $G$ is this compressed matrix. The weights $\xi = \mathbf 1$ give the full sum, so good weights satisfy $G \xi \approx G \mathbf 1$.
+
+- **ECSW** looks for a sparse $\xi \ge 0$ with
+
+  $$
+  \max_i \big\lvert (G \xi - G \mathbf 1)_i \big\rvert \le 10^{-10} \max_i \big\lvert (G \mathbf 1)_i \big\rvert .
+  $$
+
+  An active-set solver adds one element at a time and stops when this test holds, or when no other element improves the fit.
+- **ECM** takes the SVD $G^{\mathsf T} = Y \Sigma Z^{\mathsf T}$ and keeps the columns $y_l$ of $Y$ up to the numerical rank. It looks for points $\mathcal Z$ and positive weights with
+
+  $$
+  \sum_{g \in \mathcal Z} \xi_g\, (y_l)_g = \sum_{\text{all } g} (y_l)_g \qquad \text{for every kept } l .
+  $$
+
+  A greedy loop adds the point that is best aligned with the current error, solves for the weights and drops points with a negative weight. It stops when there are as many points as columns, or when the error is zero.
+
+### Run both models
+
+1. Galerkin ROM: `rom_solver` runs the same generalized-alpha scheme on the reduced coordinates $q$:
 
    ```python
    rom = master.rom_simulation(V_sel=V_sel, n_sel=n_sel, train_ref=u_ref, test_ref=u_ref)
@@ -128,10 +319,9 @@ This section reports one run of the calls above, on the author's workstation.
 | Modes / elements | 8 POD modes of 483 dofs | 17 of 80 elements |
 | Mean test error | 0.25 % | 0.25 % |
 | Worst test error | 0.56 % | 0.56 % |
-| Mean FOM / ROM wall-time ratio | 1.8× | 2.6× |
 
 - FOM snapshot generation took 161 s for 64 runs. ECSW training took 6.7 s.
-- The FOM has only 483 dofs, so the speed-ups are small. ECSW matches the Galerkin error to the digits shown.
+- ECSW matches the Galerkin error to the digits shown. The speed-ups of all three reduced models, timed in one session, are in the table under [ECM run](#ecm-run).
 
 ![Midspan deflection $w(0.5)$ of one test case ($h = 0.0110$): FOM, Galerkin ROM and ECSW overlap.](../assets/images/tutorials/von-karman-beam/midspan.png){fig-alt="Midspan deflection w(0.5) of one test case (h = 0.0110): FOM, Galerkin ROM and ECSW overlap."}
 
@@ -160,7 +350,7 @@ The Galerkin ROM and ECSW were run again in the same session, for a fair timing.
 | Speed-up, median (range) | 2.3× (1.4×–2.9×) | 3.5× (2.1×–4.3×) | 3.0× (1.8×–3.5×) |
 | Speed-up, mean | 2.2× | 3.3× | 2.8× |
 
-- All 13 test runs are counted. The numbers come from one run on this workstation. Speed-ups vary from run to run.
+- The FOM has only 483 dofs, so the speed-ups are small. All 13 test runs are counted. The numbers come from one run on this workstation. Speed-ups vary from run to run.
 - ECM matches the Galerkin error to the digits shown. It is slower than ECSW here because its 74 points sit on 45 elements, against 17 for ECSW.
 
 ## Try it

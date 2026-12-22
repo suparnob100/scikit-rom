@@ -9,21 +9,26 @@ categories: ["Heat transfer"]
 · study `study.json` · **Shows:** [affine decomposition](../concepts/affine.qmd), [POD](../concepts/pod.qmd), [Galerkin projection](../concepts/galerkin.qmd), [residual greedy](../concepts/greedy.qmd)
 :::
 
-This is a standard reduced-basis benchmark: a thermal device with a parametrised geometry. See
-Sections 8.3 and 9.1 of [Quarteroni, Manzoni and Negri (2016)](../appendix/references.qmd#quarteroni2016).
+**Origin.** The problem is adapted from the `RB_AffineDevice` example of [redbKIT](https://github.com/redbKIT/redbKIT), a MATLAB library for
+reduced-order modeling. Its reference is Sections 8.3 and 9.1 of [Quarteroni, Manzoni and Negri (2016)](../appendix/references.qmd#quarteroni2016).
+The geometry and its map, the coefficients, the six affine terms, the parameter ranges and the linear (P1) elements are redbKIT's. So are the number of
+training points (100), the POD tolerance and the greedy target. The mesh, the solver, the reduced models and the greedy's error estimate are scikit-rom's:
+redbKIT divides the residual by an interpolated stability factor, scikit-rom does not.
 
 ## The problem
 
-This section states the PDE, its boundaries and its parameters.
+This section states the PDE, its boundaries and its parameters, then moves the problem to a fixed domain.
+
+### Problem statement
 
 A device on the left holds a heat source. A fluid channel on the right carries the heat upwards.
-The channel width grows with the parameter $d$.
+The channel width grows with the parameter $d$. Given the channel width, the flow rate and the diffusivity of one strip, find the temperature $u$.
 
 ![Subdomains and boundaries. Left: the reference domain $\hat\Omega$ the mesh lives on ($d = 0$). Right: the physical domain at $d = 0.6$.](../assets/images/tutorials/affine-device/geometry.png){fig-alt="The four subdomains on the reference square and on the stretched physical domain at d = 0.6."}
 
 The physical domain is $\Omega(d) = (0, 1+d) \times (0, 1)$, split into
 
-| Region | Where (physical) | Diffusivity $\kappa$ | Source $f$ |
+| Region | Where (physical) | Diffusivity $\kappa$ | Source $g$ |
 |---|---|---|---|
 | $\Omega_1(d)$, fluid channel | $2/3 < x < 1+d$ | 1 | 0 |
 | $\Omega_2$, heat source | $(1/3, 2/3) \times (0, 1/6)$ | 100 | 10 |
@@ -41,13 +46,13 @@ Find $u$ on $\Omega(d)$ with
 
 $$
 \begin{aligned}
--\nabla \cdot (\kappa \nabla u) + \boldsymbol\beta \cdot \nabla u &= f && \text{in } \Omega(d), \\
+-\nabla \cdot (\kappa \nabla u) + \boldsymbol\beta \cdot \nabla u &= g && \text{in } \Omega(d), \\
 u &= 0 && \text{on } \Gamma_D, \\
 \kappa \, \nabla u \cdot \mathbf n &= 0 && \text{on } \Gamma_N .
 \end{aligned}
 $$
 
-The velocity is zero outside the channel. In the channel it is a Poiseuille profile in $y$:
+The velocity is zero outside the channel. In the channel it is a Poiseuille flow in the $y$ direction, with a parabolic profile in $x$:
 
 $$
 \boldsymbol\beta(x) = \Big(0,\ \mathrm{Pe}\,\frac{162}{(1+3d)^3}\,\big(x - \tfrac23\big)\big(1 + d - x\big)\Big), \qquad 2/3 < x < 1+d .
@@ -66,43 +71,59 @@ $\int_{2/3}^{1+d} \beta_y \, dx = \mathrm{Pe}$.
 
 ### Weak form
 
-Let $V(d) = \{ v \in H^1(\Omega(d)) : v = 0 \text{ on } \Gamma_D \}$. Find $u \in V(d)$ such that
+Multiply the PDE by a test function $v$ that vanishes on $\Gamma_D$ and integrate. Only the diffusion term is integrated by parts:
+
+$$
+-\int_{\Omega(d)} \nabla \cdot (\kappa \nabla u)\, v \, dx
+= \int_{\Omega(d)} \kappa \, \nabla u \cdot \nabla v \, dx - \int_{\partial\Omega(d)} \kappa\, (\nabla u \cdot \mathbf n)\, v \, ds .
+$$
+
+The flux $\kappa \nabla u \cdot \mathbf n$ is continuous between subdomains, so they add no interface term. The boundary term is zero: $v = 0$ on $\Gamma_D$ and
+$\kappa \nabla u \cdot \mathbf n = 0$ on $\Gamma_N$. The transport term stays as it is; only the component $\beta_y$ of $\boldsymbol\beta$ is not zero.
+Let $\mathcal V(d) = \{ v \in H^1(\Omega(d)) : v = 0 \text{ on } \Gamma_D \}$. Find $u \in \mathcal V(d)$ such that
 
 $$
 \int_{\Omega(d)} \kappa \, \nabla u \cdot \nabla v \, dx + \int_{\Omega_1(d)} \beta_y \, \frac{\partial u}{\partial y} \, v \, dx
-= \int_{\Omega_2} 10 \, v \, dx \qquad \forall v \in V(d).
+= \int_{\Omega_2} 10 \, v \, dx \qquad \forall v \in \mathcal V(d).
 $$
 
-The zero-flux condition is natural: it adds no boundary term. The inflow at the bottom of the channel
-is a Neumann boundary, so the bilinear form is not coercive for every $\mu$. Its stability is measured
-by an inf-sup constant instead.
+The zero-flux condition is natural: it adds no boundary term. The left side is not symmetric in $u$ and $v$. Since $\beta_y$ does not depend on $y$, taking $v = u$ gives
+
+$$
+\int_{\Omega(d)} \kappa\, \lvert \nabla u \rvert^2 \, dx + \frac12 \int_{\text{outflow}} \beta_y\, u^2 \, ds - \frac12 \int_{\text{inflow}} \beta_y\, u^2 \, ds ,
+$$
+
+with the outflow at the top of the channel and the inflow at its bottom. The inflow is a Neumann boundary, so $u$ is not zero there and the last term can win.
+The bilinear form is therefore not coercive for every $\mu$: on the shipped mesh the symmetric part of the matrix is positive definite at $\mu = (0, 1, 2)$ and
+indefinite at $\mu = (0.6, 20, 2)$. Its stability is measured by an inf-sup constant instead.
 
 ### Pull-back to the reference domain
 
 The mesh never moves. The map $T_d : \hat\Omega = (0,1)^2 \to \Omega(d)$ stretches the channel only:
 
 $$
-x = \begin{cases} \hat x, & \hat x \le 2/3, \\ a\,\hat x + \tfrac23 (1 - a), & \hat x > 2/3, \end{cases}
-\qquad y = \hat y, \qquad a = 1 + 3d .
+x = \begin{cases} \hat x, & \hat x \le 2/3, \\ s\,\hat x + \tfrac23 (1 - s), & \hat x > 2/3, \end{cases}
+\qquad y = \hat y, \qquad s = 1 + 3d .
 $$
 
-On $\hat\Omega_1$: $\partial_x = a^{-1} \partial_{\hat x}$, $\partial_y = \partial_{\hat y}$, $dx = a \, d\hat x$,
-$x - \tfrac23 = a(\hat x - \tfrac23)$ and $1 + d - x = a(1 - \hat x)$. So
+On $\hat\Omega_1$: $\partial_x = s^{-1} \partial_{\hat x}$, $\partial_y = \partial_{\hat y}$, $dx\,dy = s \, d\hat x\, d\hat y$,
+$x - \tfrac23 = s(\hat x - \tfrac23)$ and $1 + d - x = s(1 - \hat x)$. So
 
 $$
-\int_{\Omega_1} \partial_x u \, \partial_x v = \frac{1}{a} \int_{\hat\Omega_1} \partial_{\hat x} \hat u \, \partial_{\hat x} \hat v, \qquad
-\int_{\Omega_1} \partial_y u \, \partial_y v = a \int_{\hat\Omega_1} \partial_{\hat y} \hat u \, \partial_{\hat y} \hat v,
+\int_{\Omega_1} \partial_x u \, \partial_x v = \frac{1}{s} \int_{\hat\Omega_1} \partial_{\hat x} \hat u \, \partial_{\hat x} \hat v, \qquad
+\int_{\Omega_1} \partial_y u \, \partial_y v = s \int_{\hat\Omega_1} \partial_{\hat y} \hat u \, \partial_{\hat y} \hat v,
 $$
 
 $$
-\int_{\Omega_1} \beta_y \, \partial_y u \, v = \mathrm{Pe}\,\frac{162}{a^3}\,a^3 \int_{\hat\Omega_1} \big(\hat x - \tfrac23\big)(1 - \hat x) \, \partial_{\hat y} \hat u \, \hat v .
+\int_{\Omega_1} \beta_y \, \partial_y u \, v = \mathrm{Pe}\,\frac{162}{s^3}\,s^3 \int_{\hat\Omega_1} \big(\hat x - \tfrac23\big)(1 - \hat x) \, \partial_{\hat y} \hat u \, \hat v .
 $$
 
 The other subdomains do not move.
 
 ### Affine decomposition
 
-On $\hat\Omega$ the problem reads $a(\hat u, \hat v; \mu) = f(\hat v; \mu)$ with
+Let $\hat{\mathcal V} = \{ v \in H^1(\hat\Omega) : v = 0 \text{ on } \Gamma_D \}$. On $\hat\Omega$ the problem reads: find $\hat u \in \hat{\mathcal V}$ such that
+$a(\hat u, \hat v; \mu) = f(\hat v; \mu)$ for all $\hat v \in \hat{\mathcal V}$, with
 
 $$
 a(u, v; \mu) = \sum_{q=1}^{6} \theta_q(\mu)\, a_q(u, v), \qquad f(v; \mu) = \theta^f_1(\mu)\, f_1(v),
@@ -120,7 +141,100 @@ $$
 
 Each $a_q$ and $f_1$ is assembled once. A new $\mu$ only changes the seven numbers $\theta$.
 
+## The full model
+
+This section turns the weak form into the finite element system that the reduced model approximates.
+
+Take the space $\hat{\mathcal V}_h \subset \hat{\mathcal V}$ of continuous, piecewise linear (P1) functions on the triangles of $\hat\Omega$, with basis functions
+$\varphi_1, \dots, \varphi_N$. Write $\hat u_h = \sum_j u_j \varphi_j$ and test with every $\varphi_i$. The full-order model (FOM) is the linear system
+
+$$
+K(\mu)\, u(\mu) = f(\mu), \qquad
+K(\mu) = \sum_{q=1}^{6} \theta_q(\mu)\, K_q, \qquad f(\mu) = \theta^f_1(\mu)\, f_1,
+$$
+
+$$
+(K_q)_{ij} = a_q(\varphi_j, \varphi_i), \qquad (f_1)_i = f_1(\varphi_i).
+$$
+
+The mesh has 12,196 vertices and 23,987 triangles, so $N = 12{,}196$. Of these unknowns, 101 are fixed at zero on $\Gamma_D$.
+$K(\mu)$ is sparse. It is not symmetric, because of the transport block $K_3$. No stabilization is added. A sparse direct solver computes $u(\mu)$.
+
 ![FOM temperature at $\mu = (0.15, 12, 34)$, drawn on the physical domain.](../assets/images/tutorials/affine-device/field.png){width=70% fig-alt="Temperature field: hot near the source, carried up the channel by the flow."}
+
+## The reduced model
+
+This section derives the reduced-order model (ROM) and shows why its cost does not depend on the mesh.
+
+### Reduced basis
+
+Solve the full model at $n = 100$ training points and collect the solutions as columns:
+
+$$
+S = \big[\, u(\mu^1) \ \cdots \ u(\mu^{n}) \,\big] \in \mathbb R^{N \times n}, \qquad S = U \Sigma Z^{\mathsf T} .
+$$
+
+All snapshots live on the same reference mesh, so entry $i$ belongs to the same node in each of them, although the physical domains differ.
+The reduced basis $V \in \mathbb R^{N \times r}$ is made of the first $r$ columns of $U$, the POD modes. Studio keeps the smallest $r$ with
+
+$$
+\sqrt{\frac{\sum_{i \ge r} \sigma_i^2}{\sum_i \sigma_i^2}} < 10^{-4},
+$$
+
+which gives $r = 17$. No reference state is subtracted. Every snapshot is zero on $\Gamma_D$, so all modes are too, and any combination of modes
+satisfies the boundary condition.
+
+### Reduced weak form
+
+The modes span a small space $\mathcal V_r \subset \hat{\mathcal V}_h$. The Galerkin ROM is the weak form restricted to it: find $\hat u_r \in \mathcal V_r$ such that
+
+$$
+a(\hat u_r, v_r; \mu) = f(v_r; \mu) \qquad \forall v_r \in \mathcal V_r .
+$$
+
+Write $u(\mu) \approx V c(\mu)$ with the reduced coordinates $c \in \mathbb R^r$, and require the residual $f - K V c$ to be orthogonal to every mode.
+This is an $r \times r$ system:
+
+$$
+\underbrace{V^{\mathsf T} K(\mu) V}_{K_r(\mu)}\; c(\mu) = \underbrace{V^{\mathsf T} f(\mu)}_{f_r(\mu)} .
+$$
+
+$K_r(\mu)$ is not symmetric. The energy-norm optimality of Galerkin for symmetric, coercive problems does not hold here. Where $a(\cdot, \cdot; \mu)$ is not
+coercive, the ROM does not inherit the stability of the full model automatically either. Its accuracy is checked on test parameters, in *Results*.
+
+### Offline and online stages
+
+The affine decomposition carries over to the reduced system:
+
+$$
+K_r(\mu) = \sum_{q=1}^{6} \theta_q(\mu)\, \underbrace{V^{\mathsf T} K_q V}_{K_{r,q}}, \qquad
+f_r(\mu) = \theta^f_1(\mu)\, \underbrace{V^{\mathsf T} f_1}_{f_{r,1}} .
+$$
+
+| Stage | Work | Depends on $N$? |
+|---|---|---|
+| Offline, once | 100 full solves, one SVD, projection of six matrices and one vector | yes |
+| Online, per $\mu$ | evaluate seven coefficients, add six $17 \times 17$ matrices, scale one vector, solve a $17 \times 17$ system | no |
+| Only if the field is needed | $u = V c$ | yes, one matrix–vector product |
+
+The whole reduced model is $6 \cdot 17^2 + 17 = 1{,}751$ numbers. The problem is linear and affine, so it needs no
+[hyper-reduction](../appendix/glossary.qmd#hyper-reduction).
+
+### Error indicator
+
+The residual greedy needs an error estimate that costs no full solve. Let $\rho(v; \mu) = f(v; \mu) - a(\hat u_r, v; \mu)$ be the residual of the ROM solution,
+$\| \cdot \|_{1}$ the $H^1(\hat\Omega)$ norm and $\| \cdot \|_{1'}$ its [dual norm](../appendix/glossary.qmd#dual-norm). The estimate is
+
+$$
+\eta(\mu) = \frac{1}{\gamma_0}\, \frac{\| \rho(\cdot\,; \mu) \|_{1'}}{\| \hat u_r(\mu) \|_{1}}, \qquad
+\gamma_0 = \frac{\| a(\hat u_h(\mu_0), \cdot\,; \mu_0) \|_{1'}}{\| \hat u_h(\mu_0) \|_{1}},
+$$
+
+where $\mu_0$ is the first point the greedy solves. The constant $\gamma_0$ measures the size of the operator, so $\eta$ reads as a relative error.
+The next full solve is made where $\eta$ is largest. In the greedy basis the first solution is the reference state: $u(\mu) \approx u(\mu_0) + V c(\mu)$.
+
+$\eta$ is an [error indicator](../appendix/glossary.qmd#error-indicator), not a bound. The bound of the [3D beam example](beam-lame.qmd) needs symmetric,
+positive semi-definite terms $a_q$. Here $a_3$ is not symmetric and $a$ is not coercive for every $\mu$. A bound would need the inf-sup constant.
 
 ## The study
 
@@ -186,7 +300,7 @@ This section checks the full model before any reduction.
 | Affine blocks $a_1 \dots a_6$, $f_1$ against an independent finite-element implementation of the same weak form, both on a second mesh of the device (13,640 vertices) | max entry difference / max entry $\le 4 \times 10^{-15}$ |
 | $u$ against that implementation, same mesh, at $\mu$ = (0.15, 12, 34), (0, 1, 2), (0.6, 20, 50), (0.3, 5, 10), (0.45, 17, 3) | relative $\ell^2$ and $H^1$-seminorm difference $\le 1.3 \times 10^{-12}$ |
 | Same five $\mu$: `device.msh` against the second mesh | relative $L^2$ difference $\le 2.4 \times 10^{-4}$; $\max u$ agrees to 5 digits |
-| $u = 0$ on $\Gamma_D$, and $u \ge 0$ everywhere (maximum principle: $f \ge 0$) | holds at every $\mu$ checked |
+| $u = 0$ on $\Gamma_D$, and $u \ge 0$ everywhere (maximum principle: $g \ge 0$) | holds at every $\mu$ checked |
 
 ## Results
 
@@ -228,7 +342,7 @@ The five worst test runs all have a strong flow ($\mathrm{Pe} > 14$), and four o
 **Error against the number of modes.** From Python (see *Run it from Python*): 100 LHS training runs,
 30 uniformly random test points, relative errors in the $H^1$ seminorm.
 
-| $N$ | max error | mean error |
+| $r$ | max error | mean error |
 |---|---|---|
 | 4 | 1.6e-01 | 5.4e-02 |
 | 8 | 4.0e-02 | 1.3e-02 |
@@ -238,7 +352,7 @@ The five worst test runs all have a strong flow ($\mathrm{Pe} > 14$), and four o
 | 30 | 8.5e-04 | 2.2e-04 |
 | 35 | 2.9e-04 | 7.9e-05 |
 
-The error barely falls from $N = 14$ to $17$. Galerkin projection is not optimal for a non-symmetric operator.
+The error barely falls from $r = 14$ to $17$. Galerkin projection is not optimal for a non-symmetric operator.
 
 **Residual greedy.** Studio's greedy with target $10^{-4}$, at most 35 more solves and a fresh pool of
 200 LHS candidates per iteration: 36 FOM solves, 35 modes. The worst estimate at the stop was 5.5e-04.
