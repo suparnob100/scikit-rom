@@ -407,7 +407,8 @@ class Component extends DCLogic {
     // a changed share or N changes the planned points: lineage flags the stored runs, so nothing is pending here
     const splitPending = false;
     // planned points: params.py (sampler + split) run on the server for the study as edited, nothing solved; redone when they change
-    const planKey = SD ? JSON.stringify([SD.parameters, SD.sampling, planned]) : '';
+    const noParams = !!SD && !(SD.parameters || []).length;      // a new study: nothing to sample yet, so no plan is asked for
+    const planKey = SD && !noParams ? JSON.stringify([SD.parameters, SD.sampling, planned]) : '';
     window.STUDIO.plans = window.STUDIO.plans || {};
     const PLAN = window.STUDIO.plans[PB.study];
     const fetchPlan = (force) => {
@@ -659,7 +660,7 @@ class Component extends DCLogic {
         plotTitle = 'Parameter space' + (PLN ? ' (planned: ' + nPts + ' runs, not solved yet)' : greedyRuns ? ': the ' + nTrain + ' points greedy solved (numbered in the order it picked them)' + (nTest ? ' and ' + nTest + ' test runs' : '')
           : st.sampler === 'Python' && FOM ? ' (Python sampler)' : ''); xLabel = pr[0].l; yLabel = pr[1].none ? '' : pr[1].l;
         if (!nPts && greedy) { chartPts = false; noData = 'No greedy run yet. Press Run greedy: the points it solves the full model at appear here, numbered in the order it picks them.'; }
-        else if (!nPts) { chartPts = false; noData = PLAN && PLAN.error ? 'Could not draw the planned points: ' + PLAN.error : 'Drawing the planned parameter points (params.py: sampler and split, nothing solved)...'; }
+        else if (!nPts) { chartPts = false; noData = noParams ? 'Add at least one parameter (params.py) to see the planned sample points.' : PLAN && PLAN.error ? 'Could not draw the planned points: ' + PLAN.error : 'Drawing the planned parameter points (params.py: sampler and split, nothing solved)...'; }
         const PP = PLN ? PLN.params : FOM ? FOM.params : null, nrm = (k, v) => (pr[k].none || pr[k].max === pr[k].min ? 0.5 : (v - pr[k].min) / (pr[k].max - pr[k].min));
         // three or more parameters: the chosen pair on the axes, or every pair at once
         const nPar = pr.filter((q) => !q.none).length;
