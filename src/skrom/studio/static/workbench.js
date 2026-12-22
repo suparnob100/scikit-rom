@@ -1652,7 +1652,7 @@ class Component extends DCLogic {
       }
       const fail = (S_.failed || {})[PB.study + '/' + sg + (sg === 'hyper' || sg === 'evaluate_hyper' ? '/' + cur.id : '')];
       if (fail) return { t: action + ' failed: ' + fail + ' (details in Messages).', style: bad };
-      const rec = sg === 'hyper' ? HYM : sg === 'evaluate_hyper' ? HYR : sg === 'query' ? query : STG[sg];
+      const rec = sg === 'hyper' ? HYM : sg === 'evaluate_hyper' ? HYR : sg === 'query' ? query && { ...query, finished: query.finished || STG.query.finished } : STG[sg];   // a solved row has no time of its own: the stage has it
       if (evaluationNote) {
         const previous = rec ? ' Showing results saved at ' + rec.finished + '.' : '';
         return { t: evaluationNote + previous, style: warn };
