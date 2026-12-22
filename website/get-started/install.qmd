@@ -4,8 +4,8 @@ title: "Install"
 
 This page shows you how to install scikit-rom and check that it works.
 
-You need **Python 3.11 or 3.12**. `pyproject.toml` sets `requires-python = ">=3.11,<3.13"`, and the
-pinned `matplotlib==3.8.4` has no wheels for 3.13.
+You need **Python 3.11 or 3.12**. We recommend **3.11**, because the optional PETSc support works only
+with that version. Python 3.13 is not supported yet.
 
 
 ::: {.callout-important}

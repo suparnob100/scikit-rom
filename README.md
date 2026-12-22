@@ -74,8 +74,8 @@ Engineering Education 34(6):e70298, 2026. [doi:10.1002/cae.70298](https://doi.or
 
 ## Installation
 
-scikit-rom needs Python 3.11 or 3.12. (The pinned matplotlib 3.8.4 has no
-wheels for 3.13 yet.)
+You need **Python 3.11 or 3.12**. We recommend **3.11**, because the optional
+PETSc support works only with that version. Python 3.13 is not supported yet.
 
 ```powershell
 git clone https://github.com/suparnob100/scikit-rom.git
