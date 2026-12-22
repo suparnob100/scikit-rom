@@ -38,6 +38,9 @@ $$
 
 The rotation is about the line $y = z = 0$. This is an edge of the bar, not its centre line. At full load, $t = 1$, the corner $(1, 1)$ of the end face moves to $(-1, -1)$.
 
+The material law, the weak form, the end displacement and the seven load steps follow [scikit-fem's example 43](https://github.com/kinnala/scikit-fem/blob/master/docs/examples/ex43.py).
+Its [example 55](https://github.com/kinnala/scikit-fem/blob/master/docs/examples/ex55.py) solves the same problem in the updated Lagrangian form. The bar in both is $(0,1) \times (-0.1,0.1) \times (-0.1,0.1)$, so the line $y = z = 0$ is its centre line and it twists about its own axis. Here $y$ and $z$ start at 0, so the same formula turns the end about an edge. Because the twist is about an edge, the bar also bends sideways: the centre of the end face moves about 1.4 units.
+
 ### Strong form
 
 Find $\mathbf u : \Omega \to \mathbb R^3$ with
