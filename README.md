@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/skrom/studio/static/logo.png" alt="scikit-rom" width="480">
+  <img src="https://raw.githubusercontent.com/suparnob100/scikit-rom/main/src/skrom/studio/static/logo.png" alt="scikit-rom" width="480">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 
 > [!IMPORTANT]
 > **Reproducing the CAEE paper? Use v1.0.0-beta.**
-> This is scikit-rom **2.0.0**. The paper in *Computer Applications in Engineering Education*
+> This is scikit-rom **2**. The paper in *Computer Applications in Engineering Education*
 > (2026, [doi:10.1002/cae.70298](https://doi.org/10.1002/cae.70298)) describes **v1.0.0-beta**.
 > To reproduce its results, use that release:
 >
@@ -44,7 +44,7 @@ The library covers the whole workflow:
   keep.
 
 <p align="center">
-  <img src="docs/images/studio_ecsw.png" alt="scikit-rom Studio showing the elements ECSW selects on a twisted hyperelastic bar" width="900">
+  <img src="https://raw.githubusercontent.com/suparnob100/scikit-rom/main/docs/images/studio_ecsw.png" alt="scikit-rom Studio showing the elements ECSW selects on a twisted hyperelastic bar" width="900">
   <br>
   <em>scikit-rom Studio on a 3D hyperelastic bar under a 180° twist. Greedy
   sampling needs 3 full-model solves and ECSW keeps 18 of the 1250 elements; the
@@ -54,7 +54,7 @@ The library covers the whole workflow:
 ## Citing scikit-rom
 
 If you use scikit-rom in your work, please cite the paper below. It describes v1.0.0-beta;
-cite it for version 2.0.0 too.
+cite it for version 2 too.
 
 S. Bhattacharyya, A. Syed, J. Tao, J. C. Ragusa. *scikit-rom: An Open-Source Python Platform for
 Teaching and Prototyping Projection-Based Reduced-Order Model.* Computer Applications in
@@ -203,11 +203,11 @@ few modes carry almost all the information (b). Over the whole range of μ the
 error never exceeds about 3e-6, and it is smallest near the training runs (c).
 
 <p align="center">
-  <img src="docs/images/mwe_diffusion.png" alt="Full model vs ROM, snapshot singular values, and ROM error across the parameter range" width="100%">
+  <img src="https://raw.githubusercontent.com/suparnob100/scikit-rom/main/docs/images/mwe_diffusion.png" alt="Full model vs ROM, snapshot singular values, and ROM error across the parameter range" width="100%">
 </p>
 
 The script that draws this figure is
-[`docs/images/make_mwe_figure.py`](docs/images/make_mwe_figure.py).
+[`docs/images/make_mwe_figure.py`](https://github.com/suparnob100/scikit-rom/blob/main/docs/images/make_mwe_figure.py).
 
 ### The ROM accuracy report
 
@@ -279,7 +279,7 @@ The pipeline goes from geometry and physics, to snapshots, to the reduced
 basis, to optional hyper-reduction, to online queries and a results report.
 
 <p align="center">
-  <img src="docs/images/studio_results.png" alt="Studio results page comparing the full model with the ECSW reduced model" width="900">
+  <img src="https://raw.githubusercontent.com/suparnob100/scikit-rom/main/docs/images/studio_results.png" alt="Studio results page comparing the full model with the ECSW reduced model" width="900">
   <br>
   <em>The Results stage compares a reduced model against the full model on
   held-out test runs.</em>
@@ -300,7 +300,7 @@ different folder. If a Studio server is left running, `stop_studio_sessions.ps1`
 stops it.
 
 A 70-second showcase video,
-[`docs/studio_videos/scikit-rom_studio_showcase.mp4`](docs/studio_videos/scikit-rom_studio_showcase.mp4),
+[`docs/studio_videos/scikit-rom_studio_showcase.mp4`](https://github.com/suparnob100/scikit-rom/blob/main/docs/studio_videos/scikit-rom_studio_showcase.mp4),
 tours the interface and runs four studies: a moving heat source, a twisted
 hyperelastic bar, viscous Burgers with GNAT, and a reactor-core lattice.
 
@@ -526,9 +526,9 @@ and documentation only.
 Suparno Bhattacharyya
 
 <p>
-  <img src="image.png" alt="TAMIDS" height="60">
+  <img src="https://raw.githubusercontent.com/suparnob100/scikit-rom/main/image.png" alt="TAMIDS" height="60">
   &nbsp;&nbsp;
-  <img src="iitism-logo.jpg" alt="IIT (ISM) Dhanbad" height="60">
+  <img src="https://raw.githubusercontent.com/suparnob100/scikit-rom/main/iitism-logo.jpg" alt="IIT (ISM) Dhanbad" height="60">
 </p>
 
 ## License

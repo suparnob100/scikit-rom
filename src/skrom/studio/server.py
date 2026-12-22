@@ -474,7 +474,7 @@ class Studio:
             except (OSError, ValueError, TypeError, subprocess.SubprocessError):
                 missing = list(need.values())
             self._gfx = {"pyvista": not missing, "missing": missing, "python": py,
-                         "install": 'pip install "skrom[studio]"' if missing else ""}
+                         "install": 'pip install "scikit-rom[studio]"' if missing else ""}
             self._gfx_py = py
         return self._gfx
 

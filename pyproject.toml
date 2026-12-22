@@ -1,14 +1,34 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "skrom"
-version = "2.0.0"
-description = "A python toolbox for projection-based ROMs"
+name = "scikit-rom"          # what pip installs; the import name is skrom
+version = "2.0.1"
+description = "Reduced-order models for finite-element simulations, built on scikit-fem"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 license = "MIT"
+license-files = ["LICENSE"]
+keywords = [
+  "reduced-order modeling",
+  "model order reduction",
+  "finite element method",
+  "proper orthogonal decomposition",
+  "hyper-reduction",
+  "scikit-fem",
+]
+classifiers = [
+  "Intended Audience :: Education",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering",
+  "Topic :: Scientific/Engineering :: Mathematics",
+  "Topic :: Scientific/Engineering :: Physics",
+]
 
 authors = [
   { name = "Ali Syed", email = "saabidi1@tamu.edu" },
@@ -90,6 +110,12 @@ dev = [
 #     python petsc_installer/install_petsc.py
 # which installs the wheel matching this Python and platform, plus mpi4py.
 
+
+[project.urls]
+Documentation = "https://suparnob100.github.io/scikit-rom/"
+Source = "https://github.com/suparnob100/scikit-rom"
+Issues = "https://github.com/suparnob100/scikit-rom/issues"
+Paper = "https://doi.org/10.1002/cae.70298"
 
 [project.scripts]
 skrom = "skrom.cli:cli"

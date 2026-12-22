@@ -47,7 +47,7 @@ scikit-rom is not on PyPI. Install it from a source checkout:
 The extra adds `pyvista`, `trame`, `trame-vtk`, `trame-vuetify` and `trame-pyvista`. They draw the 3D
 view. The server itself needs only the standard library.
 
-If the 3D packages are missing, Studio shows the command `pip install "skrom[studio]"`. Do not run it.
+If the 3D packages are missing, Studio shows the command `pip install "scikit-rom[studio]"`. Do not run it.
 Run `pip install -e ".[studio]"` from the checkout instead.
 
 ## Launch

@@ -129,13 +129,13 @@ def _skrom_version():
     try:
         import tomllib
         project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-        if project.get("name") != "skrom":
+        if project.get("name") != "scikit-rom":
             raise ValueError("not the scikit-rom source tree")
         out = project["version"]
     except Exception:                                     # an installed package: its metadata, and no commit
         try:
             from importlib import metadata
-            return metadata.version("skrom")
+            return metadata.version("scikit-rom")
         except Exception:
             return None
     try:

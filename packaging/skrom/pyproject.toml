@@ -1,0 +1,33 @@
+# The small PyPI package "skrom": it holds no code and installs scikit-rom, so that both names work with pip.
+# Keep every version below equal to the one in the main pyproject.toml (the publish workflow checks this).
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skrom"
+version = "2.0.1"
+description = "Installs scikit-rom, whose import name is skrom"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = "MIT"
+authors = [
+  { name = "Ali Syed", email = "saabidi1@tamu.edu" },
+  { name = "Suparno Bhattacharyya", email = "suparno@iitism.ac.in" }
+]
+dependencies = ["scikit-rom==2.0.1"]
+
+[project.optional-dependencies]
+visualization = ["scikit-rom[visualization]==2.0.1"]
+studio = ["scikit-rom[studio]==2.0.1"]
+autodiff = ["scikit-rom[autodiff]==2.0.1"]
+notebook = ["scikit-rom[notebook]==2.0.1"]
+examples = ["scikit-rom[examples]==2.0.1"]
+
+[project.urls]
+Documentation = "https://suparnob100.github.io/scikit-rom/"
+Source = "https://github.com/suparnob100/scikit-rom"
+
+[tool.setuptools]
+packages = []
+py-modules = []

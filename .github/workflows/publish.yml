@@ -1,0 +1,144 @@
+name: publish
+
+# Trial:   Actions > publish > Run workflow. Uploads <version>.dev<run number> to TestPyPI.
+# Release: publish a GitHub release whose tag is v<version in pyproject.toml>. Uploads it to PyPI.
+# Two packages go up: scikit-rom, and skrom (packaging/skrom), which only installs scikit-rom.
+# Both use trusted publishing (OpenID Connect): there is no password or token to store.
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Trial version number
+        # An index never accepts the same version twice, so every trial gets its own number.
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          sed -i "s/$VERSION/$VERSION.dev${{ github.run_number }}/g" pyproject.toml packaging/skrom/pyproject.toml
+
+      - name: Check that both packages have the same version
+        run: |
+          python - <<'EOF'
+          import tomllib
+          main, small = (tomllib.load(open(f, "rb"))["project"] for f in ("pyproject.toml", "packaging/skrom/pyproject.toml"))
+          pins = small["dependencies"] + sum(small["optional-dependencies"].values(), [])
+          assert small["version"] == main["version"], (small["version"], main["version"])
+          assert all(p.endswith("==" + main["version"]) for p in pins), pins
+          assert small["requires-python"] == main["requires-python"]
+          print("both packages:", main["version"])
+          EOF
+
+      - name: Check that the tag matches the version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          test "$TAG" = "v$VERSION" || { echo "Tag $TAG does not match version $VERSION"; exit 1; }
+
+      - name: Build and check
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m build packaging/skrom --outdir dist-skrom
+          python -m twine check --strict dist/* dist-skrom/*
+
+      - name: Install the wheels and import skrom
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl dist-skrom/*.whl
+          cd /tmp
+          /tmp/clean/bin/python -c "import skrom.rom, skrom.workflow, skrom.studio.server"
+          /tmp/clean/bin/skrom --help
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-skrom
+          path: dist-skrom/
+
+  testpypi:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/scikit-rom
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  testpypi-skrom:
+    if: github.event_name == 'workflow_dispatch'
+    needs: testpypi
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi-skrom        # its own name: PyPI tells the two packages apart by it
+      url: https://test.pypi.org/p/skrom
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-skrom
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/scikit-rom
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  pypi-skrom:
+    if: github.event_name == 'release'
+    needs: pypi
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi-skrom        # its own name: PyPI tells the two packages apart by it
+      url: https://pypi.org/p/skrom
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-skrom
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
