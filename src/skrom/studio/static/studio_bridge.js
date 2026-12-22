@@ -369,10 +369,10 @@ window.STUDIO = {
 (function () {
   let pageAt = null, shown = '';
   const bar = (key, html, btn, go, btn2, go2) => {
+    let el = document.getElementById('studio-stale');
+    if (!key) { shown = ''; if (el) el.remove(); return; }      // always closes: callers may have reset shown already
     if (shown === key) return;
     shown = key;
-    let el = document.getElementById('studio-stale');
-    if (!key) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'studio-stale'; document.body.appendChild(el); }
     el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9999;max-width:min(760px,calc(100vw - 32px));'
       + 'display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:8px;font:13px/1.4 Segoe UI,sans-serif;'
