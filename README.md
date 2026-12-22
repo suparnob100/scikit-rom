@@ -21,6 +21,8 @@
 
 **Documentation:** [suparnob100.github.io/scikit-rom](https://suparnob100.github.io/scikit-rom/)
 
+**Paper page:** [scikit-rom: abstract, tutorial video, FAQ and citation](https://suparnobhattacharyya.github.io/scikit-rom/)
+
 scikit-rom (imported as `skrom`) helps you replace an expensive finite-element
 model with a small, fast surrogate that gives nearly the same answer. You solve
 the full model a handful of times, scikit-rom compresses those solutions into a
