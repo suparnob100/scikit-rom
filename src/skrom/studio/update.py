@@ -86,7 +86,9 @@ def check():
     if r is None:
         return {"method": "package", "available": False,
                 "note": "scikit-rom is installed as a package: update it with pip install -U scikit-rom."}
-    if (r / ".git").exists() and _has_git():
+    if (r / ".git").exists():
+        if not _has_git():                             # never the ZIP way: it would overwrite local edits
+            raise RuntimeError("this folder is a Git copy, but Git was not found. Install Git or restart the studio, then try again.")
         _git(r, "fetch", "--quiet", "origin", BRANCH)
         head, branch = _git(r, "rev-parse", "HEAD"), _git(r, "rev-parse", "--abbrev-ref", "HEAD")
         behind = int(_git(r, "rev-list", "--count", f"HEAD..origin/{BRANCH}"))
