@@ -146,6 +146,7 @@ This section lists the next pages to read.
 
 This section points you to background reading.
 
+- Visit the [scikit-rom paper page](https://suparnobhattacharyya.github.io/scikit-rom/) for the abstract, tutorial video, FAQ and citation.
 - Start with the review by Bhattacharyya, Tao, Gildin and Ragusa (2025),
   [*Hyper-Reduction Techniques for Efficient Simulation of Large-Scale Engineering Systems*](appendix/references.qmd#bhattacharyya2025).
   It covers POD bases, projection-based ROMs and hyper-reduction.
