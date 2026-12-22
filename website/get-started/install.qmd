@@ -31,8 +31,8 @@ This section installs scikit-rom from its Git repository.
 ```powershell
 git clone https://github.com/suparnob100/scikit-rom.git
 cd scikit-rom
-conda create -n skromv2 python=3.11 pip -y
-conda activate skromv2
+conda create -n skrom python=3.11 pip -y
+conda activate skrom
 pip install -e .
 ```
 
@@ -60,11 +60,11 @@ This section shows you how to add PETSc, an optional linear-solver backend that 
 
 PETSc is not a pip extra. The source checkout ships `petsc4py` wheels in `petsc_installer/`, taken
 from the [simnibs/petsc4py](https://github.com/simnibs/petsc4py) project. It also ships a script
-that installs the wheel matching your Python and platform, together with `mpi4py`.
+that installs the wheel matching your Python and platform, and checks that PETSc loads.
 
-1. Use a CPython 3.11 environment. The bundled wheels are built for **CPython 3.11** (Windows x64,
-   Linux x86-64 and macOS arm64).
-2. Optionally, add `--dry-run` to the command below to see which wheel the script would pick,
+1. Use a CPython 3.11 environment. The bundled wheels are built for **CPython 3.11** only, not 3.12
+   (Windows x64, Linux x86-64 and macOS arm64).
+2. Optionally, add `--dry-run` to the command below to see what the script would install,
    without installing it.
 3. Run the script:
 
@@ -72,7 +72,9 @@ that installs the wheel matching your Python and platform, together with `mpi4py
 python petsc_installer/install_petsc.py
 ```
 
-On Windows you may also need an MPI runtime such as MS-MPI.
+On Windows, PETSc also needs Intel MKL, in a version older than 2026. The script installs it if it is
+missing. If PETSc stops loading later with "The specified module could not be found", a newer MKL has
+probably replaced it; run the script again.
 
 ## Check the installation
 

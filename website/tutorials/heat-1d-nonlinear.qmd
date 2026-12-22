@@ -231,7 +231,7 @@ ECM selected 16 points.
 
 This section compares the ROM and the three hyper-ROMs on the 16 test samples.
 
-The numbers come from executing `problem_1_h.ipynb` with `generate_data = True` in the skromv2 environment. The mesh has 16,383 elements and 16,384 DOFs. [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine; the first solve, which builds the operators, is excluded.
+The numbers come from executing `problem_1_h.ipynb` with `generate_data = True` in the skrom environment. The mesh has 16,383 elements and 16,384 DOFs. [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine; the first solve, which builds the operators, is excluded.
 
 | Model | Sampled set | Relative $L_2$ error | Max over samples | Speed-up (median) | Speed-up (range) |
 |---|---|---|---|---|---|

@@ -102,18 +102,22 @@ clone is fast-forwarded; a folder downloaded as a ZIP gets the latest ZIP. Studi
 
 ### PETSc (optional)
 
-Some workflows can use PETSc. The source checkout ships `petsc4py` wheels for
-Python 3.11, taken from the
-[simnibs/petsc4py](https://github.com/simnibs/petsc4py) project. To install the
-right one for your platform, together with `mpi4py`:
+Some workflows can use PETSc. The source checkout ships `petsc4py` wheels, taken
+from the [simnibs/petsc4py](https://github.com/simnibs/petsc4py) project. They
+work with Python 3.11 only, not 3.12. To install the right one for your platform
+and check that it loads:
 
 ```powershell
 python petsc_installer/install_petsc.py
 ```
 
-Add `--dry-run` to see which wheel it would pick. The wheels are not part of
-the built package, so PETSc is not a pip extra. On Windows you may also need an
-MPI runtime such as MS-MPI.
+Add `--dry-run` to see what it would install. The wheels are not part of the
+built package, so PETSc is not a pip extra.
+
+On Windows, PETSc also needs Intel MKL, in a version older than 2026. The script
+installs it if it is missing. If PETSc stops loading later with "The specified
+module could not be found", a newer MKL has probably replaced it; run the script
+again.
 
 ## A first example
 

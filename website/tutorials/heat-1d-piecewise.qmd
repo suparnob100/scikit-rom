@@ -143,7 +143,7 @@ rom.run_rom_simulation()
 
 This section reports one run of the notebook on the 32 test samples.
 
-Numbers come from executing `problem_2.ipynb` with `generate_data = True` (skromv2 environment). [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine.
+Numbers come from executing `problem_2.ipynb` with `generate_data = True` (skrom environment). [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine.
 
 | Metric | Value |
 |---|---|

@@ -122,7 +122,7 @@ rom_error, speed_up = rom.run_rom_simulation()
 
 This section reports one run of the notebook on the 16 test runs.
 
-The numbers come from executing `problem_transient_heat_2d.ipynb` with `generate_data = True` and `visualize = True` in the skromv2 environment. [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine and vary between runs: an earlier run on the same machine, under heavier load, gave a mean of 10.1x.
+The numbers come from executing `problem_transient_heat_2d.ipynb` with `generate_data = True` and `visualize = True` in the skrom environment. [Speed-ups](../appendix/glossary.qmd#speed-up) depend on the machine and vary between runs: an earlier run on the same machine, under heavier load, gave a mean of 10.1x.
 
 | Metric | Value |
 |---|---|

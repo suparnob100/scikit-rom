@@ -145,7 +145,7 @@ rom.run_rom_simulation()
 
 This section reports one run of the notebook on the 64 test samples.
 
-The numbers come from executing `Problem_1.ipynb` with `generate_data = True` in the skromv2 environment. Speed-ups depend on the machine.
+The numbers come from executing `Problem_1.ipynb` with `generate_data = True` in the skrom environment. Speed-ups depend on the machine.
 
 | Metric | Value |
 |---|---|
