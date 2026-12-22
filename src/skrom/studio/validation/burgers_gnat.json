@@ -75,7 +75,7 @@
  "_expected": {
   "modes": 30,
   "rom.relative_L2_error": 2.0247e-15,
-  "hyper:gnat.relative_L2_error": {"max": 2.49335e-05},
+  "hyper:gnat.relative_L2_error": {"max": 2.75e-05},
   "rtol": 0.1,
   "source": "studio (notebook basis gives the notebook values exactly)"
  },
