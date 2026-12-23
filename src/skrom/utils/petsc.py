@@ -8,6 +8,7 @@ This module converts SciPy matrices to PETSc objects and solves linear systems.
 from __future__ import annotations
 
 import threading
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -31,6 +32,32 @@ def _require_petsc():
     if PETSc is None:
         raise ImportError("petsc4py is required for PETSc linear solver helpers.")
     return PETSc
+
+
+@contextmanager
+def petsc_options_scope(petsc_options=None):
+    """Set PETSc options for the enclosed calls only.
+
+    PETSc keeps its options in one database shared by every solver in the process. Options left there would also
+    apply to later, unrelated solves, so the previous values are put back on exit, also after an error. Some
+    preconditioners read their options only when they are set up, so keep the first solve inside the scope.
+    """
+    if not petsc_options:
+        yield
+        return
+    options = _require_petsc().Options()
+    with _PETSC_SOLVE_LOCK:
+        before = {key: options.getString(key) if options.hasName(key) else None for key in petsc_options}
+        try:
+            for key, value in petsc_options.items():
+                options.setValue(key, "" if value is None else str(value))
+            yield
+        finally:
+            for key, value in before.items():
+                if value is None:
+                    options.delValue(key)
+                else:
+                    options.setValue(key, value)
 
 
 def csr_to_petsc_mat(A_csr, comm=None):
@@ -68,11 +95,10 @@ def make_ksp(
     ksp.setType(ksp_type)
     ksp.getPC().setType(pc_type)
     ksp.setTolerances(rtol=rtol, atol=atol, max_it=max_it)
-    if petsc_options:
-        options = petsc.Options()
-        for key, value in petsc_options.items():
-            options.setValue(key, "" if value is None else str(value))
-    ksp.setFromOptions()
+    with petsc_options_scope(petsc_options):
+        ksp.setFromOptions()
+        if petsc_options:
+            ksp.setUp()     # nested solvers (multigrid levels, blocks) read their options here
     try:
         ksp.setReusePreconditioner(True)
     except Exception:
@@ -179,16 +205,17 @@ def solve_petsc_system(
                 )
                 petsc_matrix.assemble()
 
-            ksp = make_ksp(
-                petsc_matrix,
-                ksp_type=method,
-                pc_type=pc_type,
-                rtol=rtol,
-                atol=atol,
-                max_it=maxit,
-                petsc_options=petsc_options,
-            )
-            return petsc_solve(ksp, rhs)
+            with petsc_options_scope(petsc_options):
+                ksp = make_ksp(
+                    petsc_matrix,
+                    ksp_type=method,
+                    pc_type=pc_type,
+                    rtol=rtol,
+                    atol=atol,
+                    max_it=maxit,
+                    petsc_options=petsc_options,
+                )
+                return petsc_solve(ksp, rhs)
     finally:
         for petsc_object in (ksp, petsc_matrix):
             if petsc_object is not None:
@@ -201,6 +228,7 @@ __all__ = [
     "csr_to_petsc_mat",
     "make_ksp",
     "petsc_available",
+    "petsc_options_scope",
     "petsc_solve",
     "solve_petsc_system",
 ]

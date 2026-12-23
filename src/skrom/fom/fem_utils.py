@@ -234,6 +234,7 @@ def petsc_solve_csr(
     """
     from petsc4py import PETSc
     import scipy.sparse as sp
+    from skrom.utils.petsc import petsc_options_scope
 
     if not sp.isspmatrix_csr(A_csr):
         A_csr = A_csr.tocsr()
@@ -277,18 +278,9 @@ def petsc_solve_csr(
 
         ksp.setTolerances(rtol=rtol, atol=atol, max_it=max_it)
 
-        # Apply options database entries (optional)
-        # These keys match PETSc options such as -ksp_* and -pc_*.
-        if petsc_options:
-            opts = PETSc.Options()
-            for kk, vv in petsc_options.items():
-                if vv is None:
-                    # allow toggles like {"ksp_monitor": None}
-                    opts.setValue(kk, "")
-                else:
-                    opts.setValue(kk, str(vv))
-            ksp.setFromOptions()
-        else:
+        # Apply options database entries (optional), for this solver only.
+        # These keys match PETSc options such as -ksp_* and -pc_*; None is a toggle, like {"ksp_monitor": None}.
+        with petsc_options_scope(petsc_options):
             ksp.setFromOptions()
 
         state = {"key": key, "A": A, "ksp": ksp, "x": x, "b": bb, "indptr": indptr, "indices": indices}
@@ -323,7 +315,8 @@ def petsc_solve_csr(
     bb.setArray(b)
     x.set(0.0)
 
-    ksp.solve(bb, x)
+    with petsc_options_scope(petsc_options):     # nested solvers read their options when they are set up
+        ksp.solve(bb, x)
     reason = ksp.getConvergedReason()
     if reason <= 0:
         raise RuntimeError(

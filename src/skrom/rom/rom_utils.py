@@ -626,6 +626,7 @@ def _iter_solve_petsc(
         raise RuntimeError("PETSc not available")
 
     from petsc4py import PETSc
+    from skrom.utils.petsc import petsc_options_scope
 
     A = np.asarray(A)
     b = np.asarray(b)
@@ -652,16 +653,9 @@ def _iter_solve_petsc(
 
     ksp.setTolerances(rtol=rtol, atol=atol, max_it=maxit)
 
-    if petsc_options:
-        opts = PETSc.Options()
-        for k, v in petsc_options.items():
-            if v is None:
-                opts.setValue(k, None)
-            else:
-                opts.setValue(k, str(v))
-
-    ksp.setFromOptions()
-    ksp.solve(rhs, sol)
+    with petsc_options_scope(petsc_options):     # for this solve only
+        ksp.setFromOptions()
+        ksp.solve(rhs, sol)
 
     reason = ksp.getConvergedReason()
     if reason < 0:
