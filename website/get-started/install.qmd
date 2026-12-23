@@ -4,8 +4,8 @@ title: "Install"
 
 This page shows you how to install scikit-rom and check that it works.
 
-You need **Python 3.11 or 3.12**. We recommend **3.11**, because the optional PETSc support works only
-with that version. Python 3.13 is not supported yet.
+You need **Python 3.11 to 3.14**. The optional PETSc support works on all of them; how you install it
+depends on the version, see [PETSc](#petsc-optional).
 
 
 ::: {.callout-important}
@@ -64,19 +64,31 @@ for the other extras.
 | `examples` | Jupyter, plotly, pandas, ipywidgets, jax: everything the bundled notebooks use | `pip install -e ".[examples]"` |
 | `studio` | pyvista and trame, for [scikit-rom Studio](../studio/index.qmd) | `pip install -e ".[studio]"` |
 | `visualization` | plotly, pandas, ipywidgets and friends | `pip install -e ".[visualization]"` |
-| `autodiff` | `jax>=0.4.38,<0.5` | `pip install -e ".[autodiff]"` |
+| `autodiff` | `jax>=0.4.38` | `pip install -e ".[autodiff]"` |
 | `notebook` | ipykernel, jupyter_server, notebook | `pip install -e ".[notebook]"` |
 | `test`, `dev` | pytest, build | `pip install -e ".[examples,test,dev]"` |
 
-## PETSc (optional)
+## PETSc (optional) {#petsc-optional}
 
 This section shows you how to add PETSc, an optional linear-solver backend that some workflows can use.
 
-PETSc is not a pip extra. The source checkout ships `petsc4py` wheels in `petsc_installer/`, taken
-from the [simnibs/petsc4py](https://github.com/simnibs/petsc4py) project. It also ships a script
-that installs the wheel matching your Python and platform, and checks that PETSc loads.
+PETSc is not a pip extra. There are two ways to install it.
 
-1. Use a CPython 3.11 environment. The bundled wheels are built for **CPython 3.11** only, not 3.12
+### With conda (Python 3.11 to 3.14)
+
+In a conda environment, install it from conda-forge, best before scikit-rom:
+
+```powershell
+conda install -c conda-forge petsc4py
+```
+
+### With the bundled wheels (Python 3.11 only)
+
+The source checkout ships `petsc4py` wheels in `petsc_installer/`, taken from the
+[simnibs/petsc4py](https://github.com/simnibs/petsc4py) project. It also ships a script that installs
+the wheel matching your platform, and checks that PETSc loads.
+
+1. Use a CPython 3.11 environment. The bundled wheels are built for **CPython 3.11** only
    (Windows x64, Linux x86-64 and macOS arm64).
 2. Optionally, add `--dry-run` to the command below to see what the script would install,
    without installing it.
@@ -86,7 +98,7 @@ that installs the wheel matching your Python and platform, and checks that PETSc
 python petsc_installer/install_petsc.py
 ```
 
-On Windows, PETSc also needs Intel MKL, in a version older than 2026. The script installs it if it is
+On Windows, the bundled wheel also needs Intel MKL, in a version older than 2026. The script installs it if it is
 missing. If PETSc stops loading later with "The specified module could not be found", a newer MKL has
 probably replaced it; run the script again.
 

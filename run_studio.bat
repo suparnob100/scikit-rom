@@ -11,11 +11,11 @@ rem   2. the conda environment or the virtual environment that is active now
 rem   3. the conda environment called scikitrom, then other conda environments named *skrom* / *scikit*
 rem   4. a .venv in this folder, or the launcher's own environment from an earlier run
 rem An environment that has scikit-rom's packages but not the studio's 3D view packages
-rem (pyvista, trame) gets just those added. An active virtual environment with Python 3.11 / 3.12
+rem (pyvista, trame) gets just those added. An active virtual environment with Python 3.11 to 3.14
 rem that lacks them gets scikit-rom's packages installed. Only when nothing is found is a new
 rem environment made: a conda environment called scikitrom (from conda-forge) if conda is installed,
 rem otherwise a virtual environment (installing Python 3.12 for this user first if no Python
-rem 3.11 / 3.12 exists).
+rem 3.11 to 3.14 exists).
 rem scikit-rom itself is always run from this folder's src (PYTHONPATH), so edits here apply.
 
 setlocal EnableExtensions
@@ -76,13 +76,13 @@ if defined COREPY (
 
 rem ---- an active virtual environment without them: install scikit-rom into it ----------
 if defined VIRTUAL_ENV if exist "%VIRTUAL_ENV%\Scripts\python.exe" (
-    "%VIRTUAL_ENV%\Scripts\python.exe" -c "import sys; sys.exit(sys.version_info[:2] not in ((3, 11), (3, 12)))" >nul 2>&1
+    "%VIRTUAL_ENV%\Scripts\python.exe" -c "import sys; sys.exit(sys.version_info[:2] not in ((3, 11), (3, 12), (3, 13), (3, 14)))" >nul 2>&1
     if not errorlevel 1 (
         echo Using the active virtual environment "%VIRTUAL_ENV%".
         set "NEWPY=%VIRTUAL_ENV%\Scripts\python.exe"
         goto install_all
     )
-    echo The active virtual environment "%VIRTUAL_ENV%" is not Python 3.11 or 3.12, so it is not used.
+    echo The active virtual environment "%VIRTUAL_ENV%" is not Python 3.11 to 3.14, so it is not used.
 )
 
 rem ---- nothing usable: make a new environment ----------------------------------------
@@ -111,7 +111,7 @@ goto install_all
 :make_venv
 call :find_python
 if defined BASEPY goto have_base
-echo Python 3.12 or 3.11 was not found. Installing Python %PYVER% for this user...
+echo No Python 3.11 to 3.14 was found. Installing Python %PYVER% for this user...
 call :install_python
 call :find_python
 if not defined BASEPY (
@@ -227,17 +227,17 @@ for /f "delims=" %%F in ('powershell -NoProfile -Command "[math]::Floor((Get-PSD
 exit /b 0
 
 :find_python
-rem Python 3.12 or 3.11 (scikit-rom pins matplotlib 3.8.4, which has no 3.13 wheels)
+rem Any supported Python, 3.12 first
 set "BASEPY="
-for %%V in (3.12 3.11) do (
+for %%V in (3.12 3.13 3.14 3.11) do (
     if not defined BASEPY for /f "delims=" %%P in ('py -%%V -c "import sys; print(sys.executable)" 2^>nul') do set "BASEPY=%%P"
 )
 if defined BASEPY exit /b 0
-for %%D in ("%LOCALAPPDATA%\Programs\Python\Python312" "%LOCALAPPDATA%\Programs\Python\Python311" "%ProgramFiles%\Python312" "%ProgramFiles%\Python311") do (
+for %%D in ("%LOCALAPPDATA%\Programs\Python\Python312" "%LOCALAPPDATA%\Programs\Python\Python313" "%LOCALAPPDATA%\Programs\Python\Python314" "%LOCALAPPDATA%\Programs\Python\Python311" "%ProgramFiles%\Python312" "%ProgramFiles%\Python313" "%ProgramFiles%\Python314" "%ProgramFiles%\Python311") do (
     if not defined BASEPY if exist "%%~D\python.exe" set "BASEPY=%%~D\python.exe"
 )
 if defined BASEPY exit /b 0
-for /f "delims=" %%P in ('python -c "import sys; print(sys.executable if sys.version_info[:2] in ((3, 11), (3, 12)) else '')" 2^>nul') do set "BASEPY=%%P"
+for /f "delims=" %%P in ('python -c "import sys; print(sys.executable if sys.version_info[:2] in ((3, 11), (3, 12), (3, 13), (3, 14)) else '')" 2^>nul') do set "BASEPY=%%P"
 exit /b 0
 
 :install_python

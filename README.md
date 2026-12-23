@@ -80,8 +80,8 @@ Engineering Education 34(6):e70298, 2026. [doi:10.1002/cae.70298](https://doi.or
 
 ## Installation
 
-You need **Python 3.11 or 3.12**. We recommend **3.11**, because the optional
-PETSc support works only with that version. Python 3.13 is not supported yet.
+You need **Python 3.11 to 3.14**. The optional PETSc support works on all of them;
+how you install it depends on the version, see [PETSc](#petsc-optional).
 
 ```powershell
 conda create -n skrom python=3.11 pip -y
@@ -118,10 +118,16 @@ If you installed with pip, run `pip install -U scikit-rom` instead.
 
 ### PETSc (optional)
 
-Some workflows can use PETSc. The source checkout ships `petsc4py` wheels, taken
-from the [simnibs/petsc4py](https://github.com/simnibs/petsc4py) project. They
-work with Python 3.11 only, not 3.12. To install the right one for your platform
-and check that it loads:
+Some workflows can use PETSc. In a conda environment with any supported Python,
+install it from conda-forge, best before scikit-rom:
+
+```powershell
+conda install -c conda-forge petsc4py
+```
+
+Without conda, use Python 3.11. The source checkout ships `petsc4py` wheels for
+that version, taken from the [simnibs/petsc4py](https://github.com/simnibs/petsc4py)
+project. To install the right one for your platform and check that it loads:
 
 ```powershell
 python petsc_installer/install_petsc.py
@@ -130,7 +136,7 @@ python petsc_installer/install_petsc.py
 Add `--dry-run` to see what it would install. The wheels are not part of the
 built package, so PETSc is not a pip extra.
 
-On Windows, PETSc also needs Intel MKL, in a version older than 2026. The script
+On Windows, the bundled wheel also needs Intel MKL, in a version older than 2026. The script
 installs it if it is missing. If PETSc stops loading later with "The specified
 module could not be found", a newer MKL has probably replaced it; run the script
 again.
@@ -302,7 +308,7 @@ basis, to optional hyper-reduction, to online queries and a results report.
 </p>
 
 **Starting Studio.** On Windows, double-click `run_studio.bat`. It finds (or
-sets up) a Python 3.11/3.12 environment with the Studio packages and opens
+sets up) a Python 3.11 to 3.14 environment with the Studio packages and opens
 `http://127.0.0.1:8765/`. On other systems, or without a copy of the repository:
 
 ```powershell

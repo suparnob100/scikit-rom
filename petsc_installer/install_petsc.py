@@ -51,7 +51,8 @@ def main():
     if whl is None:
         have = ", ".join(w.name for w in sorted(HERE.glob("petsc4py-*.whl"))) or "none"
         sys.exit(f"No petsc4py wheel here for Python {sys.version_info.major}.{sys.version_info.minor} on "
-                 f"{sys.platform}/{platform.machine()}. Available: {have}.")
+                 f"{sys.platform}/{platform.machine()}. Available: {have}.\n"
+                 "In a conda environment, install PETSc from conda-forge instead: conda install -c conda-forge petsc4py")
     windows = sys.platform == "win32"
     pip = [sys.executable, "-m", "pip", "install"]
     cmd = pip + [str(whl)] + ([] if windows else ["mpi4py"])

@@ -136,7 +136,7 @@ The [Studio guide](studio/index.qmd) explains each stage.
 
 This section lists the next pages to read.
 
-- [Install](get-started/install.qmd) scikit-rom (Python 3.11 or 3.12).
+- [Install](get-started/install.qmd) scikit-rom (Python 3.11 to 3.14).
 - Build [your first ROM](get-started/first-rom.qmd) in about 60 lines.
 - Read the [concepts](concepts/index.qmd) behind each stage. Each page links to the module that implements it.
 - Work through the [tutorials](tutorials/index.qmd) that follow the bundled `examples/`.
