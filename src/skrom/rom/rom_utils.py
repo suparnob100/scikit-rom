@@ -13,10 +13,6 @@ import importlib
 from pathlib import Path
 
 import numpy as np
-try:
-    from pyDOE import lhs
-except ImportError:  # pragma: no cover - package import casing varies
-    from pydoe import lhs
 from scipy.linalg import qr
 from scipy.sparse import csr_matrix, issparse
 from scipy.stats.qmc import LatinHypercube, Sobol
@@ -113,8 +109,7 @@ def latin_hypercube_train_test_split(N_snap, train_percentage=0.8):
     test_mask : ndarray[bool], shape (N_snap,)
         Mask for test indices.
     """
-    LHS_indices = lhs(N_snap, samples=N_snap, criterion="maximin")
-    LHS_indices = np.argsort(LHS_indices[:, 0])
+    LHS_indices = np.argsort(LatinHypercube(d=1).random(N_snap)[:, 0])
 
     train_set_size = int(N_snap * train_percentage)
 

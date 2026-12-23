@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skrom"
-version = "2.0.3"
+version = "2.0.4"
 description = "Installs scikit-rom, whose import name is skrom"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
@@ -15,14 +15,14 @@ authors = [
   { name = "Ali Syed" },
   { name = "Suparno Bhattacharyya", email = "suparno@iitism.ac.in" }
 ]
-dependencies = ["scikit-rom==2.0.3"]
+dependencies = ["scikit-rom==2.0.4"]
 
 [project.optional-dependencies]
-visualization = ["scikit-rom[visualization]==2.0.3"]
-studio = ["scikit-rom[studio]==2.0.3"]
-autodiff = ["scikit-rom[autodiff]==2.0.3"]
-notebook = ["scikit-rom[notebook]==2.0.3"]
-examples = ["scikit-rom[examples]==2.0.3"]
+visualization = ["scikit-rom[visualization]==2.0.4"]
+studio = ["scikit-rom[studio]==2.0.4"]
+autodiff = ["scikit-rom[autodiff]==2.0.4"]
+notebook = ["scikit-rom[notebook]==2.0.4"]
+examples = ["scikit-rom[examples]==2.0.4"]
 
 [project.urls]
 Documentation = "https://suparnob100.github.io/scikit-rom/"

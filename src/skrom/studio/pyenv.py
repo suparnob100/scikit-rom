@@ -22,11 +22,11 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[2]          # .../src, the scikit-rom this studio belongs to
 # modules the worker imports; a chosen environment is checked against these (sklearn: ECSW / ECM training)
 NEEDED = ["numpy", "scipy", "skfem", "matplotlib", "pyamg", "meshio", "h5py", "threadpoolctl", "sklearn", "sympy"]
-# scikit-rom itself (this checkout's src): a module it needs at import (pyDOE, ...) is reported by its own name
+# scikit-rom itself (this checkout's src): a module it needs at import (meshio, ...) is reported by its own name
 SKROM = ["skrom.problem_classes.masterclass", "skrom.rom", "skrom.workflow"]
 TTL = 60.0                                          # seconds; packages can be installed outside the studio
 # import name -> pip package, where they differ
-PIP_NAMES = {"skfem": "scikit-fem", "sklearn": "scikit-learn", "yaml": "pyyaml", "cv2": "opencv-python", "pydoe": "pyDOE",
+PIP_NAMES = {"skfem": "scikit-fem", "sklearn": "scikit-learn", "yaml": "pyyaml", "cv2": "opencv-python",
              "PIL": "pillow", "trame_vtk": "trame-vtk", "trame_vuetify": "trame-vuetify",
              "trame_pyvista": "trame-pyvista", "skimage": "scikit-image", "dateutil": "python-dateutil"}
 _MODULE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
