@@ -1,5 +1,6 @@
 ---
 title: "Install"
+description: "Install scikit-rom with pip on Python 3.11 to 3.14, with optional Studio and PETSc support."
 ---
 
 This page shows you how to install scikit-rom and check that it works.

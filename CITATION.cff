@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: "If you use scikit-rom, please cite the paper below. It describes v1.0.0-beta; cite it for version 2 too."
+title: "scikit-rom"
+abstract: "Reduced-order models for finite-element simulations, built on scikit-fem."
+type: software
+authors:
+  - family-names: Bhattacharyya
+    given-names: Suparno
+    orcid: "https://orcid.org/0000-0002-9077-3415"
+repository-code: "https://github.com/suparnob100/scikit-rom"
+url: "https://suparnob100.github.io/scikit-rom/"
+license: MIT
+keywords:
+  - reduced-order modeling
+  - model order reduction
+  - finite element method
+  - proper orthogonal decomposition
+  - hyper-reduction
+  - scikit-fem
+preferred-citation:
+  type: article
+  title: "scikit-rom: An Open-Source Python Platform for Teaching and Prototyping Projection-Based Reduced-Order Model"
+  authors:
+    - family-names: Bhattacharyya
+      given-names: Suparno
+      orcid: "https://orcid.org/0000-0002-9077-3415"
+    - family-names: Syed
+      given-names: Ali
+    - family-names: Tao
+      given-names: Jian
+      orcid: "https://orcid.org/0000-0003-4228-6089"
+    - family-names: Ragusa
+      given-names: Jean C.
+      orcid: "https://orcid.org/0000-0001-9870-6447"
+  journal: "Computer Applications in Engineering Education"
+  volume: 34
+  issue: 6
+  start: e70298
+  year: 2026
+  doi: 10.1002/cae.70298

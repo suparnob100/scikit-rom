@@ -7,31 +7,35 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/scikit-rom/"><img src="https://img.shields.io/pypi/v/scikit-rom" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/scikit-rom/"><img src="https://img.shields.io/badge/python-3.11%20to%203.14-blue" alt="Python 3.11 to 3.14"></a>
+  <a href="https://github.com/suparnob100/scikit-rom/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+  <a href="https://doi.org/10.1002/cae.70298"><img src="https://img.shields.io/badge/paper-CAEE%202026-8A2BE2" alt="Paper in Computer Applications in Engineering Education"></a>
+  <a href="https://arxiv.org/abs/2608.04960"><img src="https://img.shields.io/badge/arXiv-2608.04960-b31b1b" alt="arXiv 2608.04960"></a>
   <a href="https://colab.research.google.com/github/suparnob100/scikit-rom/blob/main/website/get-started/first_rom.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open the first example in Colab"></a>
 </p>
 
+<p align="center">
+  <a href="https://suparnob100.github.io/scikit-rom/">Documentation</a> ·
+  <a href="https://suparnob100.github.io/scikit-rom/tutorials/">Tutorials</a> ·
+  <a href="https://suparnobhattacharyya.github.io/scikit-rom/">Paper page</a> ·
+  <a href="#citing-scikit-rom">Cite</a>
+</p>
+
 ---
-
-> [!IMPORTANT]
-> **Reproducing the CAEE paper? Use v1.0.0-beta.**
-> This is scikit-rom **2**. The paper in *Computer Applications in Engineering Education*
-> (2026, [doi:10.1002/cae.70298](https://doi.org/10.1002/cae.70298)) describes **v1.0.0-beta**.
-> To reproduce its results, use that release:
->
-> - Code: [release v1.0.0-beta](https://github.com/suparnob100/scikit-rom/releases/tag/v1.0.0-beta)
->   (branch [`v1`](https://github.com/suparnob100/scikit-rom/tree/v1) has it plus one later reviewer fix).
-> - Install: `pip install "git+https://github.com/suparnob100/scikit-rom@v1.0.0-beta"`
-> - Documentation: [scikitrom.github.io/v1](https://scikitrom.github.io/v1/)
-
-**Documentation:** [suparnob100.github.io/scikit-rom](https://suparnob100.github.io/scikit-rom/)
-
-**Paper page:** [scikit-rom: abstract, tutorial video, FAQ and citation](https://suparnobhattacharyya.github.io/scikit-rom/)
 
 scikit-rom (imported as `skrom`) helps you replace an expensive finite-element
 model with a small, fast surrogate that gives nearly the same answer. You solve
 the full model a handful of times, scikit-rom compresses those solutions into a
 reduced basis, and from then on each new parameter value costs a tiny linear
 or nonlinear solve instead of a full simulation.
+
+> [!NOTE]
+> **Reproducing the CAEE paper?** It describes v1.0.0-beta, not this version. Use the
+> [v1.0.0-beta release](https://github.com/suparnob100/scikit-rom/releases/tag/v1.0.0-beta)
+> (`pip install "git+https://github.com/suparnob100/scikit-rom@v1.0.0-beta"`) and
+> [its documentation](https://scikitrom.github.io/v1/). The
+> [`v1` branch](https://github.com/suparnob100/scikit-rom/tree/v1) adds one later reviewer fix.
 
 The library covers the whole workflow:
 
@@ -97,7 +101,8 @@ cite it for version 2 too.
 
 S. Bhattacharyya, A. Syed, J. Tao, J. C. Ragusa. *scikit-rom: An Open-Source Python Platform for
 Teaching and Prototyping Projection-Based Reduced-Order Model.* Computer Applications in
-Engineering Education 34(6):e70298, 2026. [doi:10.1002/cae.70298](https://doi.org/10.1002/cae.70298)
+Engineering Education 34(6):e70298, 2026. [doi:10.1002/cae.70298](https://doi.org/10.1002/cae.70298).
+Free preprint: [arXiv:2608.04960](https://arxiv.org/abs/2608.04960).
 
 ```bibtex
 @article{bhattacharyya2026scikitrom,

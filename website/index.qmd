@@ -1,6 +1,16 @@
 ---
 title: "scikit-rom"
 subtitle: "Reduced-order models for finite-element simulations, built on scikit-fem."
+pagetitle: "Reduced-order models for finite-element simulations in Python"
+description-meta: "Open-source Python library for projection-based reduced-order models and hyper-reduction (DEIM, GNAT, ECSW, ECM) of finite-element simulations, built on scikit-fem."
+image: assets/images/social-card.png
+image-alt: "scikit-rom: full finite-element model, reduced-order model and their difference for a moving heat source"
+open-graph:
+  title: "scikit-rom: reduced-order models for finite-element simulations"
+  description: "Open-source Python library for projection-based reduced-order models and hyper-reduction (DEIM, GNAT, ECSW, ECM) of finite-element simulations, built on scikit-fem."
+twitter-card:
+  title: "scikit-rom: reduced-order models for finite-element simulations"
+  description: "Open-source Python library for projection-based reduced-order models and hyper-reduction (DEIM, GNAT, ECSW, ECM) of finite-element simulations, built on scikit-fem."
 toc: false
 page-layout: full
 ---
