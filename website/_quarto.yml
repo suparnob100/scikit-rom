@@ -14,8 +14,8 @@ website:
   title: "scikit-rom"
   description: "Projection-based reduced-order models for scikit-fem."
   site-url: "https://suparnob100.github.io/scikit-rom/"
-  image: assets/images/social-card.png
-  image-alt: "scikit-rom: full finite-element model, reduced-order model and their difference for a moving heat source"
+  image: assets/images/preview-card.png
+  image-alt: "scikit-rom: elements selected by hyper-reduction on a hyperelastic bar, and the von Mises stress in a plate with a hole"
   open-graph:
     site-name: "scikit-rom"
   twitter-card:
