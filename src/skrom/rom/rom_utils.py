@@ -10,6 +10,7 @@ These utilities support both standard ROM solves and hyper-reduction training pa
 """
 
 import importlib
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -62,8 +63,9 @@ def train_test_split(N_snap, N_sel=None, train_percentage=0.8):
         Count of snapshots.
     N_sel : int or None
         Count of indices to select before the split. If None, use all indices.
+        The others are in neither set.
     train_percentage : float
-        Fraction assigned to the train set.
+        Fraction of the selected indices assigned to the train set.
     
     Returns
     -------
@@ -77,7 +79,7 @@ def train_test_split(N_snap, N_sel=None, train_percentage=0.8):
     if N_sel is not None:
         indices = np.random.choice(indices, N_sel, replace=False)
 
-    train_set_size = int(N_snap * train_percentage)
+    train_set_size = int(len(indices) * train_percentage)
 
     train_mask = np.zeros(N_snap, dtype=bool)
     test_mask = np.zeros(N_snap, dtype=bool)
@@ -300,7 +302,8 @@ def update_basis(V, W_mu, max_modes=5):
     -----
     1) Deflate snapshots: W_deflated = W_mu - V(V^T W_mu)
     2) Compute SVD of W_deflated
-    3) Append up to max_modes left singular vectors
+    3) Append up to max_modes left singular vectors, leaving out directions that are
+       round-off: singular values below 1e-12 times the norm of W_mu
     4) Re-orthonormalize by QR
     
     Parameters
@@ -315,23 +318,27 @@ def update_basis(V, W_mu, max_modes=5):
     Returns
     -------
     V_new : ndarray, shape (N_h, r_old + k)
-        Updated basis matrix.
+        Updated basis matrix. ``k`` is 0 when V already contains the snapshots.
     """
     W_deflated = W_mu - V @ (V.T @ W_mu)
 
-    U_new, _, _ = np.linalg.svd(W_deflated, full_matrices=False)
+    U_new, s_new, _ = np.linalg.svd(W_deflated, full_matrices=False)
+    norm = np.linalg.norm(W_mu)
+    keep = s_new > max(1e-12, max(W_mu.shape) * np.finfo(float).eps) * norm
+    U_new = U_new[:, keep][:, :max_modes]
 
-    V_combined = np.hstack([V, U_new[:, :max_modes]])
-
-    V_new, _ = qr(V_combined, mode="economic")
+    if U_new.shape[1] == 0:
+        V_new = np.array(V)
+    else:
+        V_new, _ = qr(np.hstack([V, U_new]), mode="economic")
 
     projection_error = np.linalg.norm(W_mu - V_new @ (V_new.T @ W_mu))
-    print("Projection error after update (relative):", projection_error / np.linalg.norm(W_mu))
+    print("Projection error after update (relative):", projection_error / norm if norm > 0 else 0.0)
 
     return V_new
 
 
-def reconstruct_solution(u_reduced, V_sel, mean):
+def reconstruct_solution(u_reduced, V_sel, mean, *, time_axis=None):
     """Map reduced coordinates to full coordinates and add a reference field.
     
     TL;DR
@@ -341,24 +348,66 @@ def reconstruct_solution(u_reduced, V_sel, mean):
     Parameters
     ----------
     u_reduced : ndarray
-        Reduced coordinates. Shape can be (r,) or (n, r) depending on usage.
+        Reduced coordinates: (r,) for one state, (n, r) or (r, n) for a history of n states.
     V_sel : ndarray, shape (N_h, r)
         Basis matrix used for reconstruction.
     mean : ndarray, shape (N_h,) or compatible
         Reference field used in centering.
+    time_axis : {0, 1}, optional
+        Axis of a history that counts the states: 0 for (n, r), 1 for (r, n). By default
+        it is found from the shape. That is impossible when n equals r, so a
+        square history without ``time_axis`` raises ValueError.
     
     Returns
     -------
     u_complete : ndarray
-        Reconstructed field with the reference added.
+        Reconstructed field with the reference added: (N_h,), or (n, N_h) for a history.
     """
-    u_full = V_sel @ u_reduced if V_sel.shape[1] == u_reduced.shape[0] else V_sel @ u_reduced.T
+    u_reduced = np.asarray(u_reduced)
+    r = V_sel.shape[1]
+    if u_reduced.ndim == 2:
+        if time_axis is None:
+            if u_reduced.shape == (r, r) and r > 1:
+                raise ValueError(f"The reduced history has as many states as modes ({r}), so its layout cannot be found "
+                                 "from its shape. Pass time_axis=0 for (time, mode) or time_axis=1 for (mode, time).")
+            time_axis = 1 if u_reduced.shape[0] == r else 0
+        if time_axis not in (0, 1):
+            raise ValueError(f"time_axis must be 0 or 1; got {time_axis!r}.")
+        if u_reduced.shape[1 - time_axis] != r:
+            raise ValueError(f"A history of shape {u_reduced.shape} with time_axis={time_axis} does not have {r} modes.")
+        if time_axis == 0:
+            u_reduced = u_reduced.T
+    u_full = V_sel @ u_reduced
 
     m = mean[None, :] if u_full.ndim == 2 and mean.ndim != u_full.ndim else mean
 
     u_complete = u_full.T + m
 
     return u_complete
+
+
+def reconstruct_solver_output(u_reduced, V_sel, mean, solver):
+    """Reconstruct what a problem's reduced solver returned.
+
+    TL;DR
+    -----
+    ``reconstruct_solution`` with the layout the problem declares: ``rom_time_axis = 0`` on the
+    problem class for histories of shape (time, mode), 1 for (mode, time).
+
+    Notes
+    -----
+    Without a declaration the layout is found from the shape. If there are as many times as modes,
+    (mode, time) is assumed, as Studio's solvers return it, and a warning says so.
+    """
+    u_reduced = np.asarray(u_reduced)
+    time_axis = getattr(getattr(solver, "__self__", solver), "rom_time_axis", None)
+    r = V_sel.shape[1]
+    if time_axis is None and r > 1 and u_reduced.shape == (r, r):
+        warnings.warn(f"The reduced solver returned as many times as modes ({r}), so the layout is ambiguous; (mode, time) "
+                      "is assumed. Set rom_time_axis = 0 on the problem class for (time, mode), or 1 to confirm.",
+                      stacklevel=3)
+        time_axis = 1
+    return reconstruct_solution(u_reduced, V_sel, mean, time_axis=time_axis)
 
 
 def rom_data_gen(save_kw, problem_path):

@@ -165,6 +165,9 @@ class ParameterDomain:
 
     A parameter whose range is a single value (fixed) is inside only at that value (relative tolerance ``fixed_rtol``);
     it does not contribute to distances between points, since every sample shares it.
+
+    A query is one value per parameter, ``(d,)``; several queries are the rows of ``(n, d)``. With one parameter a
+    flat list is several queries. Any other shape raises ValueError.
     """
 
     def __init__(self, param_range, train_params=None, *, fixed_rtol=1e-9):
@@ -175,14 +178,25 @@ class ParameterDomain:
         self.fixed_rtol = float(fixed_rtol)
         self.train = None if train_params is None else self._norm(train_params)
 
+    def _rows(self, mu):
+        """``mu`` as an array with one row per query and one column per parameter."""
+        m, d = np.asarray(mu, dtype=float), len(self.lo)
+        if m.ndim == 0 or (m.ndim == 1 and d == 1):
+            m = m.reshape(-1, 1)
+        elif m.ndim == 1:
+            m = m[None, :]
+        if m.ndim != 2 or m.shape[1] != d:
+            raise ValueError(f"expected {d} parameter value{'s' if d > 1 else ''} per query; got shape {np.shape(mu)}")
+        return m
+
     def _norm(self, mu):
-        m = np.atleast_2d(np.asarray(mu, dtype=float))
+        m = self._rows(mu)
         z = (m - self.lo) / self.span
         return np.where(self.fixed, 0.0, z)                 # a fixed parameter adds nothing to distances
 
     def _fixed_offset(self, mu):
         """Relative distance of each fixed parameter from its value (0 within the tolerance)."""
-        m = np.atleast_2d(np.asarray(mu, dtype=float))
+        m = self._rows(mu)
         rel = np.abs(m - self.lo) / np.maximum(np.abs(self.lo), 1.0)
         return np.where(self.fixed & (rel > self.fixed_rtol), rel, 0.0)
 
@@ -211,6 +225,8 @@ class ParameterDomain:
 
     def check(self, mu, *, warn=True, sparse_factor=2.0):
         mu = np.asarray(mu, dtype=float)
+        if len(self._rows(mu)) != 1:
+            raise ValueError("check() takes one query; use outside_by() or contains() for several")
         out = float(self.outside_by(mu)[0])
         info = {"inside": out == 0.0, "outside_by": out}
         if self.train is not None:

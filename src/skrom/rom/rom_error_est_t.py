@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 import matplotlib.pyplot as plt
+from scipy.sparse import issparse
 
 
 def _move_axes_to_sts(a: np.ndarray,
@@ -197,7 +198,7 @@ def compute_rom_error_metrics_flat(u,
 
     # ---------- optional energy norm ----------
     if K is not None:
-        K = np.asarray(K)
+        K = K if issparse(K) else np.asarray(K)
         n_space = U.shape[-1]
         if K.shape != (n_space, n_space):
             raise ValueError(f"K must be shape (n_space, n_space)=({n_space},{n_space}). Got {K.shape}")

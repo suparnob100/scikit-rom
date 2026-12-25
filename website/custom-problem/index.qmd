@@ -96,6 +96,11 @@ The `cls` argument is the driver object, the simulation that calls your method. 
 - read `cls.V_sel` (basis) and `cls.train_ref` (reference) in `rom_solver`;
 - cache operators across samples, for example `cls.K = asm(a, self.basis)`.
 
+For a time-dependent problem, say how `rom_solver` lays out its history with one line in the class:
+`rom_time_axis = 0` for `(time, mode)` or `rom_time_axis = 1` for `(mode, time)`. Without it, the layout
+is found from the shape, which is impossible when there are as many times as modes. In that case
+`(mode, time)` is assumed, with a warning.
+
 The template also has `fom_operators(cls)`, `fom_rhs(cls)` and `reduced_operators(cls, param)`.
 The drivers never call these; they are a suggested place for assembly and projection, called from
 your own solvers.

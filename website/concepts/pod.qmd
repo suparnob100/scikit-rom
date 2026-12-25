@@ -118,7 +118,8 @@ This section shows you how to add new snapshots to an existing basis.
 Note two differences from the selectors:
 
 - `W_mu` has snapshots as **columns**, the opposite of the selectors.
-- It appends at most `max_modes` vectors, and at most one per new snapshot. There is no tolerance.
+- It appends at most `max_modes` vectors, and at most one per new snapshot. Only round-off is left out:
+  if $V$ already contains the snapshots, nothing is appended.
 
 `greedy_sampling` ([weak greedy](greedy.qmd#weak-greedy-on-a-romquery)) uses `update_basis`. Residual-based
 greedy uses its own, similar POD-greedy step.

@@ -17,6 +17,7 @@ N_STEPS = 60              # the bar is close to its steady state at t = 0.3
 @register_problem(PROBLEM_NAME)
 class HeatedBarTransient(Problem):
     problem_type = "time_dependent"
+    rom_time_axis = 0                    # rom_solver returns one row of q per time
 
     def domain(self):
         from domain import domain_

@@ -1100,7 +1100,7 @@ def stage_greedy(opts):
     import contextlib
     import io as _io
     from skrom.problem_classes import masterclass as master
-    from skrom.rom.rom_utils import rom_data_gen, reconstruct_solution
+    from skrom.rom.rom_utils import rom_data_gen, reconstruct_solver_output
     from skrom.workflow import residual_greedy
 
     prob = master.get_problem(master.PROBLEM)
@@ -1158,7 +1158,7 @@ def stage_greedy(opts):
         est = res.estimator(mu)
         from skrom.workflow.residual_greedy import _RomState
         st = _RomState(V, ref, res.params, res.solutions)
-        u_r = np.asarray(reconstruct_solution(np.asarray(prob.rom_solver(cls=st, param=mu)), V, ref), float)
+        u_r = np.asarray(reconstruct_solver_output(prob.rom_solver(cls=st, param=mu), V, ref, prob.rom_solver), float)
         u_r = u_r.reshape(u.shape) if u_r.size == u.size else u_r.T.reshape(u.shape)
         err = float(np.linalg.norm(u - u_r) / max(np.linalg.norm(u), 1e-300))            # as Results reports it
         err_x = res.x_norm(u - u_r) / max(res.x_norm(u), 1e-300)                         # in the estimate's own norm

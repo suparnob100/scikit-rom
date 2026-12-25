@@ -16,6 +16,8 @@ import scipy.sparse.linalg as spla
 def solve_eigen(K, M, k=1, *, free_dofs=None, sigma=0.0):
     """Lowest ``k`` eigenpairs of ``K x = lam M x`` by shift-invert Lanczos.
 
+    When ``k`` is the number of free dofs, a dense solver is used, because Lanczos cannot return all pairs.
+
     Returns
     -------
     lam : ndarray (k,)
@@ -27,7 +29,13 @@ def solve_eigen(K, M, k=1, *, free_dofs=None, sigma=0.0):
     M = sp.csr_matrix(M)
     N = K.shape[0]
     free = np.arange(N) if free_dofs is None else np.asarray(free_dofs, dtype=int)
-    vals, vecs = spla.eigsh(K[free][:, free], k=k, M=M[free][:, free], sigma=sigma, which="LM")
+    if not 1 <= k <= len(free):
+        raise ValueError(f"k must be between 1 and the number of free dofs ({len(free)}); got {k}.")
+    Kf, Mf = K[free][:, free], M[free][:, free]
+    if k == len(free):
+        vals, vecs = sla.eigh(Kf.toarray(), Mf.toarray())
+    else:
+        vals, vecs = spla.eigsh(Kf, k=k, M=Mf, sigma=sigma, which="LM")
     order = np.argsort(vals)
     modes = np.zeros((N, k))
     modes[free] = vecs[:, order]

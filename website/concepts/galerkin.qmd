@@ -133,7 +133,9 @@ them and $Z$ is not needed. The hooks a problem class must provide are listed in
 This section shows you how to turn reduced coordinates back into a full solution.
 
 `reconstruct_solution(u_reduced, V_sel, mean)` returns $V a + \bar u$. For a trajectory of
-coordinates, it returns shape `(n_t, N)`.
+coordinates, it returns shape `(n_t, N)`. The coordinates can be `(n_t, r)` or `(r, n_t)`. When
+$n_t = r$ the shape does not tell which, so pass `time_axis=0` for `(n_t, r)` or `time_axis=1` for
+`(r, n_t)`.
 
 ## How the `Problem` class drives it
 

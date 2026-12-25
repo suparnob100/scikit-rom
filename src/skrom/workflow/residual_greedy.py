@@ -54,7 +54,7 @@ import scipy.sparse as sp
 from ._progress import progress_line, sample_detail
 from scipy.sparse.linalg import splu
 
-from ..rom.rom_utils import reconstruct_solution
+from ..rom.rom_utils import reconstruct_solver_output
 
 
 @dataclass
@@ -126,7 +126,7 @@ def _score(prob, cls, mu, V, ref, ctx):
         solver = getattr(prob, "greedy_rom_solver", prob.rom_solver)
         red = solver(cls=cls, param=np.asarray(mu, float))
         cls.cur_itr += 1
-        U = np.asarray(reconstruct_solution(np.asarray(red), V, ref), float)
+        U = np.asarray(reconstruct_solver_output(red, V, ref, solver), float)
     R = np.atleast_2d(np.asarray(prob.greedy_residual(cls, np.asarray(mu, float), U), float))
     num = sum(float(r @ lu.solve(r)) for r in R) / c
     den = c * sum(float(u @ (H @ u)) for u in _states(U, ctx["ndof"])[:, free])

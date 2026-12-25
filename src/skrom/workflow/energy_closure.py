@@ -66,6 +66,9 @@ from dataclasses import dataclass
 import numpy as np
 
 
+_NO_WORK = 1e-12        # work below this fraction of the energies in the budget is round-off
+
+
 def _weights(t):
     """Trapezoidal quadrature weights for the time points t."""
     t = np.asarray(t, float)
@@ -98,8 +101,13 @@ def _per_run(x, i, n_runs):
 
 
 def velocity_from_displacement(displacement, times):
-    """Velocity histories from displacement histories by second-order finite differences in time."""
-    return np.gradient(np.asarray(displacement, float), np.asarray(times, float), axis=-2)
+    """Velocity histories from displacement histories by second-order finite differences in time.
+
+    The first and last time are second-order accurate too, which needs at least three times; with two times
+    the velocity is the single difference quotient.
+    """
+    times = np.asarray(times, float)
+    return np.gradient(np.asarray(displacement, float), times, axis=-2, edge_order=2 if len(times) > 2 else 1)
 
 
 @dataclass
@@ -112,7 +120,9 @@ class EnergyClosure:
         Dissipation closure error ``|1 - W_d(P) / W_d(P_max)|`` (property).
     e_f : np.ndarray
         Work-input closure error ``|1 - W_f(P) / W_f(P_max)|``; zeros when there
-        is no work-input term (property).
+        is no work-input term (property). When the net work ``W_f(P_max)`` is
+        zero, the ratio is undefined and the error is measured against the
+        dissipated energy: ``|W_f(P) - W_f(P_max)| / W_d(P_max)``.
     """
 
     n_modes: np.ndarray                 # P = 1 .. P_max
@@ -128,10 +138,16 @@ class EnergyClosure:
 
     @property
     def e_f(self):
-        """``|1 - W_f(P) / W_f(P_max)|`` (zeros when there is no work-input term)."""
+        """``|1 - W_f(P) / W_f(P_max)|`` (zeros when there is no work-input term).
+
+        For zero net work: ``|W_f(P) - W_f(P_max)| / W_d(P_max)``.
+        """
         if self.work_input is None:
             return np.zeros(len(self.n_modes))
-        return np.abs(1.0 - self.work_input / self.work_input[-1])
+        net, dissipated = self.work_input[-1], self.dissipated[-1]
+        if abs(net) <= _NO_WORK * max(np.abs(self.work_input).max(), abs(dissipated)):
+            return np.abs(self.work_input - net) / abs(dissipated)
+        return np.abs(1.0 - self.work_input / net)
 
     def select(self, tol=1e-4, *, p_init=1):
         """Smallest ``P >= p_init`` with ``e_d(P) < tol`` and ``e_f(P) < tol``.
@@ -247,6 +263,6 @@ def energy_closure(V, field, times, dissipation, force=None, *, weight=None, p_m
     if not Wd[-1] > 0:
         raise ValueError("the dissipated energy is zero: energy closure needs a dissipative operator "
                          "(damping for a second-order system, diffusion for a first-order one) and a nonzero field history")
-    if Wf is not None and Wf[-1] == 0:
-        Wf = None                                       # the forces do no work: dissipation alone decides
+    if Wf is not None and max(np.abs(Wf).max(), abs(Wf_full)) <= _NO_WORK * Wd[-1]:
+        Wf = None                                       # no work at any P: dissipation alone decides
     return EnergyClosure(np.arange(1, P + 1), Wd, Wf, float(Wd_full), None if Wf is None else float(Wf_full))

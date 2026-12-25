@@ -737,8 +737,11 @@ def _dynamic_header(study):
     tm = study["equation"].get("time") or {}
     beta, gamma = float(tm.get("beta", 0.25)), float(tm.get("gamma", 0.5))
     if tm.get("scheme") == "wbz_alpha":
+        # wbz_alpha derives beta and gamma from alpha_m; pass them only when the study sets them
+        options = [f"{k}={float(tm[k])!r}" for k in ("beta", "gamma") if tm.get(k) is not None]
+        options.append(f"alpha_m={float(tm.get('alpha_m') or 0.0)!r}")
         return (f"from skrom.utils.dynamics.integrators import wbz_alpha as INTEGRATOR\n"
-                f"INTEGRATOR_OPTIONS = dict(beta={beta!r}, gamma={gamma!r}, alpha_m={float(tm.get('alpha_m', 0.0))!r})\n")
+                f"INTEGRATOR_OPTIONS = dict({', '.join(options)})\n")
     return (f"from skrom.utils.dynamics.integrators import newmark_with_damping as INTEGRATOR\n"
             f"INTEGRATOR_OPTIONS = dict(beta={beta!r}, gamma={gamma!r})\n")
 
@@ -746,6 +749,8 @@ def _dynamic_header(study):
 def _family_dynamic(study):
     tm = study["equation"].get("time") or {}
     beta, gamma = float(tm.get("beta", 0.25)), float(tm.get("gamma", 0.5))
+    scheme = (f"wbz_alpha (alpha_m={float(tm.get('alpha_m') or 0.0)})" if tm.get("scheme") == "wbz_alpha"
+              else f"newmark_with_damping (beta={beta}, gamma={gamma})")
     am, bk = float(tm.get("rayleigh_mass", 0.0)), float(tm.get("rayleigh_stiffness", 0.0))
     return f'''
     # ------------------------------------------------------------ full-order solver: Newmark
@@ -755,7 +760,7 @@ def _family_dynamic(study):
         return C + mats["damping"] if "damping" in mats else C
 
     def fom_solver(self, cls, param):
-        """M u'' + C u' + K u = f(t); skrom newmark_with_damping (beta={beta}, gamma={gamma})."""
+        """M u'' + C u' + K u = f(t); skrom {scheme}."""
         p = self.assemble_kwargs(param)
         mats = self.matrices(cls, p)
         M, K = mats["mass"], mats["stiffness"]
@@ -2328,6 +2333,9 @@ def fingerprint(study, folder=None):
     phys["parameters"] = [p.get("name") for p in s.get("parameters", [])]   # ranges only decide where we sample
     for k in ("nonlinear_residual", "nonlinear_jacobian"):     # what hyper-reduction samples, not the physics
         phys.get("equation", {}).pop(k, None)
+    tm = phys.get("equation", {}).get("time") or {}
+    if phys.get("equation", {}).get("type") == "dynamic" and tm.get("scheme") == "wbz_alpha" and float(tm.get("alpha_m") or 0):
+        tm["wbz_revision"] = 2                                 # wbz_alpha was corrected in 2.1.3: do not reuse older runs
     h = hashlib.sha1(json.dumps(phys, sort_keys=True, default=str).encode("utf-8"))
     mf = s["mesh"].get("file")
     if folder and s["mesh"].get("source") == "file" and mf and (Path(folder) / mf).is_file():

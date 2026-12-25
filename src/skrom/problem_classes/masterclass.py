@@ -37,6 +37,7 @@ from skrom.rom.rom_utils import (
     cache_rom_result,
     load_rom_data,
     reconstruct_solution,
+    reconstruct_solver_output,
     rom_data_gen,
 )
 
@@ -1165,13 +1166,8 @@ class rom_simulation:
             return np.asarray(reduced_solution)
         if self.test_ref is None:
             return np.asarray(reduced_solution)
-        if len(self.test_ref.shape) == 3:
-            return reconstruct_solution(
-                reduced_solution,
-                self.V_sel,
-                self.test_ref[index],
-            )
-        return reconstruct_solution(reduced_solution, self.V_sel, self.test_ref)
+        ref = self.test_ref[index] if len(self.test_ref.shape) == 3 else self.test_ref
+        return reconstruct_solver_output(reduced_solution, self.V_sel, ref, self.rom_solver)
 
     def run_rom_simulation(self, full_order = True, new_params = None):
         """Run ROM evaluation.

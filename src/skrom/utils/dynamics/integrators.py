@@ -105,22 +105,57 @@ def newmark_with_damping(M, C, K, force_free, times, U0=None, V0=None, beta=0.25
 
 def wbz_alpha(M, C, K, force_free, times,
               U0=None, V0=None,
-              gamma=0.5, beta=0.25, alpha_m=0.0):
-    """Wood-Bossak-Zienkiewicz (WBZ-α) method.
-    Extension of Newmark method with algorithmic damping parameter alpha_m.
-    alpha_m: numerical damping parameter (0 ≤ alpha_m ≤ 1)
-    
+              gamma=None, beta=None, alpha_m=0.0):
+    """Integrate a damped second-order system with the Wood-Bossak-Zienkiewicz (WBZ-α) method.
+
     TL;DR
     -----
-    Wood-Bossak-Zienkiewicz (WBZ-α) method.
+    Newmark's method with numerical damping of the highest frequencies, set by
+    ``alpha_m``. ``alpha_m=0`` is ``newmark_with_damping``.
+
+    Parameters
+    ----------
+    M, C, K : matrix, shape (n, n)
+        Mass, damping and stiffness.
+    force_free : callable
+        ``force_free(i, times)`` returns the load at ``times[i]``.
+    times : ndarray
+        Uniform time grid.
+    U0, V0 : array_like, optional
+        Initial displacement and velocity; zero by default.
+    gamma, beta : float, optional
+        Newmark parameters. The defaults ``1/2 + alpha_m`` and ``(1 + alpha_m)**2 / 4``
+        make the method second-order accurate and unconditionally stable. A ``gamma``
+        below ``1/2 + alpha_m`` makes the solution grow.
+    alpha_m : float in [0, 1]
+        Numerical damping. The spectral radius at infinite frequency is
+        ``(1 - alpha_m) / (1 + alpha_m)``.
+
+    Returns
+    -------
+    U, V, A : ndarray, shape (n, n_times)
+        Displacement, velocity and acceleration.
+
+    Notes
+    -----
+    Each step solves the weighted equilibrium
+    ``M ((1 + alpha_m) a_(n+1) - alpha_m a_n) + C v_(n+1) + K u_(n+1) = f_(n+1)``
+    with the usual Newmark relations between ``u``, ``v`` and ``a``. In the notation of
+    ``generalized_alpha_parameters`` this is ``alpha_f = 0`` with the opposite sign of ``alpha_m``.
     """
+    alpha_m = float(alpha_m)
+    if not 0.0 <= alpha_m <= 1.0:
+        raise ValueError("alpha_m must be between 0 and 1.")
+    gamma = 0.5 + alpha_m if gamma is None else gamma
+    beta = 0.25 * (1.0 + alpha_m) ** 2 if beta is None else beta
+
     M_mat = M.copy() if hasattr(M, 'copy') else sp.csr_matrix(M)
     C_mat = C.copy() if hasattr(C, 'copy') else sp.csr_matrix(C)
     K_mat = K.copy() if hasattr(K, 'copy') else sp.csr_matrix(K)
 
     N, dt, n = len(times), times[1] - times[0], M_mat.shape[0]
 
-    # WBZ-α coefficients
+    # Newmark coefficients
     a0 = 1.0 / (beta * dt**2)
     a1 = gamma / (beta * dt)
     a2 = 1.0 / (beta * dt)
@@ -134,8 +169,8 @@ def wbz_alpha(M, C, K, force_free, times,
     M_csc = M_mat.tocsc() if sp.issparse(M_mat) else sp.csc_matrix(M_mat)
     M_fac = splu(M_csc)
 
-    # Effective stiffness with WBZ-α modification
-    K_eff = K_mat + a0 * M_mat + a1 * C_mat
+    # Effective stiffness: the new acceleration has the weight 1 + alpha_m
+    K_eff = K_mat + (1.0 + alpha_m) * a0 * M_mat + a1 * C_mat
     K_csc = K_eff.tocsc() if sp.issparse(K_eff) else sp.csc_matrix(K_eff)
     K_fac = splu(K_csc)
 
@@ -156,23 +191,15 @@ def wbz_alpha(M, C, K, force_free, times,
     for i in range(N - 1):
         F_np1 = _flat(force_free(i + 1, times))
 
-        # WBZ-α effective RHS with mass weighting
         R_hat = (
             F_np1
-            + _flat(M_mat.dot(a0 * U[:, i] + a2 * V[:, i] + a3 * A[:, i]))
+            + _flat(M_mat.dot((1.0 + alpha_m) * (a0 * U[:, i] + a2 * V[:, i] + a3 * A[:, i]) + alpha_m * A[:, i]))
             + _flat(C_mat.dot(a1 * U[:, i] + a4 * V[:, i] + a5 * A[:, i]))
-            - alpha_m * _flat(M_mat.dot(A[:, i]))
         )
 
         U[:, i + 1] = K_fac.solve(_flat(R_hat))
 
-        # Modified acceleration update with alpha_m damping
-        A[:, i + 1] = (
-            a0 * (U[:, i + 1] - U[:, i])
-            - a2 * V[:, i]
-            - a3 * A[:, i]
-        ) / (1 + alpha_m)
-
+        A[:, i + 1] = a0 * (U[:, i + 1] - U[:, i]) - a2 * V[:, i] - a3 * A[:, i]
         V[:, i + 1] = V[:, i] + a6 * A[:, i] + a7 * A[:, i + 1]
 
     return U, V, A

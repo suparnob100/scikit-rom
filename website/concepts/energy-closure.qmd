@@ -63,7 +63,9 @@ This section gives the exact computation in `energy_closure` and `EnergyClosure.
    $$
 
    If no $P$ qualifies, $P^\ast = P_{\max}$. Without external forces, or when the forces do no
-   work ($W_f(P_{\max}) = 0$), the condition is $e_d(P) < \tau$ alone.
+   work at any $P$, the condition is $e_d(P) < \tau$ alone. When only the net work
+   $W_f(P_{\max})$ is zero, $e_f$ is undefined as a ratio, and
+   $e_f(P) = |W_f(P) - W_f(P_{\max})| / W_d(P_{\max})$ is used instead.
 
 ## Call it
 
@@ -72,7 +74,7 @@ This section shows the call and its options.
 ```python
 from skrom.workflow import energy_closure, velocity_from_displacement
 
-v = velocity_from_displacement(displacement, times)        # np.gradient along time
+v = velocity_from_displacement(displacement, times)        # second-order differences
 ec = energy_closure(V, v, times, dissipation=C, force=f)    # steps 2 to 4 -> EnergyClosure
 P = ec.select(tol=1e-4)                                     # step 5
 ec.plot(tol=1e-4)                                           # e_d and e_f against P

@@ -43,6 +43,7 @@ from skrom.rom.rom_utils import (
     cache_rom_result,
     load_rom_data,
     reconstruct_solution,
+    reconstruct_solver_output,
     rom_data_gen,
 )
 
@@ -2016,7 +2017,7 @@ class rom_simulation(_ThreadedSweepMixin):
                 """
                 self.cur_itr = i_local
                 sol_red_ = self.rom_solver(cls=self, param=param)
-                sol_rom = reconstruct_solution(sol_red_, self.V_sel, self._ref_for(i_local, i_global))
+                sol_rom = reconstruct_solver_output(sol_red_, self.V_sel, self._ref_for(i_local, i_global), self.rom_solver)
 
                 sol_fos = self.fos_test_data[i_local]
                 sol_rom = self._maybe_transpose_like(sol_rom, sol_fos)
@@ -2091,9 +2092,9 @@ class rom_simulation(_ThreadedSweepMixin):
 
             if full_order:
                 if hasattr(self.test_ref, "ndim") and self.test_ref.ndim == 3:
-                    sol_out = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i_local])
+                    sol_out = reconstruct_solver_output(sol_red_, self.V_sel, self.test_ref[i_local], self.rom_solver)
                 else:
-                    sol_out = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                    sol_out = reconstruct_solver_output(sol_red_, self.V_sel, self.test_ref, self.rom_solver)
             else:
                 sol_out = sol_red_
 
@@ -2318,7 +2319,7 @@ class rom_simulation(_ThreadedSweepMixin):
                 """
                 self.cur_itr = i_local
                 sol_red_ = self.hyper_rom_solver_ecsw(cls=self, param=param)
-                sol_hyp = reconstruct_solution(sol_red_, self.V_sel, self._ref_for(i_local, i_global))
+                sol_hyp = reconstruct_solver_output(sol_red_, self.V_sel, self._ref_for(i_local, i_global), self.rom_solver)
 
                 sol_fos = self.fos_test_data[i_local]
                 sol_hyp = self._maybe_transpose_like(sol_hyp, sol_fos)
@@ -2393,9 +2394,9 @@ class rom_simulation(_ThreadedSweepMixin):
 
             if full_order:
                 if hasattr(self.test_ref, "ndim") and self.test_ref.ndim == 3:
-                    sol_out = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i_local])
+                    sol_out = reconstruct_solver_output(sol_red_, self.V_sel, self.test_ref[i_local], self.rom_solver)
                 else:
-                    sol_out = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                    sol_out = reconstruct_solver_output(sol_red_, self.V_sel, self.test_ref, self.rom_solver)
             else:
                 sol_out = sol_red_
 
@@ -2507,7 +2508,7 @@ class rom_simulation(_ThreadedSweepMixin):
                 """
                 self.cur_itr = i_local
                 sol_red_ = self.hyper_rom_solver_ecm(cls=self, param=param)
-                sol_hyp = reconstruct_solution(sol_red_, self.V_sel, self._ref_for(i_local, i_global))
+                sol_hyp = reconstruct_solver_output(sol_red_, self.V_sel, self._ref_for(i_local, i_global), self.rom_solver)
 
                 sol_fos = self.fos_test_data[i_local]
                 sol_hyp = self._maybe_transpose_like(sol_hyp, sol_fos)
@@ -2582,9 +2583,9 @@ class rom_simulation(_ThreadedSweepMixin):
 
             if full_order:
                 if hasattr(self.test_ref, "ndim") and self.test_ref.ndim == 3:
-                    sol_out = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i_local])
+                    sol_out = reconstruct_solver_output(sol_red_, self.V_sel, self.test_ref[i_local], self.rom_solver)
                 else:
-                    sol_out = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                    sol_out = reconstruct_solver_output(sol_red_, self.V_sel, self.test_ref, self.rom_solver)
             else:
                 sol_out = sol_red_
 
@@ -2709,7 +2710,7 @@ class rom_simulation(_ThreadedSweepMixin):
                 """
                 self.cur_itr = i_local
                 sol_red_ = solver(cls=self, param=param)
-                sol_hyp = reconstruct_solution(sol_red_, self.V_sel, self._ref_for(i_local, i_global))
+                sol_hyp = reconstruct_solver_output(sol_red_, self.V_sel, self._ref_for(i_local, i_global), self.rom_solver)
 
                 sol_fos = self.fos_test_data[i_local]
                 sol_hyp = self._maybe_transpose_like(sol_hyp, sol_fos)
@@ -2784,9 +2785,9 @@ class rom_simulation(_ThreadedSweepMixin):
 
             if full_order:
                 if hasattr(self.test_ref, "ndim") and self.test_ref.ndim == 3:
-                    sol_out = reconstruct_solution(sol_red_, self.V_sel, self.test_ref[i_local])
+                    sol_out = reconstruct_solver_output(sol_red_, self.V_sel, self.test_ref[i_local], self.rom_solver)
                 else:
-                    sol_out = reconstruct_solution(sol_red_, self.V_sel, self.test_ref)
+                    sol_out = reconstruct_solver_output(sol_red_, self.V_sel, self.test_ref, self.rom_solver)
             else:
                 sol_out = sol_red_
 
