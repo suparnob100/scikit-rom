@@ -1,4 +1,4 @@
-"""Heating of a cold bar: u_t - ((1 + mu x) u')' = 1, u = 0 at the start and at both ends. Time dependent."""
+"""Transient heated bar: u_t - ((1 + mu x) u')' = 1, u = 0 at the start and at both ends. Time dependent."""
 
 import os
 

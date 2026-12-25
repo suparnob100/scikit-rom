@@ -55,6 +55,41 @@ The library covers the whole workflow:
   relative error is below 1e-6 on 3 held-out test runs.</em>
 </p>
 
+## Introductory examples for teaching
+
+The [teaching examples](https://github.com/suparnob100/scikit-rom/tree/main/examples/teaching) introduce
+projection-based model reduction through one-dimensional heat conduction, and assume no previous knowledge
+of the subject. The full-order model has 199 unknowns. A reduced-order model with a few POD modes
+reproduces its solution at a parameter value not used for training (`mu = 4`):
+
+| Number of modes | Relative error |
+| --- | --- |
+| 1 | 3.4 × 10⁻² |
+| 2 | 3.2 × 10⁻³ |
+| 4 | 1.9 × 10⁻⁵ |
+| 6 | 5.4 × 10⁻⁸ |
+
+The notebook [`heated_bars.ipynb`](https://github.com/suparnob100/scikit-rom/blob/main/examples/teaching/heated_bars.ipynb)
+develops the method in stages, with questions and five exercises. It covers three problems:
+
+| Problem | Conductivity | Topics |
+| --- | --- | --- |
+| [Steady linear](https://github.com/suparnob100/scikit-rom/tree/main/examples/teaching/problem_heated_bar) | `1 + mu*x` | Snapshots, POD, Galerkin projection, validation |
+| [Transient linear](https://github.com/suparnob100/scikit-rom/tree/main/examples/teaching/problem_heated_bar_transient) | `1 + mu*x` | Reduced-order models of time-dependent problems |
+| [Steady nonlinear](https://github.com/suparnob100/scikit-rom/tree/main/examples/teaching/problem_heated_bar_nonlinear) | `1 + mu*u` | Newton's method and hyper-reduction (ECSW) |
+
+The examples are part of this repository and are not included in the PyPI package. After
+[installation](#installation), run:
+
+```powershell
+git clone https://github.com/suparnob100/scikit-rom.git
+pip install notebook
+jupyter notebook scikit-rom/examples/teaching/heated_bars.ipynb
+```
+
+For course use, we suggest starting with [the first example](#a-first-example), in which every step is
+written out explicitly, followed by the notebook and its exercises.
+
 ## Citing scikit-rom
 
 If you use scikit-rom in your work, please cite the paper below. It describes v1.0.0-beta;
@@ -447,12 +482,11 @@ described in the module docstring.
 
 ## Examples
 
-The `examples/` folder holds 15 notebooks and two Studio studies across mechanics, heat transfer,
-reaction–diffusion and transport:
+The `examples/` folder holds 14 notebooks and two Studio studies across mechanics, heat transfer,
+reaction–diffusion and transport, plus the [teaching examples](#introductory-examples-for-teaching):
 
 | Problem | Notebook |
 | --- | --- |
-| Three heated bars, for teaching: steady, time-dependent and nonlinear | `examples/teaching/heated_bars.ipynb` |
 | 3D transient elasticity | `examples/computational_mechanics/dynamic/linear/problem_3d_transient_elasticity/problem_beam_vibration_3d.ipynb` |
 | 3D linear elasticity | `examples/computational_mechanics/linear/problem_3d_linear_elasticity/problem_1.ipynb` |
 | Plate with a hole | `examples/computational_mechanics/linear/problem_plate_hole_elasticity/problem_2.ipynb` |
@@ -475,7 +509,7 @@ contains supporting scripts rather than a notebook.
 
 ### Running the notebooks
 
-Every notebook, except the teaching one, starts the same way:
+Every notebook except the teaching one starts the same way:
 
 ```python
 from skrom.notebook_bootstrap import notebook
