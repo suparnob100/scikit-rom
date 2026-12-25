@@ -236,12 +236,16 @@ def generate_lhs(dimensions, num_points, bounds, seed=None):
     scaled_samples : ndarray, shape (num_points, dimensions)
         Samples in parameter space.
     """
+    limits = np.asarray(bounds, dtype=float)
+    if limits.shape != (dimensions, 2):
+        raise ValueError(f"bounds must have shape ({dimensions}, 2), got {limits.shape}.")
+    if np.any(limits[:, 1] < limits[:, 0]):
+        raise ValueError("Each upper bound must be greater than or equal to its lower bound.")
     try:
         lhs_dist = LatinHypercube(d=dimensions, rng=seed)
     except TypeError:                       # SciPy < 1.15 names it seed
         lhs_dist = LatinHypercube(d=dimensions, seed=seed)
     samples = lhs_dist.random(n=num_points)
-    limits = np.asarray(bounds, dtype=samples.dtype)
     return samples * (limits[:, 1] - limits[:, 0]) + limits[:, 0]
 
 
@@ -903,13 +907,14 @@ def solve_rom_newton(
                         f"{max_backtracks} backtracks."
                     )
 
-        applied_delta = scale * delta
-        step = float(np.linalg.norm(applied_delta))
-        u += applied_delta
+        # Converged when the Newton correction itself is small. A step cut by the line search is
+        # small even far from a solution, so its size says nothing about convergence.
+        u += scale * delta
+        step = cur_alpha * float(np.linalg.norm(delta))
 
         if verbose and (itr % 10 == 0 or step < tol):
             print(
-                f"[ROM Newton] Iter {itr:2d}, step norm = {step:.3e}, "
+                f"[ROM Newton] Iter {itr:2d}, correction norm = {step:.3e}, "
                 f"alpha = {scale:.3e}"
             )
 
@@ -1153,7 +1158,8 @@ def collect_residuals_t(
     Notes
     -----
     This variant loops over an outer list/array of snapshot groups and
-    applies downsampling by index.
+    keeps every ``snapshot_downsampling``-th state of each group, starting
+    with the first. The snapshots are not modified.
     
     Parameters
     ----------
@@ -1187,8 +1193,6 @@ def collect_residuals_t(
 
     for k, NLS_train_ms_p in enumerate(NLS_train_ms):
         for i, u_arr_ms in enumerate(NLS_train_ms_p):
-            np.random.shuffle(NLS_train_ms_p)
-
             if i % snapshot_downsampling == 0:
                 u_red = V_sel.T @ u_arr_ms
                 u_recon = reconstruct_solution(u_red, V_sel, NLS_train_mean[k])
@@ -1274,6 +1278,8 @@ def compute_nonlinear_snapshots(
     F_nl : ndarray
         Stacked outputs of non_linear_func.
     """
+    if len(fos_solutions) != len(param_list):
+        raise ValueError(f"{len(fos_solutions)} solutions but {len(param_list)} parameters; they must match one to one.")
     F_nl = []
     for u, param in zip(fos_solutions, param_list):
         rhs_snapshot = non_linear_func(u=u, param=param)

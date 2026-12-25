@@ -218,13 +218,21 @@ class RomSearch:
                 self.log.log(self.name, cfg, m, stage="validation")
             if verbose:
                 print(f"{cfg} -> {self.score_key} = {m[self.score_key]:.4g}")
-        self.results.sort(key=lambda r: r["metrics"][self.score_key])
+        self.results.sort(key=lambda r: self._rank(r["metrics"][self.score_key]))
         return self
+
+    @staticmethod
+    def _rank(score):
+        """Sort key: finite scores first, lowest first; a NaN or infinite score is a failed run."""
+        score = float(score)
+        return (not np.isfinite(score), score if np.isfinite(score) else 0.0)
 
     @property
     def best(self):
         if not self.results:
             raise RuntimeError("call run() first")
+        if not np.isfinite(float(self.results[0]["metrics"][self.score_key])):
+            raise RuntimeError(f"no configuration has a finite {self.score_key!r}")
         return self.results[0]
 
     def rows(self):

@@ -83,8 +83,8 @@ class NNLSSolver:
         (default: 1).
     max_nnz : int, optional
         Maximum allowed number of nonzeros in the solution.  A value of 0
-        means “no limit” and will be set to the number of columns of A
-        on the first `solve` call (default: 0).
+        means “no limit”: each `solve` call uses the number of columns of
+        its own A (default: 0).
     verbosity : int, optional
         Print level (0: silent, 1: summary only, ≥2: detailed per‐iteration logging)
         (default: 1).
@@ -109,7 +109,7 @@ class NNLSSolver:
     min_nnz_ : int
         As given by `min_nnz`.
     max_nnz_ : int
-        As given by `max_nnz` or set at solve‐time.
+        As given by `max_nnz`.
     verbosity_ : int
         As given by `verbosity`.
     res_change_termination_tol_ : float
@@ -226,13 +226,13 @@ class NNLSSolver:
               - 1: maximum outer iterations reached
               - 2: stalled (no significant residual change)
               - 3: other failure (e.g., subproblem failure or M≤N).
+              - 4: `max_nnz` nonzeros used before the tolerance was met
         """
         m, n_tot = mat.shape
         soln = np.zeros(n_tot)
         _verify(rhs_lb.size == m and rhs_ub.size == m)
 
-        if self.max_nnz_ == 0:
-            self.max_nnz_ = n_tot
+        max_nnz = self.max_nnz_ or n_tot
 
         rhs_avg = (rhs_ub + rhs_lb) * 0.5
         rhs_halfgap = (rhs_ub - rhs_lb) * 0.5
@@ -278,10 +278,10 @@ class NNLSSolver:
                     print("Target tolerance met")
                 exit_flag = 0
                 break
-            if n_glob >= self.max_nnz_:
+            if n_glob >= max_nnz:
                 if self.verbosity_ > 1:
                     print("Target nnz met")
-                exit_flag = 0
+                exit_flag = 0 if tolerance_met else 4
                 break
             if n_glob >= m:
                 if self.verbosity_ > 1:

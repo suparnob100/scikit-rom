@@ -58,11 +58,14 @@ def _rows(data):
     return X
 
 
-def _count(singular_values, tolerance, total_energy=None):
+def _count(singular_values, tolerance, total_energy=None, missing_energy=None):
     """Mode count with the same convention as ``svd_mode_selector``.
 
     ``total_energy`` (``||X||^2``) lets a truncated spectrum be judged
-    against the true total. If no computed mode reaches ``tolerance`` the
+    against the true total. ``missing_energy`` is the energy outside the
+    computed modes, when it is known directly; otherwise it is the total minus
+    the spectrum, which cannot resolve less than round-off of the total.
+    If no computed mode reaches ``tolerance`` the
     full computed rank is returned with a warning; ``svd_mode_selector``'s
     fallback of 1 is meant for complete spectra only.
     """
@@ -75,21 +78,27 @@ def _count(singular_values, tolerance, total_energy=None):
         total = float(total_energy)
         # Energy beyond the computed modes. Below ~1e3 eps of the total it is
         # round-off from forming ||X||^2, not missing modes.
-        uncaptured = max(total - float(e2.sum()), 0.0)
-        if uncaptured <= 1e3 * np.finfo(float).eps * total:
-            uncaptured = 0.0
+        if missing_energy is not None:
+            uncaptured = float(missing_energy)
+            if uncaptured <= (1e2 * np.finfo(float).eps) ** 2 * total:
+                uncaptured = 0.0
+        else:
+            uncaptured = max(total - float(e2.sum()), 0.0)
+            if uncaptured <= 1e3 * np.finfo(float).eps * total:
+                uncaptured = 0.0
         tail = np.cumsum(e2[::-1])[::-1]  # accurate energy of modes i, i+1, ...
         err = np.maximum(np.sqrt((tail + uncaptured) / total), np.finfo(float).eps)
     hit = np.flatnonzero(err < float(tolerance))
     if hit.size:
         return int(hit[0] + 1)
-    if uncaptured == 0.0:
-        return int(s.size)  # every computed mode kept and nothing else is lost
+    lost = np.sqrt(uncaptured / total) if uncaptured else 0.0
+    if lost == 0.0 or lost < float(tolerance):
+        return int(s.size)  # all computed modes together reach the tolerance
     import warnings
 
     warnings.warn(
         f"tolerance {tolerance:g} is not reached with the {s.size} computed modes "
-        f"(best {err[-1]:.2e}); returning all of them",
+        f"(best {lost:.2e}); returning all of them",
         stacklevel=3,
     )
     return int(s.size)
@@ -242,9 +251,10 @@ def randomized_pod(data, rank, tolerance=1e-3, *, oversampling=10, power_iterati
 
     Notes
     -----
-    ``n_modes`` is chosen against the exact total energy ``||X||_F^2``, so
-    the reported truncation error is exact even though only ``rank``
-    singular values are computed.
+    ``n_modes`` is chosen against the exact total energy ``||X||_F^2`` and the
+    measured projection error of the computed modes, so the truncation error is
+    exact even though only ``rank`` singular values are computed. A warning says
+    when ``rank`` modes do not reach ``tolerance``.
     """
     X = _rows(data)
     A = X.T  # (n_dofs, n_snapshots)
@@ -257,7 +267,8 @@ def randomized_pod(data, rank, tolerance=1e-3, *, oversampling=10, power_iterati
     Ub, s, _ = np.linalg.svd(Q.T @ A, full_matrices=False)
     r = min(int(rank), s.size)
     U, s = Q @ Ub[:, :r], s[:r]
-    return _count(s, tolerance, total_energy=float(np.sum(X**2))), U, s
+    missing = float(np.sum((A - U @ (U.T @ A)) ** 2))        # measured, so a tight tolerance is judged correctly
+    return _count(s, tolerance, total_energy=float(np.sum(X**2)), missing_energy=missing), U, s
 
 
 # ------------------------------------------------------------------ incremental (Brand)

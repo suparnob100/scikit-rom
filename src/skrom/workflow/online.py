@@ -120,11 +120,24 @@ class RomQuery:
     def fom_solve(self, mu):
         """Return ``(field, seconds)`` from the problem's ``fom_solver``."""
         f = self.fom
-        f.cur_itr = self._fom_itr
-        with _quiet(self.quiet):
-            t0 = time.perf_counter()
-            sol = f.fom_solver(cls=f, param=np.asarray(mu))
-            dt = time.perf_counter() - t0
+        # Solvers may look up train_mask[cur_itr]. A query is not one of the offline samples, so the
+        # index stays inside the mask and points at a sample that is not a training one.
+        f.cur_itr, mask = self._fom_itr, getattr(f, "train_mask", None)
+        if mask is not None:
+            query_mask = np.array(mask, dtype=bool)
+            if len(query_mask) < 2:
+                query_mask = np.append(query_mask, False)
+            f.cur_itr = min(self._fom_itr, len(query_mask) - 1)
+            query_mask[f.cur_itr] = False
+            f.train_mask = query_mask
+        try:
+            with _quiet(self.quiet):
+                t0 = time.perf_counter()
+                sol = f.fom_solver(cls=f, param=np.asarray(mu))
+                dt = time.perf_counter() - t0
+        finally:
+            if mask is not None:
+                f.train_mask = mask
         self._fom_itr += 1
         return np.asarray(sol), dt
 
@@ -148,8 +161,13 @@ class RomQuery:
             rom_result = self.rom_solve(mu)
         u_r, t_r = rom_result
         u_h, t_h = self.fom_solve(mu) if fom_result is None else fom_result
-        if u_r.shape != u_h.shape and u_r.ndim == 2 and u_r.T.shape == u_h.shape:
-            u_r = u_r.T
+        if u_r.shape != u_h.shape:                       # the same field, transposed or with an axis of length 1
+            if u_r.ndim == 2 and u_r.T.shape == u_h.shape:
+                u_r = u_r.T
+            elif np.squeeze(u_r).shape == np.squeeze(u_h).shape:
+                u_r = u_r.reshape(u_h.shape)
+            else:
+                raise ValueError(f"the full-order field has shape {u_h.shape} but the reduced one has shape {u_r.shape}")
         absolute_error = float(np.linalg.norm(u_h - u_r))
         norm_fom = float(np.linalg.norm(u_h))
         err = 100.0 * absolute_error / norm_fom if norm_fom > 0 else np.nan

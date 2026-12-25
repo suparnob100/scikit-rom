@@ -82,8 +82,8 @@ def compute_rom_error_metrics_flat(u,
         Contains time-dependent and global metrics. For 3D inputs, time-dependent
         arrays have shape (n_snapshots, n_time).
     """
-    u = np.asarray(u)
-    u_r = np.asarray(u_rom)
+    u = np.asarray(u, dtype=float)             # integer fields would overflow when squared
+    u_r = np.asarray(u_rom, dtype=float)
     if u.shape != u_r.shape:
         raise ValueError(f"u and u_rom must have the same shape. Got {u.shape} vs {u_r.shape}")
 
@@ -281,9 +281,14 @@ def generate_rom_error_report(metrics, name="ROM Accuracy Report"):
 
     rel_t = metrics.get("relative_L2_error_time", None)
     if rel_t is not None:
-        rel_flat = np.asarray(rel_t).reshape(-1)
+        rel_all = np.asarray(rel_t, dtype=float).reshape(-1)
+        rel_flat = rel_all[np.isfinite(rel_all)]
+        left_out = rel_all.size - rel_flat.size
+        rel_flat = rel_flat if rel_flat.size else np.array([np.nan])
         print(f"{'Max Relative L2 over samples:':<40} {np.max(rel_flat):.4e}")
         print(f"{'Min Relative L2 over samples:':<40} {np.min(rel_flat):.4e}")
+        if left_out:
+            print(f"{'Left out (zero full-model state):':<40} {left_out} of {rel_all.size}")
 
     print("-" * 120)
 

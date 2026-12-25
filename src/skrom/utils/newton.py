@@ -323,14 +323,15 @@ def solve_newton_continuation(
                             f"failed after {max_backtracks} backtracks."
                         )
 
-            delta = scale * raw_delta
-            step_norm = float(np.linalg.norm(delta))
-            u += delta
+            # The full correction decides convergence: a step cut by the line search is small
+            # even far from a solution.
+            u += scale * raw_delta
+            step_norm = float(np.linalg.norm(raw_delta))
 
             if verbose:
                 print(
                     f"[Newton load {step + 1}/{nsteps}] "
-                    f"iter {itr + 1:2d}, step norm = {step_norm:.3e}, "
+                    f"iter {itr + 1:2d}, correction norm = {step_norm:.3e}, "
                     f"alpha = {scale:.3e}"
                 )
 

@@ -92,9 +92,8 @@ def greedy_sampling(
     ndof = query.V.shape[0]
     ref = np.array(_as_states(np.asarray(sols[0])[None], ndof)[0][0])
     W = np.hstack([_deflate_matrix(u, ref, ndof) for u in sols[1:]])
-    V, _ = np.linalg.qr(W)
-    keep = np.linalg.svd(W, compute_uv=False) > 1e-12 * np.linalg.norm(W)
-    V = V[:, : max(int(keep.sum()), 1)]
+    V, s, _ = np.linalg.svd(W, full_matrices=False)      # leading QR columns need not span a rank-deficient W
+    V = V[:, : max(int((s > 1e-12 * np.linalg.norm(W)).sum()), 1)]
     picked = list(start)
     result = GreedyResult(V, ref, picked)
 

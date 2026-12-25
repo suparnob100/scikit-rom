@@ -19,6 +19,18 @@ def _flat(vector):
     return vector.A1 if hasattr(vector, "A1") else np.asarray(vector).ravel()
 
 
+def _uniform_step(times):
+    """Return the time step; both schemes factorise the matrices once, so it must be constant."""
+    t = np.asarray(times, dtype=float).ravel()
+    if t.size < 2:
+        raise ValueError("times needs at least two values.")
+    steps = np.diff(t)
+    dt = steps[0]
+    if not dt > 0 or np.abs(steps - dt).max() > 1e-6 * dt + 8 * np.finfo(float).eps * np.abs(t).max():
+        raise ValueError("times must increase in equal steps; variable time steps are not supported.")
+    return dt
+
+
 def newmark_with_damping(M, C, K, force_free, times, U0=None, V0=None, beta=0.25, gamma=0.5):
     """Integrate a damped second-order system with the Newmark method.
     
@@ -54,7 +66,7 @@ def newmark_with_damping(M, C, K, force_free, times, U0=None, V0=None, beta=0.25
     K_mat = K.copy() if hasattr(K, "copy") else sp.csr_matrix(K)
 
     N = len(times)
-    dt = times[1] - times[0]  # assumes uniform spacing
+    dt = _uniform_step(times)
     n = M_mat.shape[0]
 
     a0 = 1.0 / (beta * dt**2)
@@ -153,7 +165,7 @@ def wbz_alpha(M, C, K, force_free, times,
     C_mat = C.copy() if hasattr(C, 'copy') else sp.csr_matrix(C)
     K_mat = K.copy() if hasattr(K, 'copy') else sp.csr_matrix(K)
 
-    N, dt, n = len(times), times[1] - times[0], M_mat.shape[0]
+    N, dt, n = len(times), _uniform_step(times), M_mat.shape[0]
 
     # Newmark coefficients
     a0 = 1.0 / (beta * dt**2)
@@ -337,7 +349,7 @@ def generalized_alpha_nonlinear(M, C, residual, tangent, x0, v0, times, *, rho_i
     solve = solve or _default_solve
     am, af, gamma, beta = generalized_alpha_parameters(rho_inf)
     times = np.asarray(times, dtype=float)
-    dt = float(times[1] - times[0])
+    dt = float(_uniform_step(times))
     x, v = np.array(x0, dtype=float), np.array(v0, dtype=float)
     n = x.size
     MC = (lambda y: M @ y), (lambda y: 0.0 if C is None else C @ y)
