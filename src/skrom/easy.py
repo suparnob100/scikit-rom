@@ -102,15 +102,20 @@ class ValidationReport:
         excludes the one-off setup of the reduced model.
     speedup : float
         Median full solve time divided by median reduced solve time.
+    n_training_cases : int
+        How many of the cases were also used for training. Always 0 for the
+        problem's own test cases; ``summary()`` says so when it is not.
     """
 
-    def __init__(self, label, n_modes, parameters, relative_l2, fom_seconds, rom_seconds, eigenvalue_error=None):
+    def __init__(self, label, n_modes, parameters, relative_l2, fom_seconds, rom_seconds, eigenvalue_error=None,
+                 n_training_cases=0):
         self.label, self.n_modes = label, n_modes
         self.parameters = np.asarray(parameters)
         self.relative_l2 = np.asarray(relative_l2, dtype=float)
         self.fom_seconds = np.asarray(fom_seconds, dtype=float)
         self.rom_seconds = np.asarray(rom_seconds, dtype=float)
         self.eigenvalue_error = None if eigenvalue_error is None else np.asarray(eigenvalue_error, dtype=float)
+        self.n_training_cases = n_training_cases
 
     @property
     def max_relative_l2(self):
@@ -131,6 +136,9 @@ class ValidationReport:
             f"{self.label}, {self.n_modes} modes, {len(self.relative_l2)} test cases",
             f"  relative error   mean {self.mean_relative_l2:.2e}   largest {self.max_relative_l2:.2e} at mu = {worst}",
         ]
+        if self.n_training_cases:
+            lines.append(f"  note: {self.n_training_cases} of these cases were used for training, so their errors do not "
+                         "measure accuracy at new values")
         if self.eigenvalue_error is not None:
             lines.append(f"  eigenvalue error mean {self.eigenvalue_error.mean():.2e}   "
                          f"largest {self.eigenvalue_error.max():.2e}")
@@ -315,8 +323,20 @@ class ROM:
             values = np.asarray(values, dtype=float).reshape(len(values), -1)
             train, test = np.asarray(train, dtype=bool), np.asarray(test, dtype=bool)
             ranges = [tuple(map(float, r)) for r in np.asarray(ranges, dtype=float).reshape(-1, 2)]
+            tests = values[test]
             training = values[train] if sampling is None else _sample(sampling, n_samples, ranges, seed)
-            values = np.vstack([training, values[test]])
+            if isinstance(sampling, str) and sampling != "uniform":
+                attempt = 0                          # the problem may draw its test cases from the same seed
+                while _shared(tests, training, ranges).any() and attempt < 20:
+                    attempt += 1
+                    new_seed = int(np.random.SeedSequence([seed, attempt]).generate_state(1)[0])
+                    training = _sample(sampling, n_samples, ranges, new_seed)
+            shared = _shared(tests, training, ranges)
+            if shared.any():
+                warnings.warn(f"{shared.sum()} of {len(tests)} test cases are also training cases. They are left out "
+                              "of the test set.", stacklevel=3)
+                tests = tests[~shared]
+            values = np.vstack([training, tests])
             train = np.arange(len(values)) < len(training)
             self._simulation = master.fom_simulation(len(training), sampling=(values, ranges, train, ~train))
         self.training_parameters, self.test_parameters = values[train], values[~train]
@@ -373,11 +393,19 @@ class ROM:
             named design in the problem's parameter range, or your own values, one
             row per case. ``"uniform"`` needs a single parameter.
         seed : int
-            Seed of the named designs.
+            Seed of ``"random"``, ``"sobol"`` and ``"latin"``. If the design shares
+            a value with the problem's test cases, it is drawn again from a seed
+            derived from this one, so the result is still reproducible.
         reuse : bool
             Keep every solution in the folder's ``ckpt/`` and load the ones already
             there. A stored solution is not solved again after the physics changes,
             so leave this off while editing the problem.
+
+        Notes
+        -----
+        Training and test cases never overlap. A test case that equals a fixed
+        training value (the problem's own, ``"uniform"`` or yours) is left out of
+        the test set, with a warning.
         """
         if reuse and self._folder is None:
             raise ValueError("reuse=True needs a problem folder; open one with ROM.from_directory.")
@@ -648,7 +676,8 @@ class ROM:
         if parameters is None:
             tests = parameters = self.test_parameters
             if len(parameters) == 0:
-                raise ValueError("The problem has no test cases; pass validate(parameters=[...]).")
+                raise ValueError("There are no test cases apart from the training cases; "
+                                 "pass validate(parameters=[...]).")
         parameters = np.asarray(parameters, dtype=float).reshape(-1, n_parameters)
         errors, eigen, full_time, reduced_time = [], [], [], []
         for i, mu in enumerate(parameters):
@@ -666,8 +695,9 @@ class ROM:
         use_eigen = self.problem_type == "eigenvalue" and len(eigen) == len(errors)
         label = "Reduced model" if query is self._galerkin else (
             f"{self.hyperreduction_data.method.value.upper()} model")
+        trained = _shared(parameters, self.training_parameters, self._simulation.param_range)
         return ValidationReport(label, self.n_modes, parameters, errors, full_time, reduced_time,
-                                eigen if use_eigen else None)
+                                eigen if use_eigen else None, int(trained.sum()))
 
 
 # ---------------------------------------------------------------- helpers
@@ -685,6 +715,16 @@ def _last(target, names):
         if values is not None and len(values):
             return float(np.ravel(values[-1])[0])
     return None
+
+
+def _shared(cases, training, ranges):
+    """Mark the ``cases`` that equal a training case, up to rounding, in every parameter."""
+    cases, training = np.asarray(cases, dtype=float), np.asarray(training, dtype=float)
+    if not len(cases) or not len(training):
+        return np.zeros(len(cases), dtype=bool)
+    width = np.ptp(np.asarray(ranges, dtype=float).reshape(-1, 2), axis=1)
+    distance = np.abs(cases[:, None] - training[None]) / np.where(width > 0, width, 1.0)
+    return (distance.max(axis=2) < 1e-10).any(axis=1)
 
 
 def _sample(sampling, n, ranges, seed):

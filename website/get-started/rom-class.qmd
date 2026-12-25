@@ -95,6 +95,10 @@ By default the training values come from the problem's `parameters` method, and 
 `n_samples` applies. To replace them, pass `sampling="uniform"`, `"random"`, `"sobol"`, `"latin"`, or
 your own values: `generate_snapshots(sampling=[0, 1, 3, 10])`.
 
+Training and test values never overlap. If a random, Sobol or Latin design shares a value with the
+problem's test set, it is drawn again. If one of your own or equally spaced values is also a test value,
+that test case is left out, with a warning.
+
 Nothing is written to disk. For a slow problem, `generate_snapshots(reuse=True)` keeps the full
 solutions in the folder's `ckpt/` and loads them next time. Leave it off while you are still changing
 the problem, because a stored solution is not solved again.
