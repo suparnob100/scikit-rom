@@ -55,6 +55,7 @@ website:
         contents:
           - get-started/install.qmd
           - get-started/first-rom.qmd
+          - get-started/rom-class.qmd
       - section: "Concepts"
         href: concepts/index.qmd
         contents:

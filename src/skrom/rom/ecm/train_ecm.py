@@ -9,6 +9,8 @@ Notes
 It supports direct ECM training and a convenience workflow that collects residuals from an existing ROM problem.
 """
 
+import warnings
+
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -137,6 +139,13 @@ def ECM(
         constrain_sum_of_weights=constrain_sum_of_weights,
     )
     ecm_solver.Run()
+    if not ecm_solver.success:
+        warnings.warn(
+            "ECM stopped before reaching its tolerance (relative training error "
+            f"{ecm_solver.nerrorACTUAL:.1e}). Check the error of the hyper-reduced model; fewer components "
+            "(n_components or tol) or more training states usually help.",
+            stacklevel=2,
+        )
 
     W = np.asarray(np.squeeze(ecm_solver.w), dtype=dtype)
     Z = np.asarray(ecm_solver.z, dtype=int).ravel()

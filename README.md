@@ -288,6 +288,26 @@ by about 3e-6, and the average is about 5e-7. Pass an energy matrix as `K=` to a
 the error in the energy norm. `metrics` is a plain dictionary, so you can save
 it or compare it across different ROMs.
 
+### The same steps with the `ROM` class (optional)
+
+For a problem folder, `skrom.easy.ROM` runs these steps one call at a time:
+
+```python
+from skrom.easy import ROM
+
+model = ROM.from_directory("examples/teaching/problem_heated_bar", problem_type="steady")
+model.generate_snapshots(n_samples=10)     # solve the full model for 10 values of mu
+model.build_basis(tolerance=1e-6)          # subtract the mean and run POD
+u = model.solve_rom(4.0)                   # solve the small system, rebuild the full field
+model.validate().summary()                 # compare with the full model on test values
+```
+
+It works the same way for linear and nonlinear problems. You choose the type: `"steady"`,
+`"time_dependent"` or `"eigenvalue"`. The class only calls the existing tools, and nothing else in
+scikit-rom needs it. The notebook `examples/teaching/heated_bars.ipynb` shows it on three small
+problems, and [the documentation](https://suparnob100.github.io/scikit-rom/get-started/rom-class.html)
+lists its methods.
+
 ## scikit-rom Studio
 
 Studio is a browser front end for building and reducing problems without
@@ -427,11 +447,12 @@ described in the module docstring.
 
 ## Examples
 
-The `examples/` folder holds 14 notebooks and two Studio studies across mechanics, heat transfer,
+The `examples/` folder holds 15 notebooks and two Studio studies across mechanics, heat transfer,
 reaction–diffusion and transport:
 
 | Problem | Notebook |
 | --- | --- |
+| Three heated bars, for teaching: steady, time-dependent and nonlinear | `examples/teaching/heated_bars.ipynb` |
 | 3D transient elasticity | `examples/computational_mechanics/dynamic/linear/problem_3d_transient_elasticity/problem_beam_vibration_3d.ipynb` |
 | 3D linear elasticity | `examples/computational_mechanics/linear/problem_3d_linear_elasticity/problem_1.ipynb` |
 | Plate with a hole | `examples/computational_mechanics/linear/problem_plate_hole_elasticity/problem_2.ipynb` |
@@ -454,7 +475,7 @@ contains supporting scripts rather than a notebook.
 
 ### Running the notebooks
 
-Every notebook starts the same way:
+Every notebook, except the teaching one, starts the same way:
 
 ```python
 from skrom.notebook_bootstrap import notebook
@@ -499,6 +520,7 @@ and a starter `problem_def.py` for you to fill in.
 scikit-rom/
   src/skrom/
     cli.py               the skrom command
+    easy.py              the optional ROM class
     fom/                 full-order model helpers
     problem_classes/     the Problem base class
     rom/                 projection, problem mixins, and hyper-reduction (deim, ecm, ecsw, gnat)

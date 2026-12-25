@@ -103,6 +103,7 @@ class EmpiricalCubatureMethod():
         normB = np.linalg.norm(self.b)
 
         if self.y is None:
+            self.y_complement = np.arange(0) # every point is already a candidate, so the complement is empty
             self.y = np.arange(0,M,1) # Set of candidate points (those whose associated column has low norm are removed)
 
             if self.Filter_tolerance > 0:
@@ -147,7 +148,7 @@ class EmpiricalCubatureMethod():
         
         """
         self.y = np.r_[self.y,self.y_complement]
-        if self.verbose:
+        if self.verbose and np.size(self.y_complement):
             print('expanding set to include the complement...')
         ExpandedSetFlag = True
         return ExpandedSetFlag
@@ -172,7 +173,7 @@ class EmpiricalCubatureMethod():
             #Step 1. Compute new point
             if np.size(self.y)==1:#, np.int64) or isinstance(self.y, np.int32):
                 indSORT = 0
-                i = int(self.y)
+                i = int(self.y[0])
             else:
                 ObjFun = self.G[:,self.y].T @ self.r.T
                 ObjFun = ObjFun.T # / self.Gnorm[self.y]

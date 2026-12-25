@@ -30,6 +30,7 @@ import traceback
 import numpy as np
 
 from skrom.fom.fem_utils import unwrap_attr
+from skrom.problem_classes._modules import forget_other_problem_modules
 from skrom.workflow import hooks as _hooks
 from skrom.workflow._progress import progress_line, sample_detail, sample_subset
 from skrom.rom.hyperreduction import (
@@ -459,6 +460,7 @@ def _load_local_problem_def(problem_name: str) -> None:
     _add_sys_path(PROBLEM_DIR)
     _add_sys_path(PROBLEM_DIR.parent)
     _add_sys_path(cwd)
+    forget_other_problem_modules(PROBLEM_DIR)
 
     problem_file = PROBLEM_DIR / "problem_def.py"
     if not problem_file.exists():

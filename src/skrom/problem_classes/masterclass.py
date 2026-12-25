@@ -20,9 +20,11 @@ import re
 import sys
 import tempfile
 import time
+import warnings
 from abc import ABC, abstractmethod
 from typing import Tuple, Dict, Type
 from skrom.fom.fem_utils import unwrap_attr
+from skrom.problem_classes._modules import forget_other_problem_modules
 from skrom.workflow import hooks as _hooks
 from skrom.workflow._progress import progress_line, sample_detail, sample_subset
 from skrom.rom.hyperreduction import (
@@ -353,6 +355,23 @@ def _auto_register_problem_from_module(module, name: str) -> None:
         PROBLEM_REGISTRY[name] = unique_candidates[0]
 
 
+def _warn_if_folder_changed(name: str) -> None:
+    """Warn when the session has moved to another problem folder since this module was imported."""
+    here = Path.cwd()
+    if (
+        PROBLEM_DIR is not None
+        and name == PROBLEM
+        and here != PROBLEM_DIR
+        and here.name.startswith("problem_")
+        and here.name != PROBLEM
+    ):
+        warnings.warn(
+            f"The working folder is '{here.name}', but this session was started for '{PROBLEM}' and still uses "
+            "that problem. Restart Python in the new folder, or open it with skrom.easy.ROM.from_directory.",
+            stacklevel=3,
+        )
+
+
 def _load_local_problem_module() -> None:
     """Import the local ``problem_def.py`` file for the active problem folder.
     
@@ -375,8 +394,10 @@ def _load_local_problem_module() -> None:
         return
 
     problem_dir = str(problem_dir_path)
-    if problem_dir not in sys.path:
-        sys.path.insert(0, problem_dir)
+    if problem_dir in sys.path:
+        sys.path.remove(problem_dir)
+    sys.path.insert(0, problem_dir)          # first, so this folder's modules win over another problem's
+    forget_other_problem_modules(problem_dir_path)
 
     module_name = f"_skrom_local_problem_def_{problem_name}"
     spec = importlib.util.spec_from_file_location(module_name, problem_file)
@@ -423,6 +444,7 @@ def get_problem(name: str) -> Problem:
     if name is None:
         name, _ = _require_problem_context()
 
+    _warn_if_folder_changed(name)
     if name not in PROBLEM_REGISTRY:
         _load_local_problem_module()
 

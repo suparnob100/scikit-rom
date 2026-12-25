@@ -42,7 +42,8 @@ This section gives you a starter folder.
    └── properties.py
    ```
 
-3. Run your notebook or scripts from inside `problem_demo/`.
+3. Run your notebook or scripts from inside `problem_demo/`. From anywhere else, open the folder with
+   [`ROM.from_directory`](../get-started/rom-class.qmd).
 
 If the folder exists, the command prints `[!] problem_demo already exists.` and does nothing.
 

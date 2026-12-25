@@ -176,5 +176,6 @@ More in [Error estimation](../concepts/error-estimation.qmd).
 
 This section points you to what to read next.
 
+- [The ROM class](rom-class.qmd): the same steps on a problem folder, one call each.
 - [Concepts](../concepts/index.qmd): what each stage does and which module implements it.
 - [Tutorials](../tutorials/index.qmd): the same workflow on 2D/3D, nonlinear and time-dependent problems.

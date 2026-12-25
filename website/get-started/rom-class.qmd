@@ -1,0 +1,131 @@
+---
+title: "The ROM class"
+description: "An optional class that builds, solves and checks a reduced model one step at a time."
+---
+
+::: {.callout-note appearance="simple"}
+**Implemented in** [`skrom.easy`](https://github.com/suparnob100/scikit-rom/blob/main/src/skrom/easy.py). New in version 2.1.0.
+:::
+
+`ROM` runs the steps of [Your first ROM](first-rom.qmd) on a problem you have already written. Each
+call is one step, so you can look at the result before you go on. It is optional: it only calls the
+existing tools, and nothing else in scikit-rom needs it. Read that page first, because it shows
+what each call does.
+
+## A steady problem
+
+This section builds a reduced model of a heated bar from the `examples/teaching/` folder.
+
+```python
+from skrom.easy import ROM
+
+model = ROM.from_directory("problem_heated_bar", problem_type="steady")
+model.generate_snapshots(n_samples=10)     # solve the full model for 10 values of mu
+model.build_basis(tolerance=1e-6)          # subtract the mean and run POD
+u = model.solve_rom(4.0)                   # solve the small system, rebuild the full field
+model.validate().summary()                 # compare with the full model on test values
+```
+
+The errors it prints:
+
+```text
+Reduced model, 7 modes, 20 test cases
+  relative error   mean 4.68e-07   largest 3.14e-06 at mu = [0.1653]
+```
+
+Errors are fractions, not percentages. The summary also gives the time per solve.
+
+To try another number of modes, call `build_basis` again. The training solves are not repeated:
+
+```python
+for r in (1, 2, 4, 6):
+    model.build_basis(n_modes=r)
+    print(r, model.validate([4.0]).max_relative_l2)
+```
+
+| Modes | Relative error at $\mu = 4$ |
+|---|---|
+| 1 | 3.4e-2 |
+| 2 | 3.2e-3 |
+| 4 | 1.9e-5 |
+| 6 | 5.4e-8 |
+
+## Open a problem
+
+This section shows the two ways to give `ROM` a problem.
+
+- **A folder** made by `skrom create-problem` or by Studio: `ROM.from_directory(folder, problem_type=...)`.
+  You can run it from any directory and open several folders in one session.
+- **A `Problem` class** written in your notebook: `ROM(MyProblem, problem_type=...)`.
+
+You choose the problem type. Linear and nonlinear problems use the same types:
+
+| Problem type | The full solver returns | Subtracted before POD |
+|---|---|---|
+| `"steady"` | one field, `(n_dofs,)` | the mean solution |
+| `"time_dependent"` | a history, `(n_times, n_dofs)` | the initial state |
+| `"eigenvalue"` | one mode shape, `(n_dofs,)` | nothing |
+
+If the class has a line such as `problem_type = "steady"`, you can leave the argument out.
+
+::: {.callout-warning}
+An eigenvalue problem opened as `"steady"` gives wrong results without an error, because a mode shape
+looks like a steady field.
+:::
+
+## The steps
+
+This section lists the methods.
+
+| Method | What it does |
+|---|---|
+| `solve_fom(mu)` | Solves the full model |
+| `generate_snapshots(n_samples)` | Solves the full model at the training values |
+| `build_basis(tolerance=...)` or `build_basis(n_modes=...)` | Subtracts the reference and runs POD |
+| `hyperreduce(method=...)` | Trains [hyper-reduction](../concepts/hyperreduction.qmd) |
+| `solve_rom(mu)` | Solves the reduced model and returns the full field; `full_field=False` returns the reduced coordinates |
+| `validate()` | Compares with full solutions at the problem's test values, or at the values you pass |
+
+With several parameters, write `solve_rom(1.0, 0.3)`.
+
+The results stay on the object: `snapshots`, `training_parameters`, `reference`,
+`singular_values`, `basis`, `n_modes` and `hyperreduction_data`.
+
+By default the training values come from the problem's `parameters` method, and its meaning of
+`n_samples` applies. To replace them, pass `sampling="uniform"`, `"random"`, `"sobol"`, `"latin"`, or
+your own values: `generate_snapshots(sampling=[0, 1, 3, 10])`.
+
+Nothing is written to disk. For a slow problem, `generate_snapshots(reuse=True)` keeps the full
+solutions in the folder's `ckpt/` and loads them next time. Leave it off while you are still changing
+the problem, because a stored solution is not solved again.
+
+## Hyper-reduction
+
+This section adds hyper-reduction to a nonlinear problem.
+
+```python
+model = ROM.from_directory("problem_heated_bar_nonlinear", problem_type="steady")
+model.generate_snapshots(n_samples=10)
+model.build_basis(tolerance=1e-6)
+model.hyperreduce(method="ECSW")
+model.validate().summary()
+```
+
+ECSW keeps 16 of the 200 elements here, and the largest error stays at 4.8e-9. After `hyperreduce`,
+`solve_rom` and `validate` use the hyper-reduced model; pass `hyperreduced=False` for the model without it.
+
+The methods are ECSW, ECM, DEIM and GNAT. The problem must have the matching solver, such as
+`hyper_rom_solver_ecsw`; `model.available_hyperreduction()` lists what it has. Other arguments go to
+[`train_hyperreduction`](../reference/rom.hyperreduction.train_hyperreduction.qmd), for example
+`hyperreduce("GNAT", n_modes=40, n_samples=160)`.
+
+## What it does not do
+
+This section tells you when to use the standard tools instead.
+
+- Solvers that return several separate fields.
+- [Greedy sampling](../concepts/greedy.qmd).
+- Saving and loading a model.
+
+Some time-dependent solvers read their reference as `cls.test_ref[cls.cur_itr]`, one per case. Open
+those with `per_case_reference=True`; `problem_2d_transient_heat` is an example.
