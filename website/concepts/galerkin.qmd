@@ -86,7 +86,7 @@ generic driver for this step:
 
 - `assemble_func(u, *args)` returns `(A, r)`.
 - The solver applies backtracking line search on $\lVert r\rVert$.
-- It stops on an **absolute** step norm $\lVert\delta a\rVert <$ `tol`, so scale `tol` to your
+- It stops on an **absolute** norm of the full Newton correction, $\lVert\delta a\rVert <$ `tol`, before any damping by `alpha`, so scale `tol` to your
   coordinates.
 
 Without hyper-reduction, $R$ and $J$ are still assembled at full order in each Newton step. The ROM

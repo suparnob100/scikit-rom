@@ -517,10 +517,10 @@ def _newton_with_dirichlet_bc(
 
         u += delta
         u[dofs] = vals
-        step_norm = float(np.linalg.norm(delta))
+        step_norm = float(np.linalg.norm(delta)) / cur_alpha      # the full correction, not the damped step
 
         if verbose and (itr % 10 == 0 or step_norm < tol):
-            print(f"[FOM Newton] iter {itr:2d}, step norm = {step_norm:.3e}")
+            print(f"[FOM Newton] iter {itr:2d}, correction norm = {step_norm:.3e}")
 
         if step_norm < tol:
             return u
@@ -614,10 +614,10 @@ def _newton_no_dirichlet_bc(
 
         delta = cur_alpha * raw_delta
         u += delta
-        step_norm = float(np.linalg.norm(delta))
+        step_norm = float(np.linalg.norm(delta)) / cur_alpha      # the full correction, not the damped step
 
         if verbose and (itr % 10 == 0 or step_norm < tol):
-            print(f"[FOM Newton] iter {itr:2d}, step norm = {step_norm:.3e}")
+            print(f"[FOM Newton] iter {itr:2d}, correction norm = {step_norm:.3e}")
 
         if step_norm < tol:
             return u
@@ -822,9 +822,9 @@ def solve_fom_newton(
         if dofs is not None:
             u[dofs] = vals
 
-        step_norm = float(np.linalg.norm(delta))
+        step_norm = float(np.linalg.norm(delta)) / cur_alpha      # the full correction, not the damped step
         if verbose and (itr % 10 == 0 or step_norm < tol):
-            print(f"[FOM Newton] iter {itr:2d}, step norm = {step_norm:.3e}")
+            print(f"[FOM Newton] iter {itr:2d}, correction norm = {step_norm:.3e}")
 
         if step_norm < tol:
             return u

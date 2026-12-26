@@ -92,8 +92,8 @@
  "_uploads": [],
  "_expected": {
   "modes": 4,
-  "rom.relative_L2_error": 5.5579e-07,
-  "hyper:ecsw.relative_L2_error": 5.5659e-07,
+  "rom.relative_L2_error": 3.3873e-07,
+  "hyper:ecsw.relative_L2_error": 3.4004e-07,
   "rtol": 0.05,
   "source": "studio (notebook ROM_data from older scikit-rom)"
  },

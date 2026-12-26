@@ -128,7 +128,7 @@ K_{ff}(u^{(s)})\, \delta = -R_f(u^{(s)}), \qquad u_f^{(s+1)} = u_f^{(s)} + \alph
 $$
 
 - **Line search:** $\alpha = 1, \tfrac12, \tfrac14, \dots$, at most 12 halvings, until $\lVert R_f \rVert_2$ decreases. A trial with a residual that is not finite, for example from $J \le 0$, is rejected.
-- **Stop:** $\lVert \alpha\, \delta \rVert_2 < 10^{-3}$, with at most 50 steps.
+- **Stop:** $\lVert \delta \rVert_2 < 10^{-3}$, with at most 50 steps.
 
 ## Problem folder
 
@@ -227,7 +227,7 @@ V_f^{\mathsf T} K_{ff}(u)\, V_f\, \delta = -V_f^{\mathsf T} R_f(u), \qquad a \le
 $$
 
 It starts from $a = 0$, the training mean. The mean is already twisted by half a turn, so the ROM needs no load stepping. The line search is the same as in the FOM, on $\lVert V_f^{\mathsf T} R_f \rVert_2$,
-and the loop stops when $\lVert \alpha\, \delta \rVert_2 < 10^{-3}$.
+and the loop stops when $\lVert \delta \rVert_2 < 10^{-3}$.
 
 ```python
 def reduced_operators(self, u_rom, param):

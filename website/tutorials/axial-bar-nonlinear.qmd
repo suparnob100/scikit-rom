@@ -116,7 +116,7 @@ $$
 \hat J_{\mathrm{FF}}(u^{(s)})\, \delta = -R_{\mathrm F}(u^{(s)}), \qquad u_{\mathrm F}^{(s+1)} = u_{\mathrm F}^{(s)} + \alpha\, \delta ,
 $$
 
-with a damped step, $\alpha = 0.5$, that is halved again every 40 steps. It stops when $\lVert \alpha\, \delta \rVert_2 < 10^{-2}$ and allows 500 steps. There is no load stepping.
+with a damped step, $\alpha = 0.5$, that is halved again every 40 steps. It stops when $\lVert \delta \rVert_2 < 10^{-2}$ and allows 500 steps. There is no load stepping.
 
 The stopping test looks at the step, not at the residual. Near the free end the strain is so small that the nodal forces can still be out of balance when the loop stops.
 This has little effect on the displacement: in the same two snapshots, $u(L)$ agrees with the closed form above to better than $10^{-6}$.
@@ -208,7 +208,7 @@ $$
 
 - **Start:** the nearest training snapshot, projected: $a^{(0)} = V^{\mathsf T}(u^{j} - \bar u)$. The distance is taken in the raw values $(\mu, \rho_p)$, so in practice $\mu$ decides, because its range is much wider.
 - **Line search:** $\alpha = 1, \tfrac12, \tfrac14, \dots$, at most 24 halvings, until $\lVert V^{\mathsf T} R \rVert_2$ decreases.
-- **Stop:** $\lVert \alpha\, \delta \rVert_2 < 10^{-2}$.
+- **Stop:** $\lVert \delta \rVert_2 < 10^{-2}$.
 
 ```python
 def reduced_operators(self, u, param):

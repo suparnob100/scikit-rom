@@ -230,7 +230,7 @@ $$
 
 - **Start:** the training snapshot with the nearest $\nu$, projected: $a^{(0)} = V^{\mathsf T} (u^j - \bar u)$. It is already buckled, so the ROM needs no load stepping: it solves at full load.
 - **Line search:** $\alpha = 1, \tfrac12, \tfrac14, \dots$, at most 12 halvings, until $\lVert V_f^{\mathsf T} r_f \rVert_2$ decreases.
-- **Stop:** $\lVert \alpha\, \delta \rVert_2 < 10^{-8}$.
+- **Stop:** $\lVert \delta \rVert_2 < 10^{-8}$.
 
 `reduced_operators` implements this system:
 

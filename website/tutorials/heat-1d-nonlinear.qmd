@@ -108,7 +108,7 @@ J_{ff}(T^{(s)})\, \delta = -R_f(T^{(s)}), \qquad
 T_f^{(s+1)} = T_f^{(s)} + \alpha\, \delta ,
 $$
 
-with full steps, $\alpha = 1$ (the solver halves $\alpha$ every 40 steps). It stops when $\lVert \alpha\, \delta \rVert_2 < 10^{-2}$ and allows 50 steps.
+with full steps, $\alpha = 1$ (the solver halves $\alpha$ every 40 steps). It stops when $\lVert \delta \rVert_2 < 10^{-2}$ and allows 50 steps.
 There is no load stepping and no line search. The coded tangent `J_form` is the exact derivative of the coded residual `R`, not a simplified one.
 
 ## Problem folder

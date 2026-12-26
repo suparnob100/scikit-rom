@@ -899,7 +899,7 @@ def solve_rom_newton(
                 scale *= backtrack_factor
 
             if not accepted:
-                if np.linalg.norm(cur_alpha * delta) < tol:
+                if np.linalg.norm(delta) < tol:
                     scale = cur_alpha
                 else:
                     raise RuntimeError(
@@ -907,10 +907,10 @@ def solve_rom_newton(
                         f"{max_backtracks} backtracks."
                     )
 
-        # Converged when the Newton correction itself is small. A step cut by the line search is
-        # small even far from a solution, so its size says nothing about convergence.
+        # Converged when the full Newton correction J^-1 r is small. A step cut by the line search or
+        # by alpha is small even far from a solution, so its size says nothing about convergence.
         u += scale * delta
-        step = cur_alpha * float(np.linalg.norm(delta))
+        step = float(np.linalg.norm(delta))
 
         if verbose and (itr % 10 == 0 or step < tol):
             print(

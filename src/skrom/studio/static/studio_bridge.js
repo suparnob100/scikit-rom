@@ -270,7 +270,7 @@ window.STUDIO = {
           }
           const bad = /Error|Traceback/.test(line);
           const warn = !bad && /Warning:/.test(line);
-          if (line.trim() && (!quiet || bad || warn) && !/^\s*Iter|step norm/.test(line)) this.push(line, bad ? 'color: #b3261e' : warn ? 'color: #9a6700; font-weight: 600' : '', at);
+          if (line.trim() && (!quiet || bad || warn) && !/^\s*Iter|(?:step|correction) norm/.test(line)) this.push(line, bad ? 'color: #b3261e' : warn ? 'color: #9a6700; font-weight: 600' : '', at);
         }
         if (!quiet && !hasProgress && s.state === 'running' && s.n_lines) this.progress(jobId, study + ' / ' + stage, null, 'running');
         if (s.state !== 'running' && s.state !== 'queued' && s.state !== 'stopping') {
