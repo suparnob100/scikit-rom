@@ -24,6 +24,18 @@ parameter value costs a small linear or nonlinear solve instead of a full simula
 [Install](get-started/install.qmd){.btn .btn-primary} [Your first ROM](get-started/first-rom.qmd){.btn .btn-outline-primary} [Concepts](concepts/index.qmd){.btn .btn-outline-secondary} [<i class="bi bi-github"></i> GitHub](https://github.com/suparnob100/scikit-rom){.btn .btn-outline-dark}
 :::
 
+::: {.game-block}
+[![](assets/images/break-the-rom.png){fig-alt="The game Break the ROM: error of the reduced model across the parameter range, with four training points and a target line"}](play/index.html)
+
+::: {}
+#### Play the game: Break the ROM
+A reduced-order modelling competition in your browser.\
+Get the error below the target with the fewest full simulations.
+
+[Play](play/index.html){.btn .btn-primary}
+:::
+:::
+
 ::: {.callout-important}
 ## Reproducing the CAEE paper? Use v1.0.0-beta
 

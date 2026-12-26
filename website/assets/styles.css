@@ -4,6 +4,12 @@
 .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
 .feature-grid > div { border: 1px solid rgba(127,127,127,.25); border-radius: 8px; padding: 1rem; }
 .feature-grid h4 { margin-top: 0; font-size: 1.05rem; }
+.game-block { display: grid; grid-template-columns: 125px minmax(0, 1fr); gap: 1rem; align-items: center; max-width: 590px; background: #1f6f8b; color: #fff; border-radius: 8px; padding: .6rem; margin: 1rem 0; font-size: .88rem; line-height: 1.45; }
+.game-block p, .game-block figure { margin: 0; }
+.game-block h4 { margin: 0 0 .15rem; color: #fff; font-size: 1rem; font-weight: 600; }
+.game-block .btn, .game-block .btn:hover { margin-top: .4rem; padding: .15rem .7rem; font-size: .85rem; background: #fff; border-color: #fff; color: #1f6f8b; font-weight: 600; }
+.game-block img { display: block; width: 100%; border-radius: 5px; }
+@media (max-width: 480px) { .game-block { grid-template-columns: 100px minmax(0, 1fr); gap: .75rem; } }
 video, .figure img { max-width: 100%; border-radius: 6px; }
 
 /* Logo: larger; the PNG has a white background, so frame it in dark mode. */

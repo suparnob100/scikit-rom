@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Break the ROM | scikit-rom</title>
+<meta name="description" content="A browser game about reduced-order models: find where one fails, then build one that does not, from as few full simulations as you can.">
+<link rel="canonical" href="https://suparnob100.github.io/scikit-rom/play/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="scikit-rom">
+<meta property="og:title" content="Play Break the ROM: a reduced-order modelling game">
+<meta property="og:description" content="A browser game about reduced-order models: find where one fails, then build one that does not, from as few full simulations as you can.">
+<meta property="og:url" content="https://suparnob100.github.io/scikit-rom/play/">
+<meta property="og:image" content="https://suparnob100.github.io/scikit-rom/assets/images/break-the-rom-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Break the ROM, a browser game from scikit-rom: error of the reduced model with four training points and a target line">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+// Follow the light or dark choice made on the docs site; otherwise follow the device.
+try { const c = localStorage.getItem("quarto-color-scheme"); if (c) document.documentElement.dataset.theme = c === "alternate" ? "dark" : "light"; } catch {}
+</script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f5f7f9; --card:#ffffff; --ink:#1d2733; --muted:#566473; --line:#dbe1e7; --grid:#e8ecf0;
+  --accent:#1f6f8b; --on-accent:#ffffff; --full:#0d72a8; --reduced:#d1582a; --good:#1c7a45; --bad:#b23b2e; --soft:#e8f1f5;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  color-scheme:dark;
+  --bg:#14181d; --card:#1b2027; --ink:#dde3ea; --muted:#9daab8; --line:#323b46; --grid:#29313a;
+  --accent:#5fb3d0; --on-accent:#10212a; --full:#2f97cf; --reduced:#d9703f; --good:#5cc48a; --bad:#f08a7c; --soft:#20303a;
+}}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#14181d; --card:#1b2027; --ink:#dde3ea; --muted:#9daab8; --line:#323b46; --grid:#29313a;
+  --accent:#5fb3d0; --on-accent:#10212a; --full:#2f97cf; --reduced:#d9703f; --good:#5cc48a; --bad:#f08a7c; --soft:#20303a;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:28px 20px 60px}
+a{color:var(--accent)}
+.home{font-weight:600;text-decoration:none}
+h1{font-size:clamp(1.9rem,5vw,2.7rem);line-height:1.1;margin:.35em 0 .3em;letter-spacing:-.02em}
+h2{font-size:1.15rem;margin:0 0 4px}
+.lead{max-width:44em;margin:0 0 22px}
+.muted{color:var(--muted)}
+[role=tablist]{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:20px}
+[role=tab]{background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:10px 12px;font:inherit;cursor:pointer;min-height:44px}
+[role=tab][aria-selected=true]{color:var(--ink);font-weight:600;border-color:var(--accent)}
+.task{max-width:46em;margin:0 0 18px}
+.grid{display:grid;grid-template:"err side" auto "entry side" 1fr / minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
+#errCard{grid-area:err}#side{grid-area:side}#entryBox{grid-area:entry}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+svg{display:block;width:100%;touch-action:pan-y;overflow:visible}
+svg text{fill:var(--muted);font-size:12px}
+svg .strong{fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.handle{cursor:grab;touch-action:none}
+.handle:focus{outline:none}
+.handle:focus-visible .ring{stroke:var(--ink);stroke-width:2}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.88rem;color:var(--muted);margin:2px 0 8px}
+.legend i{display:inline-block;width:18px;height:0;border-top:2.5px solid var(--full);vertical-align:middle;margin-right:6px}
+.legend i.dot{width:9px;height:9px;border:0;border-radius:50%;background:var(--reduced)}
+button.act{font:inherit;font-weight:600;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);border-radius:7px;padding:9px 16px;min-height:44px;cursor:pointer}
+button.alt{background:transparent;color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label.range{display:block;font-size:.92rem;margin-top:10px}
+input[type=range]{width:100%;accent-color:var(--accent);min-height:32px;margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,auto);gap:4px 26px;justify-content:start;margin:0 0 12px}
+.stats div{min-width:0}
+.stats dt{font-size:.85rem;color:var(--muted)}
+.stats dd{margin:0;font-size:1.45rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.25}
+.verdict{margin:0 0 14px;font-weight:600;min-height:1.5em}
+.verdict.good{color:var(--good)} .verdict.bad{color:var(--bad)}
+.points{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px;padding:0;list-style:none}
+.points li{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.points input{width:4.9em;border:0;background:transparent;color:inherit;font:inherit;padding:8px 4px 8px 10px;font-variant-numeric:tabular-nums}
+.points button{border:0;background:transparent;color:var(--muted);font:inherit;width:38px;min-height:40px;cursor:pointer}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.below{margin-top:16px}
+pre,textarea{font:13px/1.5 ui-monospace,Consolas,Menlo,monospace;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:7px;padding:10px;width:100%;margin:8px 0;overflow-x:auto}
+pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+textarea{min-height:96px;resize:vertical;display:block}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600;padding:6px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:.92rem;margin-top:8px;font-variant-numeric:tabular-nums}
+td,th{padding:6px 16px 6px 0;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+[hidden]{display:none!important}
+@media (max-width:780px){.grid{grid-template:"err" auto "side" auto "entry" auto / minmax(0,1fr)}main{padding:20px 14px 48px}[role=tab]{padding:10px 8px;font-size:.93rem}.stats{gap:4px 18px}.stats dd{font-size:1.2rem}}
+</style>
+</head>
+<body>
+<main>
+  <a class="home" href="../index.html">&larr; scikit-rom documentation</a>
+  <h1>Break the ROM</h1>
+  <p class="lead">A reduced-order model (ROM) copies an expensive simulation after seeing it only a few times. Find where one goes wrong. Then build one that doesn't, using as few full simulations as you can.</p>
+
+  <div role="tablist" aria-label="Rounds">
+    <button role="tab" id="t0" aria-controls="panel">1. Break it</button>
+    <button role="tab" id="t1" aria-controls="panel">2. Build it</button>
+    <button role="tab" id="t2" aria-controls="panel">3. Go nonlinear</button>
+  </div>
+
+  <div id="panel" role="tabpanel">
+    <p class="task" id="task"></p>
+    <div class="grid">
+      <section class="card" id="errCard">
+        <h2 id="errTitle">Error of the reduced model</h2>
+        <p class="muted" id="errHint" style="margin:0 0 6px;font-size:.9rem"></p>
+        <svg id="err" height="300" role="group" aria-labelledby="errTitle"></svg>
+        <div id="guessBox">
+          <label class="range">Your guess: &mu; = <strong id="guessOut"></strong><input type="range" id="guess" min="0" max="10" step="0.1"></label>
+          <div class="row" style="margin-top:8px"><button class="act" id="lock">Lock in my guess</button><button class="act alt" id="again">Try another model</button></div>
+        </div>
+      </section>
+      <section class="card" id="side">
+        <div id="score">
+          <dl class="stats">
+            <div><dt>Full solves</dt><dd id="sSolves"></dd></div>
+            <div><dt>Worst error</dt><dd id="sWorst"></dd></div>
+            <div><dt>Target</dt><dd id="sTarget"></dd></div>
+          </dl>
+        </div>
+        <p class="verdict" id="verdict" role="status"></p>
+        <div id="build">
+          <strong>Training values of &mu;</strong>
+          <ul class="points" id="points"></ul>
+          <div class="row"><button class="act alt" id="add">Add a point</button><button class="act alt" id="reset">Start over</button></div>
+          <label class="range">Modes: <strong id="modesOut"></strong><input type="range" id="modes" min="1" step="1"></label>
+        </div>
+        <div id="tempBox">
+          <h2 id="tempTitle" style="margin-top:14px">Temperature along the bar</h2>
+          <div class="legend"><span><i></i>full model</span><span><i class="dot"></i>reduced model</span></div>
+          <svg id="temp" height="180" role="img" aria-labelledby="tempTitle"></svg>
+          <label class="range" id="probeBox">Shown at &mu; = <strong id="probeOut"></strong><input type="range" id="probe" min="0" max="10" step="0.1"></label>
+        </div>
+      </section>
+    <section class="card" id="entryBox">
+      <h2>Your result</h2>
+      <p style="margin:0">Challenge a friend or your class: the fewest full solves wins, and the smaller worst error breaks a tie.</p>
+      <pre class="wrap" id="entry"></pre>
+      <div class="row"><button class="act" id="copy">Copy my result</button><span id="copied" class="muted" role="status"></span></div>
+      <p class="muted" id="best" style="margin:10px 0 0"></p>
+      <details><summary>Repeat it in Python</summary>
+        <p style="margin:4px 0">Run this in the <a href="https://github.com/suparnob100/scikit-rom/tree/main/examples/teaching">examples/teaching</a> folder, after <code>pip install scikit-rom</code>. It prints the worst error as a fraction.</p>
+        <pre id="python"></pre>
+      </details>
+    </section>
+    </div>
+
+  </div>
+
+  <details class="below"><summary>What is being solved?</summary>
+    <p>A bar of length 1 is heated evenly, and both ends are held at zero temperature. The number &mu; sets how strongly it conducts heat: k = 1 + &mu;x in rounds 1 and 2, and k = 1 + &mu;u in round 3, where the conductivity depends on the temperature u itself.</p>
+    <p>The full model has 199 unknown temperatures. The reduced model solves it at your training values, extracts the main shapes (modes), and then needs only a few unknowns for any other &mu;. With n training values there are at most n &minus; 1 modes, because the average solution is subtracted first.</p>
+    <p>The error is the relative difference between the two temperature fields. The score is its largest value over &mu; = 0, 0.1, 0.2, &hellip;, 10. Everything is computed in your browser, and nothing you do here is sent anywhere.</p>
+  </details>
+  <details><summary>For teachers: check and rank results</summary>
+    <p style="margin:4px 0">Paste results, one per line, with the name first. Each score is computed again from the training values, so an edited score has no effect.</p>
+    <textarea id="lines" aria-label="Results, one per line" placeholder="Asha: scikit-rom challenge | linear | train 0, 5, 10 | modes 2"></textarea>
+    <button class="act alt" id="check">Check results</button>
+    <div class="scroll" id="ranked" role="status"></div>
+  </details>
+</main>
+<script id="core">
+/* The heated bar of examples/teaching, solved in the browser: 200 line elements on [0, 1],
+   unit heat source, ends held at zero. "linear": k = 1 + mu x. "nonlinear": k = 1 + mu u.
+   Same steps as skrom.easy.ROM: subtract the mean snapshot, POD, Galerkin projection. */
+const ROMCore = (() => {
+  const N = 200, H = 1 / N, NODES = N + 1;
+  const MID = Float64Array.from({ length: N }, (_, e) => (e + 0.5) * H);
+  const TESTS = Float64Array.from({ length: 101 }, (_, i) => i / 10);
+  const norm = v => { let s = 0; for (const a of v) s += a * a; return Math.sqrt(s); };
+
+  function tridiagonal(lo, di, up, b) {            // lo[i] multiplies x[i-1], up[i] multiplies x[i+1]
+    const n = di.length, d = Float64Array.from(di), x = Float64Array.from(b);
+    for (let i = 1; i < n; i++) { const m = lo[i] / d[i - 1]; d[i] -= m * up[i - 1]; x[i] -= m * x[i - 1]; }
+    x[n - 1] /= d[n - 1];
+    for (let i = n - 2; i >= 0; i--) x[i] = (x[i] - up[i] * x[i + 1]) / d[i];
+    return x;
+  }
+
+  function dense(A, b) {                           // Gaussian elimination with row pivoting
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]];
+      for (let r = c + 1; r < n; r++) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    const x = new Float64Array(n);
+    for (let r = n - 1; r >= 0; r--) { let s = M[r][n]; for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; }
+    return x;
+  }
+
+  function element(kind, mu, u) {                  // flux on each element, and its derivatives in the two end values
+    const flux = new Float64Array(N), dl = new Float64Array(N), dr = new Float64Array(N);
+    for (let e = 0; e < N; e++) {
+      const g = (u[e + 1] - u[e]) / H, nl = kind === "nonlinear";
+      const k = nl ? 1 + mu * (u[e] + u[e + 1]) / 2 : 1 + mu * MID[e], s = nl ? mu * g / 2 : 0;
+      flux[e] = k * g; dl[e] = -k / H + s; dr[e] = k / H + s;
+    }
+    return { flux, dl, dr };
+  }
+
+  function solveFull(kind, mu) {
+    const n = N - 1, u = new Float64Array(NODES);
+    for (let it = 0; it < 25; it++) {
+      const { flux, dl, dr } = element(kind, mu, u);
+      const lo = new Float64Array(n), di = new Float64Array(n), up = new Float64Array(n), b = new Float64Array(n);
+      for (let i = 0; i < n; i++) {                // node i + 1 sits between elements i and i + 1
+        b[i] = H - (flux[i] - flux[i + 1]); lo[i] = dl[i]; di[i] = dr[i] - dl[i + 1]; up[i] = -dr[i + 1];
+      }
+      const d = tridiagonal(lo, di, up, b);
+      for (let i = 0; i < n; i++) u[i + 1] += d[i];
+      if (kind === "linear" || norm(d) <= 1e-12 * norm(u)) return u;
+    }
+    throw new Error("full model did not converge");
+  }
+
+  function pod(rows) {                             // one-sided Jacobi SVD; rows are centred snapshots
+    const a = rows.map(r => Float64Array.from(r)), n = a.length;
+    for (let sweep = 0; sweep < 40; sweep++) {
+      let off = 0;
+      for (let p = 0; p < n - 1; p++) for (let q = p + 1; q < n; q++) {
+        let x = 0, y = 0, z = 0;
+        for (let i = 0; i < NODES; i++) { x += a[p][i] ** 2; y += a[q][i] ** 2; z += a[p][i] * a[q][i]; }
+        if (Math.abs(z) <= 1e-15 * Math.sqrt(x * y) || z === 0) continue;
+        off++;
+        const t0 = (y - x) / (2 * z), t = Math.sign(t0 || 1) / (Math.abs(t0) + Math.hypot(1, t0));
+        const c = 1 / Math.hypot(1, t), s = c * t;
+        for (let i = 0; i < NODES; i++) { const v = a[p][i], w = a[q][i]; a[p][i] = c * v - s * w; a[q][i] = s * v + c * w; }
+      }
+      if (!off) break;
+    }
+    return a.map(v => ({ v, s: norm(v) })).sort((x, y) => y.s - x.s);
+  }
+
+  const cache = new Map();
+  const full = (kind, mu) => {
+    const key = kind + mu.toFixed(4);
+    if (!cache.has(key)) { if (cache.size > 6000) cache.clear(); cache.set(key, solveFull(kind, mu)); }
+    return cache.get(key);
+  };
+
+  function build(kind, train, nModes) {
+    const snaps = train.map(mu => full(kind, mu)), ref = new Float64Array(NODES);
+    for (const s of snaps) for (let i = 0; i < NODES; i++) ref[i] += s[i] / snaps.length;
+    const all = pod(snaps.map(s => s.map((v, i) => v - ref[i])));
+    const usable = all.filter(m => m.s > 1e-13 * norm(ref)).slice(0, Math.max(train.length - 1, 0));
+    const V = usable.slice(0, nModes).map(m => m.v.map(x => x / m.s)), r = V.length;
+    const D = V.map(v => Float64Array.from({ length: N }, (_, e) => (v[e + 1] - v[e]) / H));
+    const load = V.map(v => { let s = 0; for (let i = 0; i < NODES; i++) s += v[i]; return s * H; });
+
+    function solve(mu) {
+      const u = Float64Array.from(ref);
+      if (!r) return u;
+      const q = new Float64Array(r);
+      for (let it = 0; it < 25; it++) {
+        const { flux, dl, dr } = element(kind, mu, u);
+        const J = V.map((_, i) => V.map((_, j) => {
+          let s = 0; for (let e = 0; e < N; e++) s += D[i][e] * (dl[e] * V[j][e] + dr[e] * V[j][e + 1]); return s * H;
+        }));
+        const b = V.map((_, i) => { let s = load[i]; for (let e = 0; e < N; e++) s -= D[i][e] * flux[e] * H; return s; });
+        const d = dense(J, b);
+        for (let j = 0; j < r; j++) { q[j] += d[j]; for (let i = 0; i < NODES; i++) u[i] += d[j] * V[j][i]; }
+        if (kind === "linear" || norm(d) <= 1e-12 * norm(q)) break;
+      }
+      return u;
+    }
+    const error = mu => {
+      const f = full(kind, mu), v = solve(mu); let s = 0;
+      for (let i = 0; i < NODES; i++) s += (f[i] - v[i]) ** 2;
+      return Math.sqrt(s) / norm(f);
+    };
+    return { kind, train, r, maxModes: usable.length, solve, error };
+  }
+
+  function sweep(rom) {                            // the score: worst error over mu = 0, 0.1, ..., 10
+    const errors = Array.from(TESTS, rom.error); let w = 0;
+    errors.forEach((e, i) => { if (e > errors[w]) w = i; });
+    return { errors, worst: errors[w], at: TESTS[w] };
+  }
+  return { TESTS, NODES, full, build, sweep };
+})();
+</script>
+<script>
+const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+const MAXPOINTS = 12;
+const ROUNDS = [
+  { kind: "linear", floor: 1e-6, top: 1,
+    task: "This reduced model was trained at the marked values of μ. It is exact there. Where between 0 and 10 is it most wrong? You get one guess." },
+  { kind: "linear", floor: 1e-6, top: 1, target: 5e-4, fewest: 4, folder: "problem_heated_bar",
+    task: "Now it's your model. Choose where to run the full simulation, and get the worst error below 0.05% for every μ from 0 to 10. Each training value costs one full solve." },
+  { kind: "nonlinear", floor: 1e-8, top: 1e-1, target: 1.5e-4, fewest: 3, folder: "problem_heated_bar_nonlinear",
+    task: "The conductivity now depends on the temperature, so every solve is nonlinear. Get the worst error below 0.015%. Do the points that worked in round 2 still work?" }
+];
+const PUZZLES = [[0, 5, 10], [2, 5, 8], [0, 10], [0, 2, 10], [1, 9], [0, 3, 6, 10], [4, 5, 6], [0, 1, 4]];
+const builds = [null, { train: [0, 10], modes: 1, auto: true }, { train: [0, 10], modes: 1, auto: true }];
+let round = 0, puzzle = 0, guess = 7.5, locked = false, probe = 5, rom, result, drag = null;
+
+const pct = e => { const p = 100 * e; return (p === 0 ? "0" : p >= 0.001 ? String(+p.toPrecision(3)) : p < 1e-6 ? "under 0.000001" : p.toFixed(1 - Math.floor(Math.log10(p)))) + "%"; };
+const clean = v => Math.min(10, Math.max(0, Math.round(v * 100) / 100));
+const el = (name, attrs, parent, text) => { const n = document.createElementNS(NS, name); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; parent && parent.append(n); return n; };
+
+function compute() {
+  if (round === 0) { const t = PUZZLES[puzzle]; rom = ROMCore.build("linear", t, t.length - 1); }
+  else {
+    const b = builds[round], most = Math.max(b.train.length - 1, 1);
+    b.modes = b.auto ? most : Math.min(b.modes, most);
+    rom = ROMCore.build(ROUNDS[round].kind, b.train, b.modes);
+  }
+  result = ROMCore.sweep(rom);
+}
+
+function drawError() {
+  const svg = $("err"), R = ROUNDS[round], W = svg.clientWidth || 560, HT = 300, L = 84, RT = 14, T = 22, B = 62;
+  const x = mu => L + (W - L - RT) * mu / 10, L0 = L - 12, lt = Math.log10(R.top), lf = Math.log10(R.floor);
+  const y = e => T + (HT - T - B) * (lt - Math.log10(Math.min(Math.max(e, R.floor), R.top))) / (lt - lf);
+  const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.i : null;
+  const showCurve = round > 0 || locked;
+  svg.setAttribute("viewBox", `0 0 ${W} ${HT}`); svg.replaceChildren();
+  for (let d = lt; d >= lf; d--) {
+    el("line", { x1: L0, x2: W - RT, y1: y(10 ** d), y2: y(10 ** d), stroke: "var(--grid)" }, svg);
+    if ((lt - d) % 2 === 0) el("text", { x: L0 - 6, y: y(10 ** d) + 4, "text-anchor": "end" }, svg, (d >= -2 ? 10 ** (d + 2) : (10 ** (d + 2)).toFixed(-d - 2)) + "%");
+  }
+  for (let m = 0; m <= 10; m += 2) el("text", { x: x(m), y: HT - 26, "text-anchor": "middle" }, svg, m);
+  el("text", { x: (L + W - RT) / 2, y: HT - 6, "text-anchor": "middle" }, svg, "conductivity parameter μ");
+  if (R.target) {
+    el("line", { x1: L, x2: W - RT, y1: y(R.target), y2: y(R.target), stroke: "var(--ink)", "stroke-dasharray": "5 4" }, svg);
+    el("text", { x: W - RT, y: y(R.target) - 6, "text-anchor": "end", class: "strong" }, svg, "target " + pct(R.target));
+  }
+  if (round === 0) {
+    el("line", { x1: x(guess), x2: x(guess), y1: T, y2: HT - B, stroke: "var(--ink)", "stroke-width": 2 }, svg);
+    el("text", { x: x(guess), y: T - 7, "text-anchor": guess < 1 ? "start" : guess > 9 ? "end" : "middle", class: "strong" }, svg, "your guess");
+  }
+  if (showCurve) {
+    el("path", { d: result.errors.map((e, i) => (i ? "L" : "M") + x(i / 10).toFixed(1) + " " + y(e).toFixed(1)).join(""), fill: "none", stroke: "var(--reduced)", "stroke-width": 2, "stroke-linejoin": "round" }, svg);
+    el("circle", { cx: x(result.at), cy: y(result.worst), r: 5, fill: "var(--reduced)", stroke: "var(--card)", "stroke-width": 2 }, svg);
+    const right = result.at > 5;
+    el("text", { x: x(result.at) + (right ? -9 : 9), y: y(result.worst) - 8, "text-anchor": right ? "end" : "start", class: "strong" }, svg, `worst ${pct(result.worst)}`);
+  } else el("text", { x: (L + W - RT) / 2, y: (T + HT - B) / 2, "text-anchor": "middle", class: "strong" }, svg, "The curve appears after you guess");
+  const cross = el("line", { y1: T, y2: HT - B, stroke: "var(--muted)", visibility: "hidden" }, svg);
+  const tip = el("text", { y: T - 7, class: "strong", visibility: "hidden" }, svg);
+  const area = el("rect", { x: L, y: T, width: W - L - RT, height: HT - T - B - 16, fill: "transparent" }, svg);
+  const at = ev => Math.min(100, Math.max(0, Math.round(100 * (ev.clientX - svg.getBoundingClientRect().left - L) / (W - L - RT))));
+  area.onpointermove = ev => {
+    if (!showCurve) return; const i = at(ev), px = x(i / 10);
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+    tip.textContent = `μ = ${(i / 10).toFixed(1)}: ${pct(result.errors[i])}`; tip.setAttribute("visibility", round ? "visible" : "hidden");
+    tip.setAttribute("x", px); tip.setAttribute("text-anchor", i < 20 ? "start" : i > 80 ? "end" : "middle");
+  };
+  area.onpointerleave = () => { cross.setAttribute("visibility", "hidden"); tip.setAttribute("visibility", "hidden"); };
+  area.onclick = ev => { const v = at(ev) / 10; if (round === 0) { if (!locked) { guess = v; render(); } } else { probe = v; render(); } };
+
+  rom.train.forEach((mu, i) => {
+    const g = el("g", { transform: `translate(${x(mu)} ${HT - B})` }, svg), movable = round > 0;
+    el("circle", { r: 18, fill: "transparent" }, g);
+    el("circle", { r: 8, fill: "var(--full)", stroke: "var(--card)", "stroke-width": 2, class: "ring" }, g);
+    if (!movable) return;
+    for (const [k, v] of Object.entries({ class: "handle", tabindex: 0, role: "slider", "aria-label": `Training value ${i + 1}`, "aria-valuemin": 0, "aria-valuemax": 10, "aria-valuenow": mu, "data-i": i })) g.setAttribute(k, v);
+    g.onpointerdown = ev => { ev.preventDefault(); drag = { i, L, w: W - L - RT }; };
+    g.onkeydown = ev => {
+      const s = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[ev.key];
+      if (s) { ev.preventDefault(); move(i, mu + s * (ev.shiftKey ? 0.01 : 0.1)); }
+      if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); remove(i); }
+    };
+    if (focus === String(i)) g.focus({ preventScroll: true });
+  });
+}
+
+function drawTemperature() {
+  const svg = $("temp"), W = svg.clientWidth || 360, HT = 180, L = 40, RT = 8, T = 8, B = 36, mu = round ? probe : guess;
+  const f = ROMCore.full(ROUNDS[round].kind, mu), v = rom.solve(mu), top = 0.14;
+  const x = i => L + (W - L - RT) * i / 200, y = u => T + (HT - T - B) * (1 - u / top);
+  svg.setAttribute("viewBox", `0 0 ${W} ${HT}`); svg.replaceChildren();
+  for (const t of [0, 0.05, 0.1]) { el("line", { x1: L, x2: W - RT, y1: y(t), y2: y(t), stroke: "var(--grid)" }, svg); el("text", { x: L - 6, y: y(t) + 4, "text-anchor": "end" }, svg, t); }
+  for (const p of [0, 100, 200]) el("text", { x: x(p), y: HT - 20, "text-anchor": p === 200 ? "end" : p ? "middle" : "start" }, svg, p / 200);
+  el("text", { x: (L + W - RT) / 2, y: HT - 4, "text-anchor": "middle" }, svg, "position along the bar");
+  el("path", { d: Array.from(f, (u, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(u).toFixed(1)).join(""), fill: "none", stroke: "var(--full)", "stroke-width": 2 }, svg);
+  for (let i = 10; i < 200; i += 12) el("circle", { cx: x(i), cy: y(v[i]), r: 4, fill: "var(--reduced)", stroke: "var(--card)", "stroke-width": 1.5 }, svg);
+}
+
+const entryText = () => { const b = builds[round]; return `scikit-rom challenge | ${ROUNDS[round].kind} | train ${b.train.join(", ")} | modes ${rom.r} | ${b.train.length} solves, worst error ${pct(result.worst)} at mu ${result.at}`; };
+const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { return null; } };
+
+function render(edit) {
+  const R = ROUNDS[round];
+  $("panel").setAttribute("aria-labelledby", "t" + round);
+  for (let i = 0; i < 3; i++) { $("t" + i).setAttribute("aria-selected", i === round); $("t" + i).tabIndex = i === round ? 0 : -1; }
+  $("task").textContent = R.task;
+  for (const [id, on] of [["guessBox", !round], ["score", round], ["build", round], ["entryBox", round], ["probeBox", round]]) $(id).hidden = !on;
+  $("errHint").textContent = round ? "Drag the dots to move your training values." : "The dots are the training values.";
+  drawError(); drawTemperature();
+  const verdict = $("verdict"); let say = "", cls = "";
+  if (!round) {
+    $("guess").value = guess; $("guess").disabled = locked; $("guessOut").textContent = guess.toFixed(1); $("lock").disabled = locked;
+    if (locked) {
+      const mine = result.errors[Math.round(guess * 10)], share = mine / result.worst;
+      say = rom.train.includes(guess) ? `That is a training value, so the model is exact there. It is most wrong at μ = ${result.at}, by ${pct(result.worst)}.` : share >= 0.995 ? `Broken! You found the worst error, ${pct(result.worst)}.` : `Your error is ${pct(mine)}, which is ${Math.floor(100 * share)}% of the worst. The model is most wrong at μ = ${result.at}, by ${pct(result.worst)}.`;
+      say += " The error grows between and beyond the training values, fastest at small μ, where the temperature changes most.";
+      cls = share >= 0.8 ? "good" : "";
+    } else say = "The two models look alike here. That is what makes the weak spot hard to find.";
+  } else {
+    const b = builds[round], n = b.train.length, met = result.worst <= R.target;
+    $("sSolves").textContent = n; $("sWorst").textContent = pct(result.worst); $("sTarget").textContent = pct(R.target);
+    say = !met ? `✗ Not yet. The worst error is at μ = ${result.at}.` : n > R.fewest ? `✓ Target met with ${n} solves. Can you use fewer?` : `✓ Target met with ${n} solves, the fewest we know of. Now push the worst error down.`;
+    cls = met ? "good" : "bad";
+    $("modes").max = Math.max(n - 1, 1); $("modes").value = b.modes; $("modes").disabled = n < 3; $("modesOut").textContent = `${rom.r} of ${Math.max(n - 1, 0)}`;
+    $("probe").value = probe; $("probeOut").textContent = probe.toFixed(1); $("add").disabled = n >= MAXPOINTS;
+    if (edit === undefined) drawPoints(); else { const inp = $("points").querySelectorAll("input")[edit]; if (inp && document.activeElement !== inp) inp.value = b.train[edit]; }
+    $("entry").textContent = entryText();
+    $("python").textContent = `import numpy as np\nfrom skrom.easy import ROM\n\nmodel = ROM.from_directory("${R.folder}", problem_type="steady")\nmodel.generate_snapshots(sampling=[${b.train.join(", ")}])\nmodel.build_basis(n_modes=${Math.max(rom.r, 1)})\nprint(model.validate(np.linspace(0, 10, 101)).max_relative_l2)`;
+    const key = "break-the-rom-" + R.kind; let top = store(key);
+    if (met && !drag && (!top || n < top.n || (n === top.n && result.worst < top.e))) { top = { n, e: result.worst, text: entryText() }; store(key, top); }
+    $("best").textContent = top ? `Your best so far: ${top.n} solves, worst error ${pct(top.e)}.` : "";
+    $("copied").textContent = "";
+  }
+  if (verdict.textContent !== say) verdict.textContent = say;
+  verdict.className = "verdict " + cls;
+}
+
+function drawPoints() {
+  const b = builds[round]; $("points").replaceChildren(...b.train.map((mu, i) => {
+    const li = document.createElement("li"), inp = document.createElement("input"), del = document.createElement("button");
+    Object.assign(inp, { type: "number", min: 0, max: 10, step: 0.01, value: mu }); inp.setAttribute("aria-label", `Training value ${i + 1}`);
+    inp.onchange = () => { if (inp.value !== "" && move(i, +inp.value)) return; inp.value = b.train[i]; };
+    del.textContent = "×"; del.setAttribute("aria-label", `Remove training value ${mu}`); del.disabled = b.train.length <= 2; del.onclick = () => remove(i);
+    li.append(inp, del); return li;
+  }));
+}
+function move(i, v) {
+  const b = builds[round]; v = clean(v);
+  if (!Number.isFinite(v) || b.train.some((t, j) => j !== i && t === v)) return false;
+  b.train[i] = v; compute(); render(i); return true;
+}
+function remove(i) { const b = builds[round]; if (b.train.length > 2) { b.train.splice(i, 1); compute(); render(); } }
+function tidy() { const b = builds[round]; if (b) { b.train.sort((p, q) => p - q); compute(); render(); } }
+
+let frame = 0;
+addEventListener("pointermove", ev => {
+  if (!drag) return; const v = 10 * (ev.clientX - $("err").getBoundingClientRect().left - drag.L) / drag.w;
+  cancelAnimationFrame(frame); frame = requestAnimationFrame(() => drag && move(drag.i, v));
+});
+for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { if (drag) { drag = null; tidy(); } });
+$("points").addEventListener("change", () => setTimeout(tidy));
+
+function open(r) { round = r; probe = 5; compute(); render(); }
+for (let i = 0; i < 3; i++) {
+  $("t" + i).onclick = () => open(i);
+  $("t" + i).onkeydown = ev => { const s = { ArrowLeft: 2, ArrowRight: 1 }[ev.key]; if (s) { open((i + s) % 3); $("t" + round).focus(); } };
+}
+$("guess").oninput = ev => { guess = +ev.target.value; render(); };
+$("lock").onclick = () => { locked = true; render(); };
+$("again").onclick = () => { puzzle = (puzzle + 1) % PUZZLES.length; locked = false; guess = 7.5; compute(); render(); };
+$("probe").oninput = ev => { probe = +ev.target.value; render(-1); };
+$("modes").oninput = ev => { const b = builds[round]; b.modes = +ev.target.value; b.auto = b.modes === b.train.length - 1; compute(); render(-1); };
+$("reset").onclick = () => { builds[round] = { train: [0, 10], modes: 1, auto: true }; compute(); render(); };
+$("add").onclick = () => {
+  const t = builds[round].train, s = [0, ...[...t].sort((p, q) => p - q), 10]; let k = 0;
+  for (let i = 1; i < s.length - 1; i++) if (s[i + 1] - s[i] > s[k + 1] - s[k]) k = i;
+  const v = clean((s[k] + s[k + 1]) / 2); if (!t.includes(v)) { t.push(v); tidy(); }
+};
+$("copy").onclick = async () => {
+  const text = $("entry").textContent; let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    const r = document.createRange(); r.selectNodeContents($("entry")); getSelection().removeAllRanges(); getSelection().addRange(r); try { ok = document.execCommand("copy"); } catch {}
+  }
+  $("copied").textContent = ok ? "Copied. Paste it anywhere to share it." : "Selected. Press Ctrl+C to copy it.";
+};
+function readEntry(line) {
+  const m = line.match(/^(.*?)(?:scikit-rom challenge\s*\|\s*)?\b(linear|nonlinear)\s*\|\s*train\s+([\d.,\s]+)\|\s*modes\s+(\d+)/i); if (!m) return null;
+  const kind = m[2].toLowerCase(), train = m[3].split(",").map(s => s.trim()).filter(Boolean).map(Number), modes = +m[4];
+  if (train.length < 2 || train.length > MAXPOINTS || new Set(train).size < train.length || train.some(v => !(v >= 0 && v <= 10)) || modes < 1 || modes > train.length - 1) return null;
+  const s = ROMCore.sweep(ROMCore.build(kind, train, modes));
+  return { name: m[1].replace(/[\s:|]+$/, "") || "(no name)", kind, n: train.length, worst: s.worst, met: s.worst <= ROUNDS.find(r => r.kind === kind && r.target).target };
+}
+$("check").onclick = () => {
+  const lines = $("lines").value.split("\n").map(s => s.trim()).filter(Boolean), good = [], bad = [];
+  for (const l of lines) { const e = readEntry(l); e ? good.push(e) : bad.push(l); }
+  const out = $("ranked"); out.replaceChildren();
+  for (const kind of ["linear", "nonlinear"]) {
+    const rows = good.filter(e => e.kind === kind).sort((p, q) => q.met - p.met || p.n - q.n || p.worst - q.worst); if (!rows.length) continue;
+    const t = document.createElement("table"), cap = t.createCaption(); cap.textContent = kind === "linear" ? "Round 2, linear" : "Round 3, nonlinear"; cap.style.cssText = "text-align:left;font-weight:600;padding-top:10px";
+    const cells = (tr, tag, list) => list.forEach(v => { const c = document.createElement(tag); c.textContent = v; tr.append(c); });
+    cells(t.insertRow(), "th", ["Rank", "Name", "Full solves", "Worst error", "Target"]);
+    rows.forEach((e, i) => cells(t.insertRow(), "td", [e.met ? i + 1 : "–", e.name, e.n, pct(e.worst), e.met ? "met" : "missed"])); out.append(t);
+  }
+  if (bad.length) { const p = document.createElement("p"); p.textContent = `Could not read ${bad.length} line${bad.length > 1 ? "s" : ""}: ${bad.map(b => b.slice(0, 60)).join("; ")}`; out.append(p); }
+  if (!lines.length) out.textContent = "Paste at least one result first.";
+};
+new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (!drag) { drawError(); drawTemperature(); } }); }).observe($("err").parentElement);
+open(0);
+</script>
+</body>
+</html>

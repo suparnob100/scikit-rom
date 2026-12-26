@@ -9,6 +9,8 @@ project:
   resources:
     - assets/videos/*.vtt
     - assets/videos/*_poster.png
+    - play/index.html
+    - assets/images/break-the-rom-card.png
 
 website:
   title: "scikit-rom"
