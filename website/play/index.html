@@ -139,7 +139,7 @@ td,th{padding:6px 16px 6px 0;text-align:left;border-bottom:1px solid var(--line)
       </section>
     <section class="card" id="entryBox">
       <h2>Your result</h2>
-      <p style="margin:0">Challenge a friend or your class: the fewest full solves wins, and the smaller worst error breaks a tie.</p>
+      <p style="margin:0">Challenge a friend or your class: the fewest full solves wins.</p>
       <pre class="wrap" id="entry"></pre>
       <div class="row"><button class="act" id="copy">Copy my result</button><span id="copied" class="muted" role="status"></span></div>
       <p class="muted" id="best" style="margin:10px 0 0"></p>
@@ -291,9 +291,9 @@ const MAXPOINTS = 12;
 const ROUNDS = [
   { kind: "linear", floor: 1e-6, top: 1,
     task: "This reduced model was trained at the marked values of μ. It is exact there. Where between 0 and 10 is it most wrong? You get one guess." },
-  { kind: "linear", floor: 1e-6, top: 1, target: 5e-4, fewest: 4, folder: "problem_heated_bar",
+  { kind: "linear", floor: 1e-6, top: 1, target: 5e-4, folder: "problem_heated_bar",
     task: "Now it's your model. Choose where to run the full simulation, and get the worst error below 0.05% for every μ from 0 to 10. Each training value costs one full solve." },
-  { kind: "nonlinear", floor: 1e-8, top: 1e-1, target: 1.5e-4, fewest: 3, folder: "problem_heated_bar_nonlinear",
+  { kind: "nonlinear", floor: 1e-8, top: 1e-1, target: 1.5e-4, folder: "problem_heated_bar_nonlinear",
     task: "The conductivity now depends on the temperature, so every solve is nonlinear. Get the worst error below 0.015%. Do the points that worked in round 2 still work?" }
 ];
 const PUZZLES = [[0, 5, 10], [2, 5, 8], [0, 10], [0, 2, 10], [1, 9], [0, 3, 6, 10], [4, 5, 6], [0, 1, 4]];
@@ -405,7 +405,7 @@ function render(edit) {
   } else {
     const b = builds[round], n = b.train.length, met = result.worst <= R.target;
     $("sSolves").textContent = n; $("sWorst").textContent = pct(result.worst); $("sTarget").textContent = pct(R.target);
-    say = !met ? `✗ Not yet. The worst error is at μ = ${result.at}.` : n > R.fewest ? `✓ Target met with ${n} solves. Can you use fewer?` : `✓ Target met with ${n} solves, the fewest we know of. Now push the worst error down.`;
+    say = !met ? `✗ Not yet. The worst error is at μ = ${result.at}.` : `✓ Target met with ${n} solves. Round complete.`;
     cls = met ? "good" : "bad";
     $("modes").max = Math.max(n - 1, 1); $("modes").value = b.modes; $("modes").disabled = n < 3; $("modesOut").textContent = `${rom.r} of ${Math.max(n - 1, 0)}`;
     $("probe").value = probe; $("probeOut").textContent = probe.toFixed(1); $("add").disabled = n >= MAXPOINTS;
@@ -481,11 +481,11 @@ $("check").onclick = () => {
   for (const l of lines) { const e = readEntry(l); e ? good.push(e) : bad.push(l); }
   const out = $("ranked"); out.replaceChildren();
   for (const kind of ["linear", "nonlinear"]) {
-    const rows = good.filter(e => e.kind === kind).sort((p, q) => q.met - p.met || p.n - q.n || p.worst - q.worst); if (!rows.length) continue;
+    const rows = good.filter(e => e.kind === kind).sort((p, q) => q.met - p.met || p.n - q.n); if (!rows.length) continue;
     const t = document.createElement("table"), cap = t.createCaption(); cap.textContent = kind === "linear" ? "Round 2, linear" : "Round 3, nonlinear"; cap.style.cssText = "text-align:left;font-weight:600;padding-top:10px";
     const cells = (tr, tag, list) => list.forEach(v => { const c = document.createElement(tag); c.textContent = v; tr.append(c); });
     cells(t.insertRow(), "th", ["Rank", "Name", "Full solves", "Worst error", "Target"]);
-    rows.forEach((e, i) => cells(t.insertRow(), "td", [e.met ? i + 1 : "–", e.name, e.n, pct(e.worst), e.met ? "met" : "missed"])); out.append(t);
+    rows.forEach((e, i) => cells(t.insertRow(), "td", [e.met ? 1 + rows.findIndex(r => r.n === e.n) : "–", e.name, e.n, pct(e.worst), e.met ? "met" : "missed"])); out.append(t);
   }
   if (bad.length) { const p = document.createElement("p"); p.textContent = `Could not read ${bad.length} line${bad.length > 1 ? "s" : ""}: ${bad.map(b => b.slice(0, 60)).join("; ")}`; out.append(p); }
   if (!lines.length) out.textContent = "Paste at least one result first.";
