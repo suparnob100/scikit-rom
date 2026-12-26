@@ -10,6 +10,7 @@ project:
     - assets/videos/*.vtt
     - assets/videos/*_poster.png
     - play/index.html
+    - assets/visitors.js
     - assets/images/break-the-rom-card.png
 
 website:

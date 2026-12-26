@@ -155,7 +155,7 @@ td,th{padding:6px 16px 6px 0;text-align:left;border-bottom:1px solid var(--line)
   <details class="below"><summary>What is being solved?</summary>
     <p>A bar of length 1 is heated evenly, and both ends are held at zero temperature. The number &mu; sets how strongly it conducts heat: k = 1 + &mu;x in rounds 1 and 2, and k = 1 + &mu;u in round 3, where the conductivity depends on the temperature u itself.</p>
     <p>The full model has 199 unknown temperatures. The reduced model solves it at your training values, extracts the main shapes (modes), and then needs only a few unknowns for any other &mu;. With n training values there are at most n &minus; 1 modes, because the average solution is subtracted first.</p>
-    <p>The error is the relative difference between the two temperature fields. The score is its largest value over &mu; = 0, 0.1, 0.2, &hellip;, 10. Everything is computed in your browser, and nothing you do here is sent anywhere.</p>
+    <p>The error is the relative difference between the two temperature fields. The score is its largest value over &mu; = 0, 0.1, 0.2, &hellip;, 10. Everything is computed in your browser, and your moves and results are not sent anywhere. Only the visit and its country are counted.</p>
   </details>
   <details><summary>For teachers: check and rank results</summary>
     <p style="margin:4px 0">Paste results, one per line, with the name first. Each score is computed again from the training values, so an edited score has no effect.</p>
@@ -163,6 +163,7 @@ td,th{padding:6px 16px 6px 0;text-align:left;border-bottom:1px solid var(--line)
     <button class="act alt" id="check">Check results</button>
     <div class="scroll" id="ranked" role="status"></div>
   </details>
+  <div class="muted" id="visitors" style="margin:28px 0 0;font-size:.9rem"></div>
 </main>
 <script id="core">
 /* The heated bar of examples/teaching, solved in the browser: 200 line elements on [0, 1],
@@ -493,5 +494,6 @@ $("check").onclick = () => {
 new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (!drag) { drawError(); drawTemperature(); } }); }).observe($("err").parentElement);
 open(0);
 </script>
+<script src="../assets/visitors.js"></script>
 </body>
 </html>

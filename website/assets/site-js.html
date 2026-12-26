@@ -34,5 +34,10 @@ document.addEventListener("DOMContentLoaded", function () {
     if (el.children.length) return;
     el.innerHTML = el.textContent.replace(/\./g, ".<wbr>");
   });
+
+  // 4. Visitor count at the bottom of every page.
+  var visitors = document.createElement("script");
+  visitors.src = new URL(offset + "assets/visitors.js", location.href);
+  document.body.append(visitors);
 });
 </script>
