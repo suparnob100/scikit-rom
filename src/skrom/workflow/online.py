@@ -92,13 +92,17 @@ class RomQuery:
 
     # ----------------------------------------------------------- solves
     def rom_solve(self, mu, *, full_order=True):
-        """Return ``(field, seconds)`` from the selected reduced solver."""
+        """Return ``(field, seconds)`` from the selected reduced solver.
+
+        The time covers what is returned: with ``full_order=True`` it includes
+        rebuilding the full field, as in ``run_rom_simulation``.
+        """
         self.rom.cur_itr = self._rom_itr
         with _quiet(self.quiet):
             t0 = time.perf_counter()
             red = self._solver(cls=self.rom, param=np.asarray(mu))
-            dt = time.perf_counter() - t0
             out = self.rom._online_solution(red, self._rom_itr) if full_order else np.asarray(red)
+            dt = time.perf_counter() - t0
         self._rom_itr += 1
         return np.asarray(out), dt
 

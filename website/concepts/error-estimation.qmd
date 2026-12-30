@@ -123,7 +123,7 @@ This section lists the other tools you can use at query time.
   `rom_solve(mu)`, `rom_batch(params)`, `fom_solve(mu)` and `verify(mu)`. `verify` runs both
   models and returns the relative error in percent, timings and the speed-up. Setup time is
   reported separately (on the first call after a basis change), so `speedup` is the repeat-query
-  cost. If you pass `rom_result=`, the ROM is not run and the timed full solve includes its setup.
+  cost. The ROM time includes rebuilding the full field. If you pass `rom_result=`, the ROM is not run and the timed full solve includes its setup.
 
 ## Further reading
 

@@ -88,20 +88,19 @@ def linear_rest_operator(residual, jacobian, u0, cases, *, rtol=1e-8, full=None)
     """
     cases = [tuple(c) if isinstance(c, (tuple, list)) else (c,) for c in cases]
     ua, ub = _perturbed(np.asarray(u0, float))
-    jfloor = rfloor = 0.0
-    if full is not None:
-        jfloor = _FLOOR / rtol * _amax(full[1](ua, *cases[0]).tocsr())
-        rfloor = _FLOOR * float(np.linalg.norm(np.asarray(full[0](ua, *cases[0]))))
+    jfloor = _FLOOR / rtol * _amax(full[1](ua, *cases[0]).tocsr()) if full is not None else 0.0
     K = jacobian(ua, *cases[0]).tocsr()
     for case, u in [(cases[0], ub)] + [(c, ub) for c in cases[1:]]:
         if not _same(jacobian(u, *case).tocsr(), K, rtol, jfloor):
             raise ValueError("The rest of the residual (R minus its nonlinear part) has a Jacobian that changes with "
                              "the state, the parameters or time: " + _MOVE + ".")
-    ra = np.asarray(residual(ua, *cases[0]))
-    rb = np.asarray(residual(ub, *cases[0]))
-    if np.linalg.norm(rb - ra - K @ (ub - ua)) > max(1e-6 * np.linalg.norm(rb - ra), rfloor, 1e-300):
-        raise ValueError("The rest of the residual is not linear in the state, or its Jacobian does not match it: "
-                         + _MOVE + ", and check the two Jacobians.")
+    for case in cases:
+        ra = np.asarray(residual(ua, *case))
+        rb = np.asarray(residual(ub, *case))
+        rfloor = _FLOOR * float(np.linalg.norm(np.asarray(full[0](ua, *case)))) if full is not None else 0.0
+        if np.linalg.norm(rb - ra - K @ (ub - ua)) > max(1e-6 * np.linalg.norm(rb - ra), rfloor, 1e-300):
+            raise ValueError("The rest of the residual is not linear in the state, or its Jacobian does not match it: "
+                             + _MOVE + ", and check the two Jacobians.")
     return K
 
 
